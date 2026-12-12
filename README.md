@@ -27,25 +27,48 @@ the **Huawei Nova 7i** (and other C636-supported Huawei models).
 - ❌ A compiled `.apk` (no toolchain in this sandbox — see README build steps)
 - ❌ Root, custom-ROM flashing, bootloader unlock, or any system modification
 
-## Quick start
+## Getting the APK
 
-1. Open `nova-gms-assistant/` in Android Studio (Android Studio Hedgehog /
-   Meerkat / Ladybug+ with JDK 17+, Android SDK 35).
-2. Let Gradle sync; then **Run** (debug APK) or **Build > Build APK(s)**
-3. On a Nova 7i: open the app → follow the wizard → run the tests
+The APK cannot be produced inside this restricted build environment
+(no JDK, no Android SDK, no Gradle distribution — and Google's Maven
+repository is unreachable from it). Two legitimate paths get you a working
+debug APK, on a machine with a normal connection:
 
-Or from a terminal with a working JDK 17+ and Android SDK:
+### Path A — locally (recommended)
+
+Requirements: JDK 17+ and the Android SDK (platform android-35 + build-tools).
 
 ```bash
-cd nova-gms-assistant
-./gradlew :app:assembleDebug          # → app/build/outputs/apk/debug/app-debug.apk
-# After gradle-wrapper has been generated:
-gradle :app:assembleDebug
+export ANDROID_HOME=/path/to/Android/Sdk
+./build-apk.sh            # → nova-gms-assistant/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Note: this repo deliberately does **not** ship a gradle-wrapper binary (it
-is large and platform-specific) — Android Studio will generate one, or run
-`gradle wrapper --gradle-version 8.9` from within the project.
+or simply open `nova-gms-assistant/` in Android Studio and press Run.
+The debug APK is signed with the local debug key — it can be sideloaded.
+A **release** APK is intentionally left unsigned; sign it with your own
+keystore before distributing.
+
+### Path B — CI artifact
+
+Push this branch (or trigger it manually) and the
+`.github/workflows/build-apk.yml` workflow will build the debug APK on
+GitHub's runners and upload it as the `nova-gms-assistant-debug-apk`
+artifact (debug builds only; unsigned release APKs are not produced).
+Download it from the workflow run page.
+
+Note: this repo deliberately does **not** ship a gradle-wrapper binary
+(it is platform-specific) — Android Studio generates it automatically, or
+run `gradle wrapper --gradle-version 8.9` inside `nova-gms-assistant/`.
+
+### What works where
+
+- **Debug APK**: installable on the Nova 7i via a file manager /
+  `adb install -r app-debug.apk` (debug key signing only — not for wider
+  distribution).
+- **Signature of microG / Aurora components** is separately verified at
+  install time via the in-app APK verifier (see docs/installation-guide.md).
+- The APK is never bundled into this repository — only the source,
+  scripts and CI config are committed.
 
 ## Documentation index
 

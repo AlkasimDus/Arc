@@ -1,0 +1,54 @@
+# CI build for Nova GMS Assistant.
+#
+# Why this exists: building the Android APK requires the Android Gradle
+# Plugin, Android SDK components and AndroidX artifacts from Google's
+# Maven repository. In a network-restricted environment this repository
+# cannot be built locally — this workflow runs on GitHub's own runners,
+# which already have the full SDK toolchain and access to Maven Central /
+# Maven Google.
+#
+# After the run completes, download the "nova-gms-assistant-debug-apk"
+# artifact from the workflow run page. To reproduce the same build locally,
+# run ./build-apk.sh on a machine with a JDK 17+, the Android SDK and Gradle.
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'arena/231ec9d9-first-repo', 'master' ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Assemble debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Generate Gradle wrapper (if missing)
+        working-directory: nova-gms-assistant
+        run: gradle wrapper --gradle-version 8.9 --distribution-type bin
+
+      - name: Build debug APK
+        working-directory: nova-gms-assistant
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-gms-assistant-debug-apk
+          path: nova-gms-assistant/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
