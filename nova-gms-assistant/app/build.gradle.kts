@@ -50,7 +50,7 @@ android {
 }
 
 dependencies {
-    implementation(platform(libs.compose.bom))
+    implementation(platform("androidx.compose:compose-bom:2024.09.00"))
 
     implementation(project(":core-model"))
     implementation(project(":core-diagnostics"))
