@@ -55,7 +55,7 @@ jobs:
         # and fail the step if the build failed.
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/nova-build.log
+          gradle :app:assembleDebug 2>&1 | tee /tmp/nova-build.log
           exit_code=${PIPESTATUS[0]}
           if [ "$exit_code" -ne 0 ]; then
             # Emit the log tail as a check-run annotation so failures can be
