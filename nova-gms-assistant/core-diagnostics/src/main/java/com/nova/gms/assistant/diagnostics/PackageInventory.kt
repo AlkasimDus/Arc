@@ -1,7 +1,7 @@
 package com.nova.gms.assistant.diagnostics
 
 import android.content.Context
-import android.content.pm.PackageInfo
+import android.content.pm.PackageInfo as AndroidPackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import com.nova.gms.assistant.model.PackageCategory
@@ -38,7 +38,7 @@ class PackageInventory(private val context: Context) {
 
     fun inventory(): com.nova.gms.assistant.model.PackageInventory {
         val pm = context.packageManager
-        val packages = mutableListOf<PackageInfo>()
+        val packages = mutableListOf<com.nova.gms.assistant.model.PackageInfo>()
 
         for (candidate in candidates) {
             val info = runCatching {
@@ -50,7 +50,7 @@ class PackageInventory(private val context: Context) {
         return com.nova.gms.assistant.model.PackageInventory(packages)
     }
 
-    fun getPackage(packageName: String): PackageInfo? {
+    fun getPackage(packageName: String): com.nova.gms.assistant.model.PackageInfo? {
         val pm = context.packageManager
         val info = runCatching {
             pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES or PackageManager.GET_PERMISSIONS)
@@ -84,7 +84,7 @@ class PackageInventory(private val context: Context) {
         }
     }
 
-    private fun classify(info: PackageInfo, candidate: Candidate): PackageInfo {
+    private fun classify(info: AndroidPackageInfo, candidate: Candidate): com.nova.gms.assistant.model.PackageInfo {
         val category = when (candidate.name) {
             "com.google.android.gms" -> classifyGms(info)
             "com.android.vending" -> classifyVending(info)
@@ -94,7 +94,7 @@ class PackageInventory(private val context: Context) {
         return toPackageInfo(info, category)
     }
 
-    private fun classifyGms(info: PackageInfo): PackageCategory {
+    private fun classifyGms(info: AndroidPackageInfo): PackageCategory {
         // Official Play Services is system-privileged. Anything user-installed
         // with a version NOT starting with "23." is almost certainly microG.
         val isUser = (info.flags and PackageManager.FLAG_SYSTEM) == 0
@@ -103,7 +103,7 @@ class PackageInventory(private val context: Context) {
         return PackageCategory.OFFICIAL_GMS
     }
 
-    private fun classifyVending(info: PackageInfo): PackageCategory {
+    private fun classifyVending(info: AndroidPackageInfo): PackageCategory {
         // The official Play Store is system-privileged; a user-installed
         // com.android.vending is microG Companion (for HMS devices).
         val isUser = (info.flags and PackageManager.FLAG_SYSTEM) == 0
@@ -111,7 +111,7 @@ class PackageInventory(private val context: Context) {
         return PackageCategory.PLAY_STORE
     }
 
-    private fun toPackageInfo(info: PackageInfo, category: PackageCategory): PackageInfo {
+    private fun toPackageInfo(info: AndroidPackageInfo, category: PackageCategory): com.nova.gms.assistant.model.PackageInfo {
         val pm = context.packageManager
         val label = runCatching {
             pm.getApplicationLabel(info.applicationInfo).toString()
