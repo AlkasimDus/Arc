@@ -121,7 +121,7 @@ class PackageInventory(private val context: Context) {
         val label = runCatching {
             val ai = info.applicationInfo ?: return@runCatching null
             pm.getApplicationLabel(ai).toString()
-        }.getOrDefault(info.packageName)
+        }.getOrNull() ?: info.packageName
         val signatures = info.signatures?.map { SignatureHelper.sha256HexOfSignature(it) } ?: emptyList()
         return PackageInfo(
             packageName = info.packageName,
@@ -129,7 +129,7 @@ class PackageInventory(private val context: Context) {
             versionName = info.versionName ?: "Unknown",
             versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong(),
             isSystem = isSystemApp(info),
-            isEnabled = info.enabled,
+            isEnabled = pm.getApplicationEnabledSetting(info.packageName) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             signatureSha256 = signatures,
             category = category,
         )
