@@ -6,6 +6,7 @@
          (via <queries>) and user-driven picks via Intents. -->
 
     <application
+        android:name=".NovaGmsAssistantApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
