@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Nova GMS Assistant</string>
+    <string name="app_tagline">Legitimate Google-Services compatibility guide for the Huawei Nova 7i</string>
+    <string name="build_signature_note">Unsigned debug build. Sign with your own keystore before distribution.</string>
+</resources>
