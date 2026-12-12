@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.nova.gms.assistant.diagnostics"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 }
 
 dependencies {

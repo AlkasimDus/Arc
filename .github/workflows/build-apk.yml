@@ -48,7 +48,18 @@ jobs:
 
       - name: Build debug APK
         working-directory: nova-gms-assistant
-        run: gradle :app:assembleDebug --stacktrace
+        # The build must surface its real error. Logs of failed runs are not
+        # publicly readable in restricted contexts, so we echo the tail of the
+        # gradle log into check-run annotations (readable via the checks API)
+        # and fail the step if the build failed.
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/nova-build.log
+          exit_code=${PIPESTATUS[0]}
+          if [ "$exit_code" -ne 0 ]; then
+            echo "::error title=gradle build failed (exit $exit_code)::$(tail -c 8000 /tmp/nova-build.log | tr '\n' ' ' | cut -c 1-8000)"
+            exit "$exit_code"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
