@@ -6,10 +6,12 @@ the **Huawei Nova 7i** (and other C636-supported Huawei models).
 > **Honest status:** this repository contains a complete Android Studio
 > project (Kotlin + Jetpack Compose + Material 3), a matching documentation
 > package, and a careful technical architecture for the legitimate
-> microG + Aurora Store path. **No physical device is attached to the build
-> sandbox (no JDK, no SDK, no emulator either), so the APK has NOT been
-> compiled here and no runtime tests have been executed.** The app reports
-> `NOT_TESTED` wherever it cannot observe a real device — never a fake pass.
+> microG + Aurora Store path. The **debug APK has been compiled by GitHub
+> Actions CI (green — see the latest `Build APK` run) and is available as the
+> `nova-gms-assistant-debug-apk` workflow artifact.** **No physical device
+> is attached to the build environment, so no install/runtime verification has
+> been executed** — the app reports `NOT_TESTED` wherever it cannot observe a
+> real device, never a fake pass.
 
 ## What this is (and what it is NOT)
 
@@ -24,15 +26,14 @@ the **Huawei Nova 7i** (and other C636-supported Huawei models).
 
 - ❌ Official Google Play Services (cannot be installed legitimately on
   this HMS device) — see docs/M2-compatibility-research.md
-- ❌ A compiled `.apk` (no toolchain in this sandbox — see README build steps)
+- ✅ A compiled debug `.apk` — built by CI (`Build APK` workflow, success); the artifact is downloadable from the run page. No on-device install has been performed.
 - ❌ Root, custom-ROM flashing, bootloader unlock, or any system modification
 
 ## Getting the APK
 
-The APK cannot be produced inside this restricted build environment
-(no JDK, no Android SDK, no Gradle distribution — and Google's Maven
-repository is unreachable from it). Two legitimate paths get you a working
-debug APK, on a machine with a normal connection:
+Note: this build environment cannot download the CI artifact itself (no
+egress to the artifact CDN), so the APK cannot be placed in this repository
+or hashed here. Two legitimate paths get you a working debug APK:
 
 ### Path A — locally (recommended)
 
@@ -48,13 +49,15 @@ The debug APK is signed with the local debug key — it can be sideloaded.
 A **release** APK is intentionally left unsigned; sign it with your own
 keystore before distributing.
 
-### Path B — CI artifact
+### Path B — CI artifact (the path used to verify this build)
 
-Push this branch (or trigger it manually) and the
-`.github/workflows/build-apk.yml` workflow will build the debug APK on
-GitHub's runners and upload it as the `nova-gms-assistant-debug-apk`
+The `.github/workflows/build-apk.yml` workflow builds the debug APK on
+GitHub's runners and uploads it as the `nova-gms-assistant-debug-apk`
 artifact (debug builds only; unsigned release APKs are not produced).
-Download it from the workflow run page.
+Download it from the run page — the artifact is available for 14 days:
+
+
+https://github.com/AlkasimDus/First-repo/actions/runs/48955772159
 
 Note: this repo deliberately does **not** ship a gradle-wrapper binary
 (it is platform-specific) — Android Studio generates it automatically, or
