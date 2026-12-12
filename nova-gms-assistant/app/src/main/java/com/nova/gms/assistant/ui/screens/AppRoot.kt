@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -23,11 +24,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -60,28 +61,32 @@ fun AppRoot(activity: android.app.Activity) {
 
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "Nova GMS Assistant",
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    },
-                    navigationIcon = {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         TextButton(onClick = {
                             val current = navController.currentDestination?.route ?: "dashboard"
                             if (current == "dashboard") navController.navigate("about") else navController.navigate("dashboard")
                         }) {
                             Text(text = "About", color = MaterialTheme.colorScheme.primary)
                         }
-                    },
-                    actions = {
+                        Text(
+                            text = "Nova GMS Assistant",
+                            fontSize = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
                         TextButton(onClick = { navController.navigate("compatibility") }) {
                             Text(text = "Compat", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    },
-                )
+                    }
+                }
             },
             bottomBar = {
                 Surface(color = MaterialTheme.colorScheme.surface) {

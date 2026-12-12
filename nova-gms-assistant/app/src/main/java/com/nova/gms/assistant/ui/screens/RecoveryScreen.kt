@@ -135,7 +135,7 @@ private fun openPackageSettings(context: Context?, packageName: String) {
     if (context == null) return
     runCatching {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", packageName)
+            data = Uri.parse("package:$packageName")
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
