@@ -1,6 +1,7 @@
 package com.nova.gms.assistant.diagnostics
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo as AndroidPackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -95,10 +96,9 @@ class PackageInventory(private val context: Context) {
     }
 
     private fun classifyGms(info: AndroidPackageInfo): PackageCategory {
-        // Official Play Services is system-privileged. Anything user-installed
-        // with a version NOT starting with "23." is almost certainly microG.
-        val isUser = (info.flags and PackageManager.FLAG_SYSTEM) == 0
-        val version = info.versionName ?: ""
+        // Official Play Services is system-privileged; anything user-installed
+        // for the official package name is microG services.
+        val isUser = !isSystemApp(info)
         if (isUser) return PackageCategory.MICROG_SERVICES
         return PackageCategory.OFFICIAL_GMS
     }
@@ -106,15 +106,21 @@ class PackageInventory(private val context: Context) {
     private fun classifyVending(info: AndroidPackageInfo): PackageCategory {
         // The official Play Store is system-privileged; a user-installed
         // com.android.vending is microG Companion (for HMS devices).
-        val isUser = (info.flags and PackageManager.FLAG_SYSTEM) == 0
+        val isUser = !isSystemApp(info)
         if (isUser) return PackageCategory.MICROG_COMPANION
         return PackageCategory.PLAY_STORE
+    }
+
+    private fun isSystemApp(info: AndroidPackageInfo): Boolean {
+        val flag = info.applicationInfo?.flags ?: 0
+        return (flag and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
     }
 
     private fun toPackageInfo(info: AndroidPackageInfo, category: PackageCategory): com.nova.gms.assistant.model.PackageInfo {
         val pm = context.packageManager
         val label = runCatching {
-            pm.getApplicationLabel(info.applicationInfo).toString()
+            val ai = info.applicationInfo ?: return@runCatching null
+            pm.getApplicationLabel(ai).toString()
         }.getOrDefault(info.packageName)
         val signatures = info.signatures?.map { SignatureHelper.sha256HexOfSignature(it) } ?: emptyList()
         return PackageInfo(
@@ -122,7 +128,7 @@ class PackageInventory(private val context: Context) {
             label = label,
             versionName = info.versionName ?: "Unknown",
             versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong(),
-            isSystem = (info.flags and PackageManager.FLAG_SYSTEM) != 0,
+            isSystem = isSystemApp(info),
             isEnabled = info.enabled,
             signatureSha256 = signatures,
             category = category,
