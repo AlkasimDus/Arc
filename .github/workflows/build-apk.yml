@@ -57,7 +57,10 @@ jobs:
           gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/nova-build.log
           exit_code=${PIPESTATUS[0]}
           if [ "$exit_code" -ne 0 ]; then
-            echo "::error title=gradle build failed (exit $exit_code)::$(tail -c 8000 /tmp/nova-build.log | tr '\n' ' ' | cut -c 1-8000)"
+            # Emit the log tail as a check-run annotation so failures can be
+            # inspected even in contexts where log downloads are unavailable.
+            tail -c 6000 /tmp/nova-build.log 2>/dev/null | tr '\n' ' ' | tr -d '%' | cut -c 1-6000 | sed 's/::/ /g' > /tmp/annot.msg || true
+            printf '::error::BUILD FAILED exit %s — tail of gradle log: %s\n' "$exit_code" "$(cat /tmp/annot.msg)"
             exit "$exit_code"
           fi
 
