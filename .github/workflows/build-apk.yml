@@ -64,7 +64,17 @@ jobs:
             exit "$exit_code"
           fi
 
+      - name: Upload build log (debugging)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: /tmp/nova-build.log
+          retention-days: 1
+          if-no-files-found: ignore
+
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: nova-gms-assistant-debug-apk
