@@ -49,19 +49,12 @@ jobs:
 
       - name: Build debug APK
         working-directory: nova-gms-assistant
-        # The build must surface its real error. Logs of failed runs are not
-        # publicly readable in restricted contexts, so we echo the tail of the
-        # gradle log into check-run annotations (readable via the checks API)
-        # and fail the step if the build failed.
         run: |
           set -o pipefail
           gradle :app:assembleDebug 2>&1 | tee /tmp/nova-build.log
           exit_code=${PIPESTATUS[0]}
           if [ "$exit_code" -ne 0 ]; then
-            # Emit the log tail as a check-run annotation so failures can be
-            # inspected even in contexts where log downloads are unavailable.
-            tail -c 6000 /tmp/nova-build.log 2>/dev/null | tr '\n' ' ' | tr -d '%' | cut -c 1-6000 | sed 's/::/ /g' > /tmp/annot.msg || true
-            printf '::error::BUILD FAILED exit %s — tail of gradle log: %s\n' "$exit_code" "$(cat /tmp/annot.msg)"
+            echo "::error::Build failed with exit code $exit_code"
             exit "$exit_code"
           fi
 
@@ -74,19 +67,21 @@ jobs:
           if [ -f /tmp/nova-build.log ]; then
             BODY="$(mktemp)"
             {
-              echo "The debug APK build failed. The tail of the gradle log is below."
+              echo "The debug APK build failed. Relevant lines from the gradle log:"
               echo
               echo '```'
-              tail -c 15000 /tmp/nova-build.log
+              grep -n -E "FAILURE|What went wrong|Caused by|Execution failed|Compilation error|error:|Not found|Could not|Failed" /tmp/nova-build.log | head -80
+              echo '--- tail ---'
+              tail -70 /tmp/nova-build.log
               echo '```'
               echo
               echo "Commit: ${{ github.sha }}"
             } > "$BODY"
-            gh issue create --repo "${{ github.repository }}"               --title "[CI debug] Build failure — gradle log (auto-created)"               --body-file "$BODY"
+            gh issue create --repo "${{ github.repository }}" --title "[CI debug] Build failure — gradle log (auto-created)" --body-file "$BODY"
           fi
 
       - name: Upload build log (debugging)
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: gradle-build-log
