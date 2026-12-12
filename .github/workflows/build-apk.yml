@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   build:
@@ -62,6 +63,26 @@ jobs:
             tail -c 6000 /tmp/nova-build.log 2>/dev/null | tr '\n' ' ' | tr -d '%' | cut -c 1-6000 | sed 's/::/ /g' > /tmp/annot.msg || true
             printf '::error::BUILD FAILED exit %s — tail of gradle log: %s\n' "$exit_code" "$(cat /tmp/annot.msg)"
             exit "$exit_code"
+          fi
+
+      - name: Report build failure as issue (temporary debugging)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          if [ -f /tmp/nova-build.log ]; then
+            BODY="$(mktemp)"
+            {
+              echo "The debug APK build failed. The tail of the gradle log is below."
+              echo
+              echo '```'
+              tail -c 15000 /tmp/nova-build.log
+              echo '```'
+              echo
+              echo "Commit: ${{ github.sha }}"
+            } > "$BODY"
+            gh issue create --repo "${{ github.repository }}"               --title "[CI debug] Build failure — gradle log (auto-created)"               --body-file "$BODY"
           fi
 
       - name: Upload build log (debugging)
