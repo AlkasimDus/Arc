@@ -91,6 +91,8 @@ data class ChatThreadUiState(
     /** Recording strip visible (SCR-23) — replaces the input row. */
     val isRecording: Boolean = false,
     val recordSeconds: Int = 0,
+    /** Real amplitude buckets supplied by the recorder, in 0..1000. */
+    val recordingPeaks: List<Int> = emptyList(),
     val isPeerTyping: Boolean = false,
     /** Older-history spinner pinned above the first day group. */
     val isLoadingMore: Boolean = false,
@@ -122,6 +124,7 @@ sealed interface ChatThreadIntent {
     data object OpenProfile : ChatThreadIntent
     data object OpenHeaderMenu : ChatThreadIntent
     data object DismissMenu : ChatThreadIntent
+    data class ToggleVoicePlayback(val id: String) : ChatThreadIntent
     data object StartRecording : ChatThreadIntent
     data object CancelRecording : ChatThreadIntent
     data object LockRecording : ChatThreadIntent

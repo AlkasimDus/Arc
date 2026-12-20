@@ -162,6 +162,10 @@
     <string name="chat_report_failed">Couldn\'t submit the report. Try again.</string>
     <string name="chat_action_failed">That didn\'t work. Try again.</string>
     <string name="chat_voice_pause">Pause voice message</string>
+    <string name="chat_microphone_permission_title">Microphone permission</string>
+    <string name="chat_microphone_permission_body">Allow microphone access to record voice messages. You can also change this in Settings.</string>
+    <string name="chat_microphone_open_settings">Open settings</string>
+    <string name="chat_microphone_try_again">Try again</string>
 
     <!-- Auth interlude: SCR-01/03/04 + SCR-05 link-flow (docs/04, docs/08 §4.1) -->
     <string name="auth_login_title">Log in</string>

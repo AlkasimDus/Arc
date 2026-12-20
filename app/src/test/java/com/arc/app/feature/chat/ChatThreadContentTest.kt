@@ -225,7 +225,8 @@ class ChatThreadContentTest {
                 ),
             ),
         )
-        compose.onNodeWithContentDescription("Play voice message").assertExists()
+        compose.onNodeWithContentDescription("Play voice message").performClick()
+        assertTrue(captured.any { it is ChatThreadIntent.ToggleVoicePlayback })
         compose.onNodeWithText("0:06").assertExists()
         compose.onNodeWithText("14:19").assertExists()
     }

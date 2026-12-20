@@ -172,3 +172,63 @@ The first verification attempt in this sandbox was environment-blocked (not a so
 | 2026-12-19 | Owner Stage-B technical review: upsert/RLS conflict CONFIRMED with evidence — Supabase docs (standard-uploads.mdx §Replace the file): overwrite/upsert uploads need SELECT+UPDATE policies alongside INSERT, else Storage refuses; live `pg_policies`: chat-audio = SELECT+INSERT only (no UPDATE/DELETE); pinned client 3.9.0 `upsert=false` default + `x-upsert` header. Design revised: authenticated `exists()`/`info()` check + same-key reuse, never x-upsert; §14 added (1 MB + audio/mp4 bucket config, NOT applied, for separate approval); Q1–Q4 recorded as owner decisions; 5 tests specified incl. the 3 required retry tests | **Revised design v1.1 delivered — STOP; Stage C NOT started, no config/migration executed** |
 | 2026-12-19 | Owner final §5 correction: (1) 409-after-absent re-check → treat present as concurrent success, absent as genuine failure; (2) integrity = download stored bytes + SHA-256 vs local draft (size/etag rejected as proof — pinned FileObjectV2 has no content hash, FileObject.kt:56–74); (3) per-messageId single-flight in send queue (worker :96, FAILED-only retry :261); (4) 4 new tests (409 re-check, SHA match reuse, SHA mismatch reject, single-flight). Policies untouched — no UPDATE/DELETE, no upsert | **Design v1.2 delivered — STOP; Stage C NOT started** |
 | 2026-12-19 | Stage C supervision: MD review of C1/C2 foundations (evidence + CI + governance diffs), OD-1…OD-10 adjudication (OD-1 reversed on live-policy evidence), interface freeze record published, activations 7/8 issued (04/05), activations 9–11 staged (01/02 review, 06 C3) | owner approved OD package in-session; freeze effective; C3 still owner-gated |
+
+
+## Agent 05 C2 independent work — 2026-12-20
+
+On `arena/eccb62ea-first-repo`, a first isolated slice adds a MediaRecorder engine,
+recorder state-machine and permission-decision seams, playback-controller seam,
+manifest microphone declaration, and fake-based tests. The seams are not yet wired
+into the chat UI or C1/C3. The real MediaPlayer/audio-focus/noisy-output adapter,
+permission launcher/rationale/Settings UI, draft persistence, waveform sampling,
+and send/retrieval integration are pending. The shared contract is not frozen.
+
+A standalone Kotlin/JVM harness ran 18 test methods with lightweight substituted
+JUnit assertions: 18 passed. This is **not** the Android/Gradle suite or build
+gate. Gradle could not download its distribution in this environment (TLS
+handshake failure); no build-gate run ID or baseline regression result is claimed.
+No live backend or physical-device testing was performed. C2 remains **IN PROGRESS,
+not reviewed or complete**. The older tracker entries above reflect this branch's
+historical base; the publication branch contains later project updates.
+
+### Agent 05 C2 platform slice — 2026-12-20
+
+Adds a local MediaPlayer adapter with focus/noisy-output interruption and release,
+permission launcher/rationale/settings component, waveform sampler, DataStore
+finalized-draft store and fail-closed recovery. The voice bubble emits a local UI
+intent; the ViewModel deliberately leaves it unwired pending the shared contract.
+The approved head-gate workflow is copied from `1e09959` with this working branch
+added to its push filter and a per-ref concurrency group so this branch can be
+tested without cancelling queued shared-branch runs. Android/Gradle
+results, backend verification and device verification are not assumed; see the
+actual gate run and Agent 05 report. Local Gradle distribution download previously
+failed with a TLS handshake error. C2 remains IN PROGRESS and requires MD review.
+
+### Agent 05 — logout cleanup and contract request
+
+Added best-effort cleanup of local voice draft metadata and voice-only cache trees
+before explicit sign-out; errors are logged while sign-out remains available. This
+must be coordinated with future capture/download writers so a concurrent writer
+cannot recreate data during logout. Agent 07's draft/send and retrieval contracts
+remain unfrozen: see `phase-6-evidence/P6-C2-contract-request-agent05.md` for the
+specific questions. Screen recording, playback and permission integration remain
+incomplete; this is not C2 completion or a claim of live/device verification.
+
+### Agent 05 — owner contract decisions reviewed
+
+Management's seven decisions are recorded in the C2 review
+`phase-6-evidence/P6-C2-contract-review-agent05.md`: stable identity, queue
+acceptance/outcome separation, persistence, retry, local ownership, authenticated
+account-scoped cache and logout barriers. Existing compliance is partial; C1/C3
+integration remains deferred. The recording strip now accepts sampled UI peaks
+rather than displaying fabricated amplitudes. Permission dialog strings are local
+resources. No end-to-end recording, send, retrieval or lifecycle claim is made.
+
+### Agent 05 — proposed cache and lifecycle definitions
+
+Published `phase-6-evidence/P6-C2-api-lifecycle-definition-agent05.md` for
+management review, including exact proposed cache/barrier signatures, error and
+cancellation behavior, draft metadata/recovery, a test matrix and a comparison
+against Agent 04's C1 proposal at `2dacbf5`. These are proposals, not implemented
+or frozen guarantees. C1/C3 integration and combined-head verification remain
+pending; no live backend/device result is claimed.
