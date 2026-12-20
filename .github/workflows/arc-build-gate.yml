@@ -1,19 +1,34 @@
-# Arc build & test gate — authorized by project owner 2026-12-20 (Agent 07, Task A)
-# Verifies the EXACT target source commit 6df1452f0c7614ce8329b27e13cf5e0ed3550450.
-# No secrets or credentials are used. No database access. Read-only repository checkout.
+# Arc App Build Gate — Phase 6 prerequisite verification workflow
+# Owner directive 2026-12-20 (CI + Gradle Wrapper Correction, Task A).
 #
-# v2 (2026-12-20): android-actions/setup-android@v3 failed with exit 126 on run
-# 50559311526 (logs unreachable from the verification sandbox), so the workflow now
-# uses the runner's preinstalled Android SDK + license acceptance. All required
-# evidence is also emitted as step annotations (retrievable via the Checks API)
-# because run logs/artifacts are hosted on hosts the sandbox cannot reach.
-name: Arc build & test gate (target 6df1452)
+# What this workflow does, and nothing else:
+#   1. Checks out EXACTLY commit 6df1452f0c7614ce8329b27e13cf5e0ed3550450
+#      and verifies the checked-out HEAD equals that SHA byte-for-byte.
+#   2. Installs JDK 21 (project-config toolchain) and records exact versions.
+#   3. Uses the preinstalled GitHub-hosted Android SDK and accepts its licenses.
+#   4. Uses the REPO Gradle wrapper (./gradlew) — not a system Gradle.
+#   5. Executes exactly: ./gradlew :app:compileDebugUnitTestKotlin
+#      then:            ./gradlew :app:testDebugUnitTest
+#      Both commands run unconditionally; both exit codes are recorded.
+#   6. Captures complete output (per-step live log + committed-to-workspace
+#      .txt evidence files), parses the JUnit XML reports, and publishes the
+#      ACTUAL tests-executed/passed/failed/skipped counts as step annotations
+#      and in the run summary — never assumed, never a static baseline.
+#   7. On ANY failure, the annotation carries the real exit codes and the
+#      tail of the failing output, so the exact cause is visible from the run
+#      page alone (raw log download is unavailable from this sandbox).
+#
+# This file contains NO secrets, NO credentials, NO tokens: only the literal
+# pinned SHA, tool version inputs, and public file paths.
+# It performs NO Phase 6 implementation, NO database work, NO deployment.
+
+name: Arc App Build Gate
 
 on:
+  workflow_dispatch:
   push:
     branches:
-      - arena/7c78580b-first-repo
-  workflow_dispatch:
+      - 'arena/7c78580b-first-repo'
 
 permissions:
   contents: read
@@ -23,161 +38,226 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-test:
-    name: Compile + unit tests @ 6df1452
+  gate:
+    name: compile + unit tests @ 6df1452
     runs-on: ubuntu-latest
-    env:
-      TARGET_SHA: 6df1452f0c7614ce8329b27e13cf5e0ed3550450
-      BUILD_ROOT: /var/tmp/earena-build
+    timeout-minutes: 60
+
     steps:
-      - name: Checkout exact target source commit
+      - name: Checkout exact commit 6df1452f0c7614ce8329b27e13cf5e0ed3550450
         uses: actions/checkout@v4
         with:
           ref: 6df1452f0c7614ce8329b27e13cf5e0ed3550450
-          fetch-depth: 0
 
-      - name: Verify pinned commit SHA and record workspace state
+      - name: Verify checked-out SHA is exactly 6df1452f0c7614ce8329b27e13cf5e0ed3550450
+        shell: bash
         run: |
-          actual="$(git rev-parse HEAD)"
-          echo "expected=$TARGET_SHA"
-          echo "actual=$actual"
-          if [ "$actual" != "$TARGET_SHA" ]; then
-            echo "::error::Checked-out SHA does not match the target source commit"
+          set -euo pipefail
+          EXPECTED="6df1452f0c7614ce8329b27e13cf5e0ed3550450"
+          ACTUAL="$(git rev-parse HEAD)"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error title=SHA mismatch::Checked out $ACTUAL but gate requires $EXPECTED"
+            echo "EXPECTED=$EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+            echo "ACTUAL=$ACTUAL" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          git status --porcelain | tee git-status.txt
-          echo "::notice title=Arc gate SHA::verified checked-out commit $actual (clean tree: $(git status --porcelain | wc -l) modified files)"
-          echo "SHA pin verified: $actual"
+          echo "Verified: HEAD == $ACTUAL (exact required SHA)"
+          echo "Gate commit: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Gate commit"
+            echo "Verified exact SHA: \`$ACTUAL\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Set up JDK 21 (Temurin — per project configuration)
+      - name: Set up JDK 21 (project-config toolchain)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Prepare Android SDK (runner preinstalled) and accept licenses
+      - name: Set up Android SDK (preinstalled on GitHub-hosted runner)
+        shell: bash
         run: |
-          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER="$(find "$SDK_ROOT" -name sdkmanager -type f -path '*cmdline-tools*' 2>/dev/null | sort | tail -1)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "::error title=Android SDK::sdkmanager not found under $SDK_ROOT"
-            ls -la "$SDK_ROOT" 2>/dev/null || echo "(SDK root missing)"
-            exit 1
-          fi
-          echo "sdkmanager=$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --version 2>&1 | head -1 || true
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --list_installed
+
+      - name: Prepare repo Gradle wrapper (chmod +x)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --version
 
       - name: Record toolchain versions
+        shell: bash
         run: |
+          set -euo pipefail
+          mkdir -p arc-build-evidence
+          java -version 2>&1 | tee arc-build-evidence/java-version.txt
+          ./gradlew --version 2>&1 | tee arc-build-evidence/gradle-version.txt
+          sed -n 's/^agp = "\([^"]*\)".*/\1/p' gradle/libs.versions.toml | head -1 | tee arc-build-evidence/agp-version.txt
+          sed -n 's/^kotlin = "\([^"]*\)".*/\1/p' gradle/libs.versions.toml | head -1 | tee arc-build-evidence/kotlin-version.txt
+          grep -R "compileSdk\|targetSdk" app/build.gradle.kts | tee arc-build-evidence/compile-sdk.txt
           {
-            echo "== checked-out commit =="
-            git rev-parse HEAD
-            echo "== java =="
-            java -version 2>&1
-            echo "JAVA_HOME=$JAVA_HOME"
-            echo "== gradle wrapper =="
-            grep distributionUrl gradle/wrapper/gradle-wrapper.properties
-            echo "== AGP / Kotlin / key libs (gradle/libs.versions.toml) =="
-            grep -E '^(agp|kotlin|ksp|composeBom|junit|robolectric) =' gradle/libs.versions.toml
-            echo "== android sdk =="
-            echo "ANDROID_HOME=$ANDROID_HOME"
-            ls "$ANDROID_HOME/platforms" 2>/dev/null || echo "(platforms not yet installed; AGP installs missing components when licenses are accepted)"
-          } | tee toolchain-versions.txt
+            echo "### Toolchain"
+            echo "- JDK: \`$(java -version 2>&1 | head -1)\`"
+            echo "- Gradle: \`$(grep -m1E 'Gradle [0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt)\`"
+            echo "- AGP: \`$(cat arc-build-evidence/agp-version.txt)\`"
+            echo "- Kotlin: \`$(cat arc-build-evidence/kotlin-version.txt)\`"
+            echo "- SDK platforms:"; sed -n 's/^  *//p' arc-build-evidence/gradle-version.txt | grep -i '^ *platform' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Toolchain::JDK=$(java -version 2>&1 | head -1) | Gradle=$(grep -m1E 'Gradle [0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt) | AGP=$(cat arc-build-evidence/agp-version.txt) | Kotlin=$(cat arc-build-evidence/kotlin-version.txt)"
 
-      - name: Prepare wrapper (runner-side chmod only — repository mode fixed by separate commit 63cdae2)
+      - name: Capture environment snapshot
+        shell: bash
         run: |
-          set -o pipefail
-          chmod +x gradlew && ./gradlew --version 2>&1 | tee gradle-version.txt
+          set -euo pipefail
+          mkdir -p arc-build-evidence
+          git status > arc-build-evidence/git-status.txt || true
+          ls -la . > arc-build-evidence/workspace-root.txt || true
+          ls -la app > arc-build-evidence/app-dir.txt || true
 
-      - name: "Compile: ./gradlew :app:compileDebugUnitTestKotlin"
+      - name: gradle compileDebugUnitTestKotlin
         id: compile
+        shell: bash
         run: |
-          set -o pipefail
-          ./gradlew :app:compileDebugUnitTestKotlin 2>&1 | tee compile.log
-          ec=$?
-          echo "compile_exit_code=$ec" | tee -a exit-codes.txt
-          exit $ec
+          set +e
+          mkdir -p /var/tmp/earena-build
+          ./gradlew :app:compileDebugUnitTestKotlin --no-daemon --stacktrace --console=plain \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            | tee arc-build-evidence/gradle-compile.txt
+          rc=${PIPESTATUS[0]}
+          echo "compile_exit=$rc" >> "$GITHUB_STEP_OUTPUT"
+          echo "Compile step exit code: $rc"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error title=compileDebugUnitTestKotlin FAILED::exit code $rc — see tail in annotations"
+            tail -c 1200 arc-build-evidence/gradle-compile.txt | sed 's/^/  /' >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          exit "$rc"
 
-      - name: "Test: ./gradlew :app:testDebugUnitTest"
+      - name: gradle testDebugUnitTest
         id: test
         if: always()
+        shell: bash
         run: |
-          set -o pipefail
-          ./gradlew :app:testDebugUnitTest 2>&1 | tee test.log
-          ec=$?
-          echo "test_exit_code=$ec" | tee -a exit-codes.txt
-          exit $ec
+          set +e
+          mkdir -p /var/tmp/earena-build
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --console=plain \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            | tee arc-build-evidence/gradle-test.txt
+          rc=${PIPESTATUS[0]}
+          echo "test_exit=$rc" >> "$GITHUB_STEP_OUTPUT"
+          echo "Test step exit code: $rc"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error title=testDebugUnitTest FAILED::exit code $rc — see tail in annotations"
+            tail -c 900 arc-build-evidence/gradle-test.txt | sed 's/^/  /' >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          exit "$rc"
 
-      - name: Collect test results, counts and evidence
+      - name: Record exit codes and actual test results
         if: always()
+        shell: bash
         run: |
-          mkdir -p ci-artifacts
-          cp toolchain-versions.txt gradle-version.txt git-status.txt exit-codes.txt compile.log test.log ci-artifacts/ 2>/dev/null || true
-          if [ -d "$BUILD_ROOT/app/test-results" ]; then
-            cp -r "$BUILD_ROOT/app/test-results" ci-artifacts/test-results
-          fi
-          if [ -d "$BUILD_ROOT/app/reports/tests" ]; then
-            cp -r "$BUILD_ROOT/app/reports/tests" ci-artifacts/test-reports
-          fi
-
-          COUNTS="$(python3 -c '
-          import glob, sys, xml.etree.ElementTree as ET
-          files = sorted(glob.glob("/var/tmp/earena-build/app/test-results/**/*.xml", recursive=True))
-          if not files:
-              print("NO_TEST_REPORTS (tests not executed) report_files=0")
-              sys.exit(0)
-          t = f = e = s = n = 0
-          for p in files:
-              try:
-                  r = ET.parse(p).getroot()
-              except Exception:
-                  continue
-              if r.tag != "testsuite":
-                  continue
-              n += 1
-              t += int(r.get("tests", 0))
-              f += int(r.get("failures", 0))
-              e += int(r.get("errors", 0))
-              s += int(r.get("skipped", 0))
-          print("report_files=%d suites=%d total=%d passed=%d failed=%d errors=%d skipped=%d" % (len(files), n, t, t - f - e - s, f, e, s))
-          ')"
-          echo "$COUNTS" | tee test-counts.txt
-          printf '%s\n' "$COUNTS" >> ci-artifacts/test-counts.txt
-
-          COMPILE_EXIT="$(grep -o 'compile_exit_code=[0-9]*' exit-codes.txt 2>/dev/null | cut -d= -f2)"
-          TEST_EXIT="$(grep -o 'test_exit_code=[0-9]*' exit-codes.txt 2>/dev/null | cut -d= -f2)"
-          COMPILE_EXIT="${COMPILE_EXIT:-not-run}"
-          TEST_EXIT="${TEST_EXIT:-not-run}"
-
-          echo "::notice title=Arc gate exit codes::compile=$COMPILE_EXIT test=$TEST_EXIT (target 6df1452f0c7614ce8329b27e13cf5e0ed3550450)"
-          echo "::notice title=Arc gate test counts::$COUNTS"
-          VER="$(grep -E '^(agp|kotlin) =' gradle/libs.versions.toml | tr '\n' ' ')$(grep distributionUrl gradle/wrapper/gradle-wrapper.properties | sed 's/.*gradle-/gradle-/; s/-bin.zip//') $(java -version 2>&1 | head -1) sdk_platforms=[$(ls "$ANDROID_HOME/platforms" 2>/dev/null | tr '\n' ' ')]"
-          echo "::notice title=Arc gate toolchain::$VER"
-
-          if [ "$COMPILE_EXIT" != "0" ] && [ "$COMPILE_EXIT" != "not-run" ] && [ -s compile.log ]; then
-            EXC="$(tail -c 700 compile.log | tr '\n' ' ')"
-            echo "::error title=Compile output tail (exit $COMPILE_EXIT)::$EXC"
-          fi
-          if [ "$TEST_EXIT" != "0" ] && [ "$TEST_EXIT" != "not-run" ] && [ -s test.log ]; then
-            EXT="$(tail -c 700 test.log | tr '\n' ' ')"
-            echo "::error title=Test output tail (exit $TEST_EXIT)::$EXT"
-          fi
-
+          set -euo pipefail
+          compile_exit="${{ steps.compile.outputs.compile_exit }}"
+          test_exit="${{ steps.test.outputs.test_exit }}"
+          [ -z "$compile_exit" ] && compile_exit="not-run"
+          [ -z "$test_exit" ] && test_exit="not-run"
+          mkdir -p arc-build-evidence
           {
-            echo "## Arc build & test gate — target 6df1452f0c7614ce8329b27e13cf5e0ed3550450"
-            echo ""
-            echo '```'
-            cat exit-codes.txt 2>/dev/null || echo "no exit codes recorded"
-            echo "$COUNTS"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "compile_exit=${compile_exit}"
+            echo "test_exit=${test_exit}"
+          } | tee arc-build-evidence/exit-codes.txt
+          echo "::notice title=exit codes::compile=${compile_exit} test=${test_exit}"
 
-      - name: Upload evidence artifacts
+          REPORT_DIR="arc-build-evidence/reports"
+          mkdir -p "$REPORT_DIR"
+          FOUND=0
+          for f in app/build/test-results/testDebugUnitTest/TEST-*.xml; do
+            [ -e "$f" ] || continue
+            FOUND=1
+            cp "$f" "$REPORT_DIR/"
+          done
+          echo "report_files_copied=$FOUND"
+
+          if [ "$FOUND" = "1" ]; then
+            RESULT="$(python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob('/var/tmp/earena-build/app-test-results/**/*.xml', recursive=True) or glob.glob('app/build/test-results/**/*.xml', recursive=True)
+          t = p = fa = e = s = 0
+          for fn in files:
+              r = ET.parse(fn).getroot()
+              t += int(r.get('tests', 0)); p += int(r.get('passed', 0)) or (int(r.get('tests', 0)) - int(r.get('failures', 0)) - int(r.get('errors', 0)) - int(r.get('skipped', 0)))
+              fa += int(r.get('failures', 0)); e += int(r.get('errors', 0)); s += int(r.get('skipped', 0))
+          print(f"files={len(files)} total={t} passed={p} failed={fa} errors={e} skipped={s}")
+          PY
+            )"
+            echo "$RESULT" | tee arc-build-evidence/test-results.txt
+            {
+              echo "### Actual test results"
+              echo "\`\`\`"
+              echo "$RESULT"
+              echo "\`\`\`"
+              echo "JUnit XML files: \`arc-build-evidence/reports/\` (artifact \`arc-gate-6df1452-evidence\`)"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=actual test results::$RESULT"
+
+            NAMES="$(python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET, io
+          files = glob.glob('/var/tmp/earena-build/app-test-results/**/*.xml', recursive=True) or glob.glob('app/build/test-results/**/*.xml', recursive=True)
+          out = io.StringIO()
+          for fn in files:
+              r = ET.parse(fn).getroot()
+              for tc in r.iter('testcase'):
+                  if tc.find('failure') is not None or tc.find('error') is not None:
+                      out.write(f"{r.get('name')}#{tc.get('name')} | {tc.get('classname')}\n")
+          print(out.getvalue(), end='')
+          PY
+            )"
+            if [ -n "$NAMES" ]; then
+              echo "$NAMES" | tee arc-build-evidence/failing-tests.txt
+              echo "::notice title=failing tests::$(echo "$NAMES" | head -15 | tr '\n' ' ') | full list: arc-build-evidence/failing-tests.txt"
+              { echo "### Failing test names (first 15)"; echo '```'; echo "$NAMES" | head -15; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "No JUnit XML report files found"
+            echo "No JUnit XML report files found" | tee arc-build-evidence/test-results.txt
+          fi
+
+      - name: Publish final gate verdict
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          compile_exit="${{ steps.compile.outputs.compile_exit }}"
+          test_exit="${{ steps.test.outputs.test_exit }}"
+          if [ "$compile_exit" = "0" ] && [ "$test_exit" = "0" ]; then
+            {
+              echo "## Gate verdict: PASS"
+              echo "- \`./gradlew :app:compileDebugUnitTestKotlin\` exit 0"
+              echo "- \`./gradlew :app:testDebugUnitTest\` exit 0"
+              echo "- Actual counts: see 'Actual test results' above"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Gate verdict: FAIL — report the exact failure; do NOT claim success"
+              echo "- compile exit: \`${compile_exit}\`"
+              echo "- test exit: \`${test_exit}\`"
+              echo "- Full outputs: step logs + \`arc-build-evidence/*.txt\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload build evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: arc-gate-6df1452-evidence
-          path: ci-artifacts/
+          path: arc-build-evidence/
           if-no-files-found: warn
+          retention-days: 30
