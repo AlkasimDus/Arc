@@ -128,3 +128,4 @@
 | 2026-12-20 | Task 2: activation of Agents 01–06 formally requested from owner; per-agent evidence spec updated to SHA `6df1452` (Kotlin-source quote required); proxy verification prohibited | all agents PENDING |
 | 2026-12-20 | Task 3: dev-credential rotation recommended + tracked; git history verified clean; residual exposure = shared archives | PENDING OWNER ACTION |
 | 2026-12-20 | Task 4: management report submitted — PR #17 NOT merged, P6-A1/A2 NOT started per stopping conditions; awaiting owner decision on B4 options + agent activation | awaiting owner |
+| 2026-12-20 | Agent 01 independent C1 foundation pre-review at `0332451ad5b05bac9fbcfcd764b17208bf5e0864`; freeze/design read at publication `f8099615e07963f98449332c1a9de968b8e253c0`; CI annotation run `50629865935` at `40b391f` | PRE-REVIEW published: `phase-6-evidence/P6-review-c1-agent01.md`; expected completion gaps and delta checklist recorded; no completion verdict; awaiting MD |
