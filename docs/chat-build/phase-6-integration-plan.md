@@ -16,6 +16,10 @@ cache/lifecycle proposal on `arena/eccb62ea-first-repo` @ `7cdba80…` against
 Balkisu's unchanged C1 proposal @ `2dacbf5…`. Recommendations in §0.10 are
 inputs to Agent 07 only — **Agent 07 retains final freeze authority; nothing
 here is a freeze approval.**
+**Owner-decision register (§0.11):** concise consolidated register of the
+canonical proposed interfaces, remaining owner decisions (OD-1…OD-10),
+recommended post-approval ownership, freeze readiness, and exact text-regression
+tests. Still documentation-only; **Agent 07 retains the freeze decision.**
 **Prepared for:** P6-C3 message integration (blocked on C1+C2 interfaces) and
 as input to P6-D1 end-to-end integration verification.
 **Inputs:** `phase-6-design.md` v1.2 (owner-approved), `phase-6-plan.md`,
@@ -709,6 +713,247 @@ no build run). Checks: branch fetch/log/diff for `7cdba80` (docs-only
 confirmed), proposal symbol search in `app/src` (none present), verbatim
 definition comparison against `P6-C1-slices-2-3.md` @ `2dacbf5` and design
 v1.2 §§5/6/12/14. No live-Supabase or device claim is made.
+
+### 0.11 Final owner-decision register (Agent 06 — for Agent 07's decision)
+
+Concise register consolidating §§0.2–0.10. Status labels: **[implemented]** =
+exists in source at the inspected tip; **[proposed-exact]** = exact Kotlin
+signature published by its author, not in source; **[proposed-prose]** =
+described in prose only (no exact declaration published — none is invented
+here); **[absent]** = does not exist. Evidence tips unchanged in this pass:
+C1 `arena/af14acb5-first-repo` @ `2dacbf5…`, C2
+`arena/eccb62ea-first-repo` @ `7cdba80…`, shared `1e09959…`. **This register
+makes no freeze decision; Agent 07 retains that authority.**
+
+#### 1. Canonical proposed interfaces
+
+**1.1 `RecordedVoiceDraft` [proposed-exact — Balkisu `P6-C1-slices-2-3.md:32-48`]:**
+
+```kotlin
+data class RecordedVoiceDraft(
+    val conversationId: String,
+    val messageId: String,
+    val localFile: File, // cacheDir/voice-drafts/{conversationId}/{messageId}.m4a
+    val durationMs: Int,
+    val startedAtMs: Long,
+    val peaks: List<Int>,
+)
+data class VoiceAudio( // [implemented, slice 1] persisted-row type, distinct from draft
+    val url: String, // object key, not a public URL
+    val durationMs: Int,
+    val peaks: List<Int>,
+)
+```
+
+**1.2 Persisted draft metadata [proposed-prose — Mary §3; no Kotlin store/record signature published by either author, and none is invented here].**
+Required fields: `schemaVersion` (int, currently 1), `accountId`,
+`conversationId`, `messageId` (UUID allocated when recording begins, never
+changed on retry), `localPath` (canonical private path, no bytes),
+`startedAtMs` (epoch ms), `durationMs: Int` (1000–60000), `peaks` (1–120 ×
+0..1000), `phase ∈ {FINALIZED, ENQUEUE_PENDING, OUTCOME_UNCERTAIN}`.
+`objectKey` is derived `{conversationId}/{messageId}.m4a`, never stored as a
+second identity. For contrast, the *current* C2 store API [implemented, non-canonical]:
+`LocalVoiceDraft(val file: File, val durationMs: Long, val peaks: List<Int>)`
+with `save(accountId, conversationId, draft)` / `restore(accountId,
+conversationId)` / `clear(accountId, conversationId)` / `clearForLogout()`
+(`voice/VoiceDraftStore.kt:22,52,59,75,82`).
+
+**1.3 Playback cache API [proposed-exact — Mary §1]:**
+
+```kotlin
+interface VoicePlaybackCache {
+    suspend fun resolve(accountId: String, objectKey: String): VoiceCacheResult
+    suspend fun evictAccount(accountId: String): VoiceCacheEvictionResult
+}
+sealed interface VoiceCacheResult {
+    data class Ready(val lease: PlaybackFileLease) : VoiceCacheResult
+    data class Failed(val reason: VoiceCacheFailure) : VoiceCacheResult
+}
+interface PlaybackFileLease : Closeable { val file: File } // close() idempotent
+enum class VoiceCacheFailure {
+    SESSION_CLOSED, INVALID_KEY, UNAUTHORIZED, DOWNLOAD_FAILED,
+    INVALID_CONTENT, CAPACITY_EXCEEDED, STORAGE_FAILURE
+}
+sealed interface VoiceCacheEvictionResult {
+    data object Cleared : VoiceCacheEvictionResult
+    data object Busy : VoiceCacheEvictionResult
+    data class Failed(val reason: VoiceCacheFailure) : VoiceCacheEvictionResult
+}
+```
+
+**1.4 Authenticated download boundary [implemented gateway; proposed binding rule]:**
+
+```kotlin
+// [implemented] data/VoiceSendFlow.kt:14-23; adapter data/SupabaseVoiceStorage.kt:34
+suspend fun exists(path: String): Boolean
+suspend fun upload(path: String, bytes: ByteArray)   // plain upload, upsert=false default
+suspend fun download(path: String): ByteArray        // -> downloadAuthenticated(path)
+// [proposed-exact] retrieval/insert entry points (Balkisu):
+suspend fun send(key: String, localBytes: ByteArray, insert: suspend () -> Unit): VoiceSendOutcome [implemented]
+suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message> [proposed-exact]
+data class VoiceMessageInsert(val id: String, val conversationId: String,
+    val senderId: String, val audio: VoiceAudio) [proposed-exact]
+```
+Binding rule (Mary §1, proposed): cache `resolve` requires `accountId` ==
+coordinator's current authenticated account + session generation (caller ID
+alone is not authorization); generation rechecked before publish and before
+lease return; never a public URL.
+
+**1.5 Logout coordinator [proposed-exact — Mary §2]:**
+
+```kotlin
+sealed interface VoiceSessionState {
+    data object Closed : VoiceSessionState
+    data class Open(val accountId: String, val generation: Long) : VoiceSessionState
+    data class Closing(val accountId: String, val generation: Long) : VoiceSessionState
+    data class CleanupPending(val accountId: String) : VoiceSessionState
+}
+interface VoiceWriterLease : Closeable // close() idempotent, any thread
+sealed interface VoiceLeaseResult {
+    data class Granted(val lease: VoiceWriterLease) : VoiceLeaseResult
+    data object SessionClosed : VoiceLeaseResult
+}
+interface VoiceMediaHandle { suspend fun stopAndJoin() } // idempotent, platform thread
+sealed interface VoiceLogoutBarrierResult {
+    data object SafeToClean : VoiceLogoutBarrierResult
+    data object TimedOut : VoiceLogoutBarrierResult
+    data object JournalUnavailable : VoiceLogoutBarrierResult
+    data class StopFailed(val component: String) : VoiceLogoutBarrierResult
+}
+sealed interface VoiceCleanupResult {
+    data object Cleared : VoiceCleanupResult
+    data object NotQuiescent : VoiceCleanupResult
+    data object Failed : VoiceCleanupResult
+}
+sealed interface VoiceStartupResult {
+    data object Ready : VoiceStartupResult
+    data object CleanupPending : VoiceStartupResult
+    data object JournalUnavailable : VoiceStartupResult
+}
+interface VoiceLifecycleCoordinator {
+    val state: StateFlow<VoiceSessionState>
+    suspend fun prepareStartup(): VoiceStartupResult
+    suspend fun openSession(accountId: String): Boolean
+    suspend fun acquireWriter(accountId: String, worker: Job): VoiceLeaseResult
+    suspend fun registerMedia(accountId: String, handle: VoiceMediaHandle): Boolean
+    suspend fun unregisterMedia(handle: VoiceMediaHandle)
+    suspend fun closeForLogout(accountId: String, timeoutMs: Long): VoiceLogoutBarrierResult
+    suspend fun cleanupAndClose(accountId: String): VoiceCleanupResult
+}
+```
+
+**1.6 Queue handoff & send-state observation [proposed-exact core — Balkisu; state type prose-only]:**
+
+```kotlin
+sealed interface ChatSendCommand {
+    data class Text(val draft: MessageDraft) : ChatSendCommand
+    data class Voice(val draft: RecordedVoiceDraft) : ChatSendCommand
+}
+private val sendQueue = Channel<ChatSendCommand>(Channel.UNLIMITED)
+fun enqueueVoiceDraft(draft: RecordedVoiceDraft): Boolean =
+    sendQueue.trySend(ChatSendCommand.Voice(draft)).isSuccess // queue acceptance only
+val voiceSendStates: StateFlow<Map<String, VoiceSendState>> // keyed by stable messageId
+```
+`VoiceSendState` is **not** given as a Kotlin declaration by Balkisu; her
+prose lists values `Queued`, `Uploading(bytesSent?, totalBytes?)`,
+`Verifying`, `Inserting`, `Sent`, `Failed(reason, retryable)` (counters
+unknown — no progress callback today). Reservation rule (prose): atomically
+reserve `messageId` across queued+active; duplicate → `false`, enqueue
+nothing; release only at terminal result. Existing text entry points
+[implemented]: `ChatThreadViewModel.onIntent(intent)`,
+`ChatRepository.sendMessage(MessageDraft): AppResult<Message>` (text-only).
+
+#### 2. Owner decisions required (recommendations are Agent 06's; Agent 07 decides)
+
+| ID | Decision | Alternatives + consequences | Recommendation |
+|---|---|---|---|
+| OD-1 | **Canonical cache path** | (A) Mary: `chat-audio/<account>/<conv>/<messageId>.m4a` — account-isolated hit authorisation, atomic per-account eviction; deviates from design §5 literal path. (B) Balkisu/design: `chat-audio/{conv}/{msg}.m4a` — matches v1.2 text; cache hit has no account scope, next account on device could reuse files by path; eviction must scan/index. | **A** (freeze amendment recorded). |
+| OD-2 | **Final draft model + path + `MessageDraft.audio` disposition** | (A) Layered: `RecordedVoiceDraft` handoff + Mary persisted superset (account/schemaVersion/phase), draft path `voice-drafts/<account>/<conv>/<msgId>.m4a`, retire `MessageDraft.audio`, one recoverable draft per account+conv. (B) Single `MessageDraft.audio` model (slice-1 shape, repository-resolved bytes): fewer types, but loses phase/account/recovery semantics and reopens queue-element questions. (C) Keep today's C2 `LocalVoiceDraft`: lacks ID/conv/start/phase — cannot derive object key or retry identity. | **A.** B/C consequences: B needs a second recovery redesign; C cannot integrate at all. |
+| OD-3 | **FA1: single-flight lifetime across insertion** | (A) Amend `VoiceSendFlow.send` to hold the key across upload+insert (+ test `second send during insert is ignored`). (B) Queue reservation only (Balkisu proposal): closes the window for queue-driven sends; direct flow callers stay exposed; duplicate insert still bounded by server-PK 409→fetch. (C) Status quo (flight ends after upload phase): smallest change, documented window remains. | **A** (defence in depth; B alone leaves the flow's own KDoc claim false for direct callers). |
+| OD-4 | **Voice outcome → `AppResult` / send-state mapping** | (A) Central mapping in repository voice branch (my §0.3 F4 table: mismatch→`Unknown`, 409-still-absent→`Http(409)`, IOException→`Network`, validation→`Unknown` pre-network). (B) VM/coordinator mapping flow outcomes into `voiceSendStates.Failed(reason, retryable)`, repository only exposes `insertVoiceMessage`. Consequences: A keeps `AppResult` the single error boundary (existing tests/fakes patterns) but contradicts the Balkisu queue-orchestration sketch; B fits that sketch but risks two error vocabularies. | **B with A's table as the vocabulary** — i.e. freeze one mapping table whoever executes it; do not run both. Agent 07 must also name the `OUTCOME_UNCERTAIN` reconciler (recommend: re-enqueue converges via insert-409→fetch; clear phase only on confirmed success). |
+| OD-5 | **Upload progress policy** | (A) V1 no byte progress: `Uploading` with unknown counters; PENDING/FAILED presentation only. (B) Progress-capable gateway now (flow upload + fake rewrite): determinate UI, larger C1 change + new tests, delays freeze. (C) Optional counters in state type, always null in V1: shape ready, honesty risk if UI implies progress. | **A for V1**, record B as post-V1 amendment. (C) acceptable only if UI never renders counters. |
+| OD-6 | **`ContentMismatch` user-facing behaviour** | (A) FAILED bubble, generic send-failed copy, `retryable=false`, draft retained, no discard affordance in V1 (known dead-end until follow-up). (B) Same + discard/re-record affordance in C3 scope (extra UI/state, contradicts no-redesign constraint). (C) Treat as retryable (consequence: infinite manual mismatch loop). | **A**, with defect signal in tests/logs; B as tracked follow-up. |
+| OD-7 | **`InFlight` user-facing behaviour** | (A) Queue reservation: duplicate enqueue returns `false`, no state change, no bubble error (proposal). (B) Flow-level `InFlight` → `Failed(Network)` deferred retry (my earlier table). (C) `Unknown` manual retry. Consequences: A is silent/correct for double-taps; B/C only reachable if reservation is bypassed — freezing A without a flow-level fallback leaves direct callers unspecified. | **A at queue + B as flow-level fallback**, stated explicitly so neither path is accidental. |
+| OD-8 | **Logout: marker ordering, cancellation, cleanup-failure policy** | Sub-decisions: (i) marker ordering — persist logout-pending marker *before* drain (recommended) vs after snapshot (window where death leaves no marker; startup identity check is fallback). (ii) `Job` misuse — coordinator-owned lease scope/helper (recommended, unrepresentable misuse) vs raw `acquireWriter(worker: Job)` + documentation. (iii) Timeout/failure — admission stays closed, marker kept, sign-out may proceed best-effort but cleanup never claimed, voice blocked until retry succeeds (recommended, Mary's design) vs current best-effort delete-and-continue (unsafe under live writers). Corrupt journal ⇒ fail-closed conservative cleanup (recommended) vs treat as clean (rejected: leaks drafts/caches across accounts). | Adopt Mary's fail-closed design with (i) marker-first ordering and (ii) helper-enforced leases pinned in freeze text; require fault-injection tests (cancel pre-marker, cancel mid-drain, timeout, corrupt journal). |
+| OD-9 | **Hilt / lifecycle ownership** | (A) App-scoped singletons: gateway + flow (already provided, unused), draft store, cache, coordinator; engines/controller bound once. (B) VM-scoped store/engines: simpler lifetimes, but logout/startup cleanup then has no app-scoped owner and `AuthGate` ad-hoc construction repeats. (C) Status quo mix (ad-hoc store in `AuthGateViewModel`): proven race-prone. | **A** for store/cache/coordinator (single instance owns in-flight sets, leases, markers); VM owns only queue/state observation. |
+| OD-10 | **Residual constants & rules** | Pin at freeze: simultaneous-download bound (number or delegated tested constant); `UNAUTHORIZED` only-if-reliable rule (R-2a); shared strengthened key validator (R-4); `Reused.verifiedBytes` cache seeding on/off (deferring costs one download on sender replay; seeding couples C3→cache); `<message>` segment literal = `{messageId}.m4a` (R-1). Leaving any unpinned re-opens the exact ambiguities this register closes. | Pin all five in the freeze record; seeding **off** for V1 (simpler, cache resolves via download). |
+
+#### 3. Implementation ownership (recommended owners for Agent 07 to assign — not assigned here)
+
+| Responsibility | Recommended owner | Spec/code author today |
+|---|---|---|
+| Strengthened shared key validator; `MessageDraft.audio` disposition; bubble `voice` mapping in domain mapper | Balkisu (Agent 04) | Balkisu |
+| `insertVoiceMessage`; FA1 flow amendment (if OD-3=A); outcome mapping (per OD-4 locus) | Balkisu (Agent 04) | Balkisu (proposal) |
+| Draft store migration: ID allocation, metadata schema/path/phase, save/restore/clear semantics, recorder wiring + sampler job, 60 s media-duration finalisation | Maryam (Agent 05) | Maryam (proposal + current incompatible store) |
+| Playback cache implementation + download binding; playback controller resume/position + UI overlay | Maryam (Agent 05) | Maryam (proposal) |
+| Logout coordinator, startup recovery, `AuthGate` barrier replacement | Maryam (Agent 05) | Maryam (proposal) |
+| Queue handoff (`enqueueVoiceDraft`, reservation), `voiceSendStates`, optimistic voice rows, retry integration | Aslam (Agent 06 / C3) — **only after freeze** | Balkisu (proposal) |
+| Hilt bindings for store/cache/coordinator/engines | Maryam (voice files) + Balkisu (`ChatDataModule`) | — |
+| Branch reconciliation (C2 onto C1 base) + combined-tree gate | Maryam/Balkisu per Agent 07 target-branch ruling | — |
+| End-to-end verification (Stage D) and QA (Stage E) | Agent 01 / Agent 02 per assignments board | — |
+
+#### 4. Freeze readiness
+
+| Interface | Class | Basis |
+|---|---|---|
+| `RecordedVoiceDraft` (+ `VoiceAudio` distinction) | **Ready for owner approval** | Exact signature published and cross-cited by both authors; fits `Int` duration/server model |
+| Persisted draft metadata | **Requires clarification** | Field set complete, but draft-path literal (OD-2), store Kotlin API (unpublished), and `OUTCOME_UNCERTAIN` reconciler (OD-4) are open |
+| Playback cache API | **Requires clarification** | Exact API/leases/failures published; simultaneous-download bound unpinned (OD-10) — one constant, then ready |
+| Authenticated download boundary | **Ready for owner approval** | Gateway implemented and recorded-tested (slice 1); Mary's session-binding rule is cache-layer only, no gateway change |
+| Logout coordinator | **Requires clarification** | Full API published; Job-misuse enforcement, marker ordering, and timeout consequence need freeze pinning (OD-8) |
+| Queue handoff & send-state | **Requires clarification** | Core signatures exact, but `VoiceSendState` declaration, outcome mapping locus (OD-4), FA1 (OD-3), and `RetrySend` interaction are undefined |
+
+No interface is classed "requires implementation evidence" *instead of* the above:
+implementation evidence is a **post-freeze integration precondition for all of
+them**, listed next. **Before C3 (queue integration) is authorised, all of
+the following must be true:** (1) Agent 07 has issued the freeze covering
+OD-1…OD-10 (or explicitly deferred items with recorded consequences);
+(2) draft-store migration (ID/metadata/path) and `insertVoiceMessage`
+(+FA1 if decided) are implemented on their owners' branches with green
+branch gates; (3) C2 is reconciled onto the C1 base and the **combined tree**
+passes the head gate with actual counts (§5); (4) the §5 text-regression
+tests pass unmodified (except listed type adaptations) at that head.
+
+#### 5. Regression protection (text messaging)
+
+**Preservation rules:** text queue dispatch (`sendCurrentDraft` →
+optimistic → `transmitNow` text branch → ack/fail/snackbar), `prepareDraft`
+validation, `retry()` text reconstruction, reconnect sweep
+(`networkFailedIds`), realtime text mapping, and the text insert payload
+(`MessageInsert` body, 429/409 handling) must remain behaviourally identical;
+if `ChatSendCommand` is adopted, the text dispatch branch is reviewed
+line-by-line against today's `transmitNow` semantics.
+
+**Exact tests that must pass (all exist today; names verbatim):**
+`ChatThreadViewModelTest`: `send flows optimistic bubble to acked SENT and clears input`;
+`whitespace-only draft never reaches the repository`;
+`over-cap draft is rejected with inline feedback`;
+`failed send keeps a failed bubble and rate limit maps to snackbar`;
+`rapid sends are serialized through the queue in order`;
+`network-failed send auto-retries when the connection returns LIVE`;
+`server errors are not auto-retried on reconnect`;
+`remote insert appends once and duplicate uuids are ignored`;
+`remote echo reconciles a failed optimistic send`;
+`loadOlder prepends the previous page and flips hasMore when short`;
+`LIVE transition backfills from the newest known row`.
+`RealtimeChatSourceTest`: `insert record maps to a sent domain message`
+(with `audio == null` on C1), `incomplete insert records are skipped instead of crashing the stream`.
+`SupabaseMessageMappingTest`: `text backfill row keeps body and has no voice model`.
+`ChatDomainTest`: `newMessageDraft carries a fresh uuid and payload`,
+`emoji-only body renders large`, `strips control characters but keeps emoji and text`.
+`VoiceSendFlowTest` (9 existing): first-upload, reuse-after-upload,
+reuse-after-failed-insert, 409 re-check ×2, SHA match/mismatch,
+single-flight — must stay green unchanged (or be amended only for OD-3).
+
+**Gate:** combined-tree head gate SUCCESS with `compile=0 test=0`,
+`failed=0`, and the **actual** annotation count reported (static prediction
+301 C1 + 26 C2-new ≈ 327 is not a result). The pinned `6df1452` gate remains
+historical baseline evidence only. No live-device or live-backend claim is
+made or required for C3 authorisation.
+
+Tests executed for this register: **none** (documentation consolidation;
+no build run). No freeze decision is made here — **Agent 07 retains that
+authority.**
 
 ---
 
