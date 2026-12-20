@@ -178,3 +178,12 @@ account-scoped cache and logout barriers. Existing compliance is partial; C1/C3
 integration remains deferred. The recording strip now accepts sampled UI peaks
 rather than displaying fabricated amplitudes. Permission dialog strings are local
 resources. No end-to-end recording, send, retrieval or lifecycle claim is made.
+
+### Agent 05 — proposed cache and lifecycle definitions
+
+Published `phase-6-evidence/P6-C2-api-lifecycle-definition-agent05.md` for
+management review, including exact proposed cache/barrier signatures, error and
+cancellation behavior, draft metadata/recovery, a test matrix and a comparison
+against Agent 04's C1 proposal at `2dacbf5`. These are proposals, not implemented
+or frozen guarantees. C1/C3 integration and combined-head verification remain
+pending; no live backend/device result is claimed.
