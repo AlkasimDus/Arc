@@ -131,6 +131,15 @@ jobs:
           # documents the required jar. Fetch it from Maven Central (CI-only
           # environment hydration — no repo files are modified).
           mkdir -p /var/tmp/robolectric-deps
+          # CI metaspace headroom: repo gradle.properties caps the daemon at
+          # -XX:MaxMetaspaceSize=384m (tuned for the 1.9 GB sandbox) and cold
+          # Hilt codegen hit OutOfMemoryError: Metaspace. Written to
+          # GRADLE_USER_HOME (environment file, not a repo file); every gradle
+          # invocation also passes -Dorg.gradle.jvmargs as the CLI override.
+          mkdir -p /var/tmp/earena-build/.gradle-user-home
+          cat > /var/tmp/earena-build/.gradle-user-home/gradle.properties <<'GP'
+          org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8
+          GP
           JAR="android-all-instrumented-14-robolectric-10818077-i7.jar"
           VER="14-robolectric-10818077-i7"
           DEST="/var/tmp/robolectric-deps/${JAR}"
@@ -148,6 +157,7 @@ jobs:
 
       - name: gradle compileDebugUnitTestKotlin
         id: compile
+        continue-on-error: true
         shell: bash
         run: |
           set +e
@@ -156,6 +166,7 @@ jobs:
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
             2>&1 | tee arc-build-evidence/gradle-compile.txt
           rc=${PIPESTATUS[0]}
           printf '%s\n' "$rc" > arc-build-evidence/compile-exit.txt
@@ -170,6 +181,7 @@ jobs:
       - name: gradle testDebugUnitTest
         id: test
         if: always()
+        continue-on-error: true
         shell: bash
         run: |
           set +e
@@ -178,6 +190,7 @@ jobs:
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
             2>&1 | tee arc-build-evidence/gradle-test.txt
           rc=${PIPESTATUS[0]}
           printf '%s\n' "$rc" > arc-build-evidence/test-exit.txt
@@ -230,6 +243,7 @@ jobs:
               --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
               --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
               -Dorg.gradle.workers.max=2 \
+              -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
               2>&1 | tee arc-build-evidence/gradle-compile-rerun.txt
             rc=${PIPESTATUS[0]}
             printf '%s\n' "$rc" > arc-build-evidence/compile-exit.txt
@@ -246,6 +260,7 @@ jobs:
               --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
               --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
               -Dorg.gradle.workers.max=2 \
+              -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
               2>&1 | tee arc-build-evidence/gradle-test-rerun.txt
             rc=${PIPESTATUS[0]}
             printf '%s\n' "$rc" > arc-build-evidence/test-exit.txt
@@ -397,6 +412,7 @@ jobs:
               echo "- \`./gradlew :app:testDebugUnitTest\` exit 0"
               echo "- Actual counts: see 'Actual test results' above"
             } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           else
             {
               echo "## Gate verdict: FAIL — report the exact failure; do NOT claim success"
@@ -404,6 +420,7 @@ jobs:
               echo "- test exit: \`${test_exit}\`"
               echo "- Full outputs: step logs + \`arc-build-evidence/*.txt\`"
             } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
       - name: Upload build evidence artifact
