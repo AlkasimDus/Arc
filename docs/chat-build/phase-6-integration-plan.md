@@ -11,6 +11,11 @@ and must **not be modified until the interface freeze in §4 is signed off**
 (`arena/eccb62ea-first-repo` @ `6765ea9…`) at their actual tips. Review only —
 no integration, queue, or application-source change is made or authorised by
 this update; Agent 07's explicit freeze decision is still required.
+**Final reconciliation (§0.10):** additionally reconciles Mary's new
+cache/lifecycle proposal on `arena/eccb62ea-first-repo` @ `7cdba80…` against
+Balkisu's unchanged C1 proposal @ `2dacbf5…`. Recommendations in §0.10 are
+inputs to Agent 07 only — **Agent 07 retains final freeze authority; nothing
+here is a freeze approval.**
 **Prepared for:** P6-C3 message integration (blocked on C1+C2 interfaces) and
 as input to P6-D1 end-to-end integration verification.
 **Inputs:** `phase-6-design.md` v1.2 (owner-approved), `phase-6-plan.md`,
@@ -360,6 +365,350 @@ bucket configuration, and made no live/device claim.** Tests executed in
 this review: **none** (no Gradle build was run); checks were git
 fetch/log/diff, tree archival, symbol/usage search, and static `@Test`
 counts, with recorded CI runs cited as reported evidence only (§0.1).
+
+### 0.10 Final reconciliation — Mary's cache/lifecycle proposal (`7cdba80…`) vs Balkisu's C1 proposal (`2dacbf5…`)
+
+**Evidence inspected:** Mary's new docs-only commit
+`7cdba80368135f75da555fdeb406053506cf1225` on `arena/eccb62ea-first-repo`
+(2 files, +309: new `phase-6-evidence/P6-C2-api-lifecycle-definition-agent05.md`
+(300 lines) + progress append; **zero `app/src` changes** — verified by diff).
+Balkisu's branch tip is unchanged at
+`2dacbf50d85df0da0a4b43200cfb1a448608bec8`; her proposal text is in
+`P6-C1-slices-2-3.md` §§"Revised C2/C3 contract proposal" (lines 26-111 of her
+tree). Mary's document states its own status correctly: *"PROPOSAL for
+Agent 07 review; not implemented or interface-frozen"* — and symbol search
+confirms none of its proposed types (`VoicePlaybackCache`,
+`PlaybackFileLease`, `VoiceLifecycleCoordinator`, `prepareStartup`,
+`evictAccount`, …) exist in `app/src` on her branch. **Every "definition"
+below is therefore proposed, except where marked implemented.** Recorded-gate
+note: Mary's document reports the *previous* source head `6765ea9` passed
+gate `50633241938` on a recovery rerun (301/0, initial attempt failed); no
+gate run for the docs-only `7cdba80` commit itself is recorded in the
+repository. No tests were executed in this review.
+
+For each conflict: **both definitions → recommended canonical → reason →
+approval needed? → proposed/implemented.** Recommendations are for Agent 07.
+
+#### R-1 Playback-cache path
+
+- **Balkisu/C1 (proposal):** `cacheDir/chat-audio/{conversationId}/{messageId}.m4a`
+  (`P6-C1-slices-2-3.md:111`, attributed "Per Agent 07"; matches design v1.2
+  §5, `phase-6-design.md:108`). No account segment, no cache API defined.
+- **Mary/C2 (proposal):** `cacheDir/chat-audio/<account>/<conversation>/<message>.m4a`
+  with safely encoded ID segments, canonical-path/symlink rejection
+  (proposal §1). She explicitly flags this as a change Agent 07 must resolve.
+- **Recommended canonical:** Mary's account-scoped path, with the last segment
+  pinned literally to `{messageId}.m4a` (her `<message>` shorthand should be
+  frozen to the full UUID filename so draft/cache/object-key derivation stays
+  one rule).
+- **Reason:** account isolation is a stated owner requirement for the cache
+  (prior assignment + her §1 session binding). Without the segment, a cache
+  hit on the next account's session is authorised by path alone — the file
+  would be played with no account check, and `evictAccount` could not delete
+  one account's tree atomically. UUID collision risk is negligible either
+  way; the segment is about *authorisation scope*, not collision.
+- **Approval:** Agent 07 (deviates from design v1.2 §5's literal path, so it
+  needs an explicit freeze amendment; escalate to owner only if Agent 07
+  treats §5 paths as owner-locked). **Status: proposed only.**
+
+#### R-2 Cache API shape, leases, typed failures
+
+- **Balkisu:** no API — "C2 owns the playback-cache wrapper… The exact C2
+  cache/cleanup API remains pending Maryam's compatibility confirmation"
+  (`P6-C1-slices-2-3.md:111`).
+- **Mary (proposal §1):** `VoicePlaybackCache.resolve(accountId, objectKey):
+  VoiceCacheResult` / `evictAccount(accountId): VoiceCacheEvictionResult`;
+  `Ready(PlaybackFileLease)` (`Closeable`, file usable only while lease +
+  session active); `VoiceCacheFailure` enum (`SESSION_CLOSED, INVALID_KEY,
+  UNAUTHORIZED, DOWNLOAD_FAILED, INVALID_CONTENT, CAPACITY_EXCEEDED,
+  STORAGE_FAILURE`); results `Cleared|Busy|Failed`.
+- **Recommended canonical:** adopt Mary's shape as the freeze candidate — it
+  is the only concrete definition and Balkisu's text explicitly defers to it.
+  Two freeze clarifications: (a) `UNAUTHORIZED` only when the gateway exposes
+  a reliable distinct auth error, else map to `DOWNLOAD_FAILED` (Mary's own
+  caveat — adopt it verbatim so tests don't assert a distinction the gateway
+  cannot make); (b) raw `File` escapes revocation — freeze must state the
+  lease is internal to the controlled playback owner (Mary already states
+  this), never handed to arbitrary consumers.
+- **Approval:** Agent 07. **Status: proposed only** (no source).
+
+#### R-3 Authenticated download boundary & account binding
+
+- **Balkisu/C1 (implemented gateway):** `VoiceStorageGateway.download(path):
+  ByteArray` (`data/VoiceSendFlow.kt:23`) → `SupabaseVoiceStorage.download`
+  → `bucket.downloadAuthenticated(path)` (`data/SupabaseVoiceStorage.kt:34`).
+  JWT + member-read RLS is the server boundary; no account parameter exists.
+- **Mary (proposal):** same gateway, explicitly "does not invent a second
+  gateway"; cache layer additionally requires `accountId` == coordinator's
+  current authenticated account **and session generation** — caller-supplied
+  ID alone is not authorization; recheck generation before publishing and
+  before returning a lease.
+- **Recommended canonical:** Mary's layering — gateway stays the single
+  transport boundary (no gateway signature change, no new C1 API needed for
+  playback); coordinator session identity is the cache-layer authority.
+  This is compatible with Balkisu's definition, not competing.
+- **Approval:** Agent 07 (API binding rule). **Status: gateway implemented;
+  cache binding proposed only.** No RLS/bucket change is proposed by either side.
+
+#### R-4 Object-key validation strength
+
+- **Balkisu/C1 (implemented):** `isValidVoiceKey` (`domain/VoiceDomain.kt:69-75`)
+  checks: `.m4a` suffix, exactly one `/`, non-blank segments. Segments like
+  `..` would pass that check.
+- **Mary (proposal §1):** key must match `{conversationId}/{messageId}.m4a`
+  *with validated IDs*; reject separators, traversal, malformed keys,
+  unsupported extensions; encoded segments; canonical-path checks.
+- **Recommended canonical:** Mary's rule, implemented as **one shared**
+  domain validator (strengthened `isValidVoiceKey` / `validateVoice` key
+  check: segment charset/UUID shape, no `.`/`..` segments) reused by cache,
+  store, and row mappers — not a second C2-only validator that can drift.
+- **Approval:** Agent 07 (validator semantics); Balkisu owns the domain
+  helper. **Status: C1 shape-check implemented; strengthened ID validation proposed only.**
+
+#### R-5 Atomic publication, capacity, single-flight, cancellation (cache)
+
+- **Balkisu:** silent (no cache-write semantics defined).
+- **Mary (proposal §1):** coalesce in-flight per `(sessionGeneration,
+  accountId, objectKey)`; never hold the global lock over download; unique
+  temp file in target dir → flush/sync → atomic same-filesystem rename;
+  never publish partials; temp cleanup on cancel/error/startup; 100 MiB
+  completed-entry LRU excluding pinned leases/temps, capacity reserved
+  before publication (`CAPACITY_EXCEEDED` if it cannot fit); separate
+  transient in-flight budget; `CancellationException` propagates (shared
+  download cancelled only when no waiter remains or session closes);
+  lease release in `finally`.
+- **Recommended canonical:** adopt Mary's semantics as the freeze candidate,
+  with two recorded gaps for Agent 07 to close at freeze: (a) the
+  simultaneous-download bound is "define and test a small bound" — freeze
+  must pick the number or explicitly delegate it as a tested constant;
+  (b) durability wording — atomic *visibility* after rename is the
+  guarantee; power-loss durability varies by filesystem (Mary states this;
+  keep the caveat in the frozen text, do not upgrade it to a guarantee).
+- **Approval:** Agent 07. **Status: proposed only** (no cache code exists).
+
+#### R-6/R-7 Draft model, identity, path, recovery metadata
+
+- **Balkisu (proposal, `P6-C1-slices-2-3.md:32-48`):**
+  `RecordedVoiceDraft(conversationId: String, messageId: String, localFile:
+  File /* voice-drafts/{conversationId}/{messageId}.m4a */, durationMs: Int,
+  startedAtMs: Long, peaks: List<Int>)`; DataStore holds path + metadata
+  (message ID, duration, start time minimum), never bytes; `VoiceAudio` is
+  the separate persisted-row type. No accountId, schemaVersion, or phase.
+- **Mary (proposal §3):** persisted record scoped by authenticated account +
+  conversation, versioned JSON with `schemaVersion=1`, `accountId`,
+  `conversationId`, `messageId` (**UUID allocated when recording begins**,
+  never changed on retry), `localPath` = `voice-drafts/<conversationId>/
+  <messageId>.m4a` *or approved account-scoped equivalent*, `startedAtMs`
+  (epoch ms), `durationMs: Int` 1000–60000, `peaks` 1–120 × 0..1000,
+  `phase ∈ {FINALIZED, ENQUEUE_PENDING, OUTCOME_UNCERTAIN}`; `objectKey`
+  derived `{conversationId}/{messageId}.m4a`, never stored as a second
+  mutable identity; at most one recoverable draft per account+conversation
+  unless management approves otherwise; incomplete-capture marker separate
+  and never enqueue-eligible. (Her §5 explicitly accepts Balkisu's
+  `RecordedVoiceDraft` field list and requires persisting all of it *plus*
+  account/recovery state "without creating a competing send type".)
+- **Current C2 source (implemented, incompatible):** `LocalVoiceDraft(file,
+  durationMs: Long, peaks)` (`voice/VoiceDraftStore.kt:22`), metadata
+  `{file, duration, peaks}` only, file must be a direct child of
+  `voice-drafts/` (`valid()` parent-equality, `:43-50`) — i.e. *both*
+  proposals' sub-directory paths are rejected by today's validator.
+- **Recommended canonical (two layers, one identity):**
+  1. *Handoff type:* Balkisu's `RecordedVoiceDraft` unchanged (it is the
+     Agent-07-in-principle C3 input and matches `VoiceAudio.durationMs: Int`).
+  2. *Persisted record:* Mary's superset — all `RecordedVoiceDraft` fields
+     plus `accountId`, `schemaVersion`, `phase`. Conversion happens only at
+     the store boundary; `durationMs` is `Int` everywhere after migration
+     from today's `Long`.
+  3. *Path:* freeze **one** literal: account-scoped
+     `voice-drafts/<account>/<conversationId>/<messageId>.m4a` (encoded
+     segments, canonicalised under the private root) — mirroring R-1 so
+     logout can evict one account's drafts+caches as trees and account
+     mistakes fail closed. This amends both proposals' literal paths;
+     Mary's "or approved account-scoped equivalent" already anticipates it.
+  4. *ID timing:* allocate at actual capture start (Mary), persist in the
+     incomplete marker, promote to `FINALIZED` on stop; never reallocate on
+     retry/restore.
+  5. *Start time:* epoch milliseconds (persistable across reboot;
+     `elapsedRealtime` is not) — both proposals use `Long startedAtMs`;
+     freeze should state epoch explicitly.
+  6. *Cardinality:* retain Mary's at-most-one recoverable draft per
+     account+conversation for V1 (recorder refuses/queues nothing while a
+     `FINALIZED` draft awaits send) — simplest recovery semantics; revisiting
+     needs a separate management decision.
+  7. *Orphan model fate:* `MessageDraft.audio` (slice 1, unused) should be
+     retired or explicitly converted at enqueue — freeze must not leave two
+     draft-carrying types live (see §0.3 F1).
+- **Reason:** Balkisu's type already fits the C1/C3 handoff and `VoiceAudio`
+  typing; Mary's additions (account, version, phase) are exactly what
+  recovery, logout, and uncertain-insert reconciliation need and what her
+  actual store already partially does (account-keyed, no bytes). Neither
+  side alone is sufficient; the layered reading is the one Mary herself
+  proposes in her §5.
+- **Approval:** Agent 07 (draft/path/identity freeze; path also amends
+  design §4). **Status: proposed only on both sides** — today's C2 store
+  implements neither (no messageId/conversationId/start-time/phase fields).
+
+#### R-8 Recovery & uncertain-insert reconciliation
+
+- **Balkisu (proposal):** failed/uncertain insert retains same draft/ID/key
+  for retry; only callback-confirmed insertion authorises local deletion
+  (`P6-C1-slices-2-3.md:107`).
+- **Mary (proposal §3):** `OUTCOME_UNCERTAIN` drafts must be reconciled with
+  the approved C3 path before retry-or-clean; never silently delete a
+  possibly-sent draft; never fabricate `Sent` from queue acceptance;
+  metadata-without-file fails closed (discard metadata, don't follow
+  untrusted paths); file-without-metadata swept only when quiescent and
+  strictly recognised; persistence failure ⇒ retain file, surface retryable
+  error, **zero queue calls**; deletion only under the barrier after
+  confirmed insertion (`voiceSendStates` backed by server confirmation).
+- **Recommended canonical:** Mary's recovery rules + Balkisu's
+  confirmed-insertion rule (they agree; Mary is more complete). One missing
+  link neither proposal specifies: *who* reconciles `OUTCOME_UNCERTAIN`
+  (server-row lookup by messageId exists privately as
+  `fetchMessageById` in `SupabaseChatRepository`) and through which frozen
+  API. Freeze should name it (recommendation: the C3 insert path's existing
+  insert-409→fetch convergence handles it — re-enqueue with same ID is safe
+  — provided the phase is cleared only on confirmed success/duplicate-fetch).
+- **Approval:** Agent 07 (reconciliation ownership). **Status: proposed only.**
+
+#### R-9 Logout writer barrier, startup recovery, failure behaviour
+
+- **Balkisu (proposal, one paragraph):** C2 draft owner removes recording +
+  metadata on cancel/confirmed insertion; logout must "first quiesce active
+  local writers, then clean"; exact API pending Mary (`P6-C1-slices-2-3.md:111`).
+- **Mary (proposal §2):** app-scoped `VoiceLifecycleCoordinator` —
+  `VoiceSessionState` (`Closed/Open(account,generation)/Closing/
+  CleanupPending`), writer leases bound to *dedicated child Jobs* (never a
+  long-lived VM or logout job), media handles with idempotent
+  `stopAndJoin()`, `closeForLogout(timeoutMs) → SafeToClean|TimedOut|
+  JournalUnavailable|StopFailed`, `cleanupAndClose` legal only after
+  `SafeToClean`, marker persisted before drain and deleted only after
+  verified deletion + durable metadata commit, timeout/failure ⇒ admission
+  stays closed + marker kept + retry (never delete under live writers),
+  `prepareStartup()` retries all accounts' markers before voice access,
+  corrupt journal ⇒ fail-closed conservative cleanup, session-identity
+  mismatch ⇒ cleanup before access. Honest limits stated: permanent storage
+  failure defeats any marker; OS-level durability cannot be guaranteed.
+- **Current C2 source (implemented, superseded by her own proposal):**
+  `AuthGateViewModel.signOut` calls a fresh `VoiceDraftStore(context).
+  clearForLogout()` (best-effort, log-and-continue, no barrier/marker) —
+  Mary states this "must change before the owner logout guarantees can be
+  claimed" (her §5).
+- **Recommended canonical:** adopt Mary's coordinator design as the freeze
+  candidate (it completes Balkisu's one-paragraph requirement and both
+  authors converge on quiesce-then-clean). Risks Agent 07 should close in
+  the freeze text / require as tests:
+  1. *Deadlock:* the design correctly drains **outside** the admission mutex
+     and forbids suspend-stop under lock. Residual: `acquireWriter(accountId,
+     worker: Job)` cannot structurally enforce "dedicated child Job" — a
+     caller passing a VM-scoped job makes join wait on VM lifetime (bounded
+     only by `timeoutMs`). Recommend the frozen API acquire the lease inside
+     a coordinator-owned scope/helper so misuse is unrepresentable, or at
+     minimum mandate a misuse test. Likewise forbid blocking waits inside
+     `stopAndJoin()` implementations (suspend-only; a `runBlocking` stop on
+     the main thread would deadlock against main-thread callbacks).
+  2. *Cancellation:* marker-before-drain ordering must be explicit — if the
+     logout coroutine is cancelled mid-drain, admission stays `Closing` with
+     a durable marker (safe); if cancelled *before* the marker commits,
+     startup's identity check is the fallback. Freeze should pin the order
+     (persist marker → snapshot → leave mutex → stop/cancel/join) and require
+     a fault-injection test at the pre-marker point. Lease acquisition must
+     roll back on cancellation (Mary states this; test it — her matrix does).
+  3. *Process death:* committed marker ⇒ startup retry (idempotent re-clean);
+     death before marker ⇒ identity-mismatch conservative cleanup (may drop
+     a valid same-session draft — safe bias, correct direction); death
+     mid-cleanup ⇒ marker survives, restart re-cleans. Corrupt journal ⇒
+     fail-closed cleanup of *all* accounts (privacy-safe, availability cost
+     accepted). These are sound; the residual un-guaranteeable case
+     (permanent storage failure) is correctly disclosed, not hidden.
+  4. *Cleanup races:* TOCTOU on canonical/symlink checks inside app-private
+     `cacheDir` is low-risk (no other app can write there); deletion must be
+     idempotent for restart-retry; `evictAccount` must return `Busy` (not
+     delete) while writers are active — Mary's rule, adopt verbatim.
+  5. *Timeout semantics:* `TimedOut` correctly withholds deletion permission;
+     sign-out may proceed best-effort but must not claim cleanup (Mary) —
+     freeze should also state the visible consequence: voice admission stays
+     closed (`CleanupPending`) until a retry succeeds, so a later session
+     cannot silently inherit residue.
+- **Approval:** Agent 07 (lifecycle API + fail-closed policy).
+  **Status: proposed only** — no coordinator/lease/marker code exists; the
+  current best-effort `clearForLogout` remains the only implemented behaviour
+  and does not satisfy the proposal.
+
+#### R-10 The 1 MiB object limit (consistency check)
+
+- **Owner-approved design:** Q2 — "**1 MB maximum, client-side and
+  server-side**" (`phase-6-design.md:17,199`); bucket
+  `file_size_limit = 1048576` is *proposed, NOT applied* (§14, separate owner
+  approval). Client constant already implemented:
+  `VOICE_MAX_BYTES = 1_048_576L` (`domain/VoiceDomain.kt`, slice 1).
+- **Mary (proposal §1):** "Maximum accepted object is **1 MiB**
+  (`1_048_576` bytes), per design"; cache budget **100 MiB**
+  (`104_857_600` bytes) across accounts.
+- **Verdict: consistent.** 1 MiB ≡ 1 048 576 bytes ≡ the approved cap and
+  the implemented constant — no conflict, no new approval needed for the
+  number itself. The 100 MiB cache cap sits inside design §5's "soft cap
+  100 MB" (design `:109`) — Mary's MiB pinning is a clarification, not a
+  change of intent (Agent 07 freeze note suffices).
+- **Residual risk (both proposals share it):** the gateway returns a whole
+  `ByteArray`, so the 1 MiB check runs *after* allocation (Mary §1 states
+  this plainly). Until the §14 bucket limit is owner-approved and applied,
+  the server does not enforce the cap — a misconfigured/hostile object
+  larger than 1 MiB is fully downloaded before rejection. Accept for V1
+  only as a recorded risk (private bucket + member-write RLS bound who can
+  upload); a streaming/limit-aware gateway is a separate C1 authorisation,
+  not part of this freeze. **Do not claim server-side enforcement.**
+
+#### R-11 No competing send queue / C3 contract introduced — confirmed
+
+Mary's proposal introduces **no** send queue: her §5 adopts Balkisu's
+`enqueueVoiceDraft` as "queue acceptance only", calls `voiceSendStates`
+proposal-only, notes the existing FIFO is "private and text-only", and
+instructs "Do not implement a competing send API". The cache/coordinator
+APIs are lifecycle/retrieval surfaces, not a send contract; the only
+send-adjacent reference is the confirmed-insertion deletion rule, which
+*reuses* Balkisu's `voiceSendStates` definition. The commit itself is
+docs-only (above). **Confirmed: no competing queue or C3 contract.**
+
+#### Updated F1–F9 after this proposal (specification vs implementation)
+
+Mary's proposal genuinely resolves *specification* ambiguity for the cache
+and lifecycle surfaces (previously undefined). It implements nothing. For
+Agent 07's freeze decision the statuses become:
+
+| Item | Status after `7cdba80` | What the proposal settles / what remains |
+|---|---|---|
+| F1 | Partially resolved (spec converged) | Canonical draft layered definition proposed (R-6); `MessageDraft.audio` retirement + ratification remain (Balkisu) |
+| F2 | Partially resolved (spec) | Store fields/identity/path candidates defined (R-6/R-7); path literal + implementation remain (Mary; Agent 07 picks path) |
+| F3 | Partially resolved (unchanged core) | Retry identity rules reaffirmed (R-8); `RetrySend`-vs-reenqueue mechanics still C3-domain |
+| F4 | **Unresolved** | Proposal touches download only; FA1/progress/outcome mapping untouched (R-10 caveat recorded) |
+| F5 | Partially resolved (unchanged core) | Key-validation strengthening proposed (R-4); poison-policy harmonisation remains (Balkisu) |
+| F6 | Partially resolved (advanced) | Playback retrieval/cache/lease spec now exists (R-2/R-3/R-5); bubble mapping + overlay wiring remain |
+| F7 | Partially resolved (spec) | ID allocation point + metadata fields proposed (R-6#4); implementation absent (Mary) |
+| F8 | Partially resolved (advanced) | Typed cache failures proposed (R-2); UI copy/mapping + `UNAUTHORIZED` rule remain |
+| F9 | Partially resolved (advanced) | Coordinator-as-singleton lifetime proposed (R-9); bindings for gateway/flow exist-unused, coordinator unbound |
+
+**Blockers genuinely removed by this proposal:** the undefined cache API,
+cache path, download-boundary binding, atomic-publication/capacity rules,
+draft metadata field set, and logout-barrier shape — all moved from
+"unresolved question" to "concrete candidate definition awaiting Agent 07".
+**Blockers it does not remove:** every implementation item (cache,
+coordinator, store migration, recorder wiring), the queue-ownership and
+FA1/progress/outcome decisions (F4, D1/D2/D4), draft-path literal choice,
+`OUTCOME_UNCERTAIN` reconciliation ownership, branch reconciliation, and
+all live/device verification. **Recommendation to Agent 07 (not an
+approval):** the proposal is internally consistent with Balkisu's C1
+proposal at every point checked except the two literal paths (R-1/R-6#3),
+which this section recommends resolving in Mary's account-scoped direction;
+subject to those rulings and the R-9 clarifications, it is fit to be taken
+as the freeze *candidate* for the cache/lifecycle/draft-metadata surfaces.
+Final authority remains Agent 07's.
+
+Tests executed in this final reconciliation: **none** (documentation review;
+no build run). Checks: branch fetch/log/diff for `7cdba80` (docs-only
+confirmed), proposal symbol search in `app/src` (none present), verbatim
+definition comparison against `P6-C1-slices-2-3.md` @ `2dacbf5` and design
+v1.2 §§5/6/12/14. No live-Supabase or device claim is made.
 
 ---
 
