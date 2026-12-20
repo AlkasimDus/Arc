@@ -251,6 +251,7 @@ class ChatThreadViewModelVoiceTest {
             VoiceSendState.Failed(AppError.Unknown, retryable = false),
             vm.awaitTerminal(draft.messageId),
         )
+        advanceUntilIdle()
         assertTrue(repo.voiceInserts.isEmpty())
         assertTrue(storage.uploadCalls.isEmpty())
         val bubble = vm.uiState.value.dayGroups.flatMap { it.messages }

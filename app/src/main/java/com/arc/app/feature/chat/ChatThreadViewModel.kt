@@ -480,8 +480,10 @@ class ChatThreadViewModel @Inject constructor(
      * retryable=true. The draft is retained for retry; dropped only on Sent.
      */
     private fun failVoice(messageId: String, reason: AppError, retryable: Boolean) {
-        setVoiceState(messageId, VoiceSendState.Failed(reason, retryable))
+        // Bubble first, state broadcast second — observers waking on the
+        // Failed state always see the FAILED bubble already applied.
         setLocalStatus(messageId, MessageStatus.FAILED)
+        setVoiceState(messageId, VoiceSendState.Failed(reason, retryable))
         releaseVoiceReservation(messageId)
         if (reason is AppError.Network) {
             networkFailedIds.add(messageId)
