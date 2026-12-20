@@ -18,7 +18,7 @@
 - `ChatDataModule` now provides singleton `VoiceStorageGateway` (`SupabaseVoiceStorage`) and singleton `VoiceSendFlow`.
 - Reviewed the C1 gateway boundary: `exists(path)`, `upload(path, bytes)` with no upsert option, and `download(path)`. The production download delegates to authenticated `downloadAuthenticated(path)`; the voice URL field remains an object key, not a public URL.
 - `VoiceSendFlow` was not changed. Its existing single-flight guard, 409 re-check, and SHA-256 verification-before-reuse remain intact. The gateway cannot express upsert, and the adapter makes a plain upload with default `upsert = false`; no `x-upsert`, overwrite, storage delete, migration, bucket, RLS, or policy operation was added.
-- The flow is now available through Hilt, but the existing text-only `ChatRepository.sendMessage` and `ChatThreadViewModel` FIFO do not yet invoke it for voice. That end-to-end send-queue integration is intentionally left for Agent 07/C3 after the C2 contract below is agreed; no C2-owned local draft type was substituted with `VoiceAudio`.
+- The flow is now available through Hilt, but the existing text-only `ChatRepository.sendMessage` and `ChatThreadViewModel` FIFO do not yet invoke it for voice. That end-to-end send-queue integration is intentionally left for C3 until Agent 07 issues the explicit interface-freeze decision after Maryam confirms compatibility; no C2-owned local draft type was substituted with `VoiceAudio`.
 
 ## Revised C2/C3 contract proposal — Agent 07 review
 
@@ -63,7 +63,7 @@ fun enqueueVoiceDraft(draft: RecordedVoiceDraft): Boolean =
 val voiceSendStates: StateFlow<Map<String, VoiceSendState>> // keyed by stable messageId
 ```
 
-Keep exactly one FIFO consumer, dispatching text and voice work. A successful `enqueueVoiceDraft` means only that the queue accepted the request; send success/failure is reported separately in `voiceSendStates[messageId]`. Proposed state values are `Queued`, `Uploading(bytesSent?, totalBytes?)`, `Verifying`, `Inserting`, `Sent`, and `Failed(reason, retryable)`. Current storage upload has no progress callback, so byte counters remain unknown until a progress-capable gateway is separately approved.
+Keep exactly one FIFO consumer, dispatching text and voice work. Before enqueue, atomically reserve `messageId` across both queued and active work. If that ID is already queued or active, return `false` and enqueue nothing. Release the reservation only when the attempt reaches a terminal result; a later retry may then enqueue the same `messageId`, object key, and unchanged local recording. A successful `enqueueVoiceDraft` means only that the queue accepted the request; send success/failure is reported separately in `voiceSendStates[messageId]`. Proposed state values are `Queued`, `Uploading(bytesSent?, totalBytes?)`, `Verifying`, `Inserting`, `Sent`, and `Failed(reason, retryable)`. Current storage upload has no progress callback, so byte counters remain unknown until a progress-capable gateway is separately approved.
 
 ### Exact existing C1 methods C3 must use
 
@@ -91,7 +91,7 @@ suspend fun upload(path: String, bytes: ByteArray)
 suspend fun download(path: String): ByteArray
 ```
 
-`VoiceSendFlow.send` is the entry point that combines `ensureObject` with the insert callback. C3 should derive and retain `key = "${conversationId}/${messageId}.m4a"`, pass the same local bytes on retry, and perform voice row insertion only inside that callback after upload/reuse integrity checks. The current `ChatThreadViewModel` FIFO is private and accepts only `MessageDraft`; **`enqueueVoiceDraft` does not exist yet**. The proposed queue type/method and keyed `StateFlow` therefore need coordinated C3 changes after approval. Likewise, no voice-row insert API exists today: `ChatRepository.sendMessage(MessageDraft)` is text-only. The following remains a proposal requiring Agent 07 agreement before it is added:
+`VoiceSendFlow.send` is the entry point that combines `ensureObject` with the insert callback. C3 should derive and retain `key = "${conversationId}/${messageId}.m4a"`, pass the same local bytes on retry, and perform voice row insertion only inside that callback after upload/reuse integrity checks. The current `ChatThreadViewModel` FIFO is private and accepts only `MessageDraft`; **`enqueueVoiceDraft` does not exist yet**. The proposed queue type/method and keyed `StateFlow` therefore need coordinated C3 changes after interface freeze. Likewise, no voice-row insert API exists today: `ChatRepository.sendMessage(MessageDraft)` is text-only. Agent 07 accepted the following insert shape in principle; it remains unimplemented until the interface-freeze decision:
 
 ```kotlin
 data class VoiceMessageInsert(
@@ -104,11 +104,11 @@ data class VoiceMessageInsert(
 suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message>
 ```
 
-This insert must persist `body = NULL` and audio columns; it must not upload directly or bypass `VoiceSendFlow`.
+This insert must persist `body = NULL` and audio columns; it must not upload directly or bypass `VoiceSendFlow`. Treat `AppResult.Success` for the inserted row as the confirmed-insertion event: the callback returns normally only after that confirmation and propagates failure otherwise. C2 may remove its unsent local draft only after this confirmed insertion; upload success, object reuse, queue acceptance, optimistic UI, or realtime echo alone do not authorize draft deletion. Any failed or uncertain insert retains the same local draft, message ID, and object key for retry.
 
 ### Retrieval and cache ownership
 
-Use the existing `VoiceStorageGateway.download(path)` / authenticated `downloadAuthenticated(path)` with the object key only. Proposed ownership: C2's playback controller owns the LRU playback cache at `cacheDir/chat-audio/{conversationId}/{messageId}.m4a`; C2's recorder/draft owner removes the local recording plus DataStore metadata on cancel/success; logout triggers cleanup of both. These cache/cleanup contracts are not implemented in C1 and require Agent 07 confirmation.
+Use the existing `VoiceStorageGateway.download(path)` / authenticated `downloadAuthenticated(path)` with the object key only. Per Agent 07, C2 owns the playback-cache wrapper around that gateway, at `cacheDir/chat-audio/{conversationId}/{messageId}.m4a`; C2's recorder/draft owner removes the local recording plus DataStore metadata on cancel and confirmed insertion. Logout coordination must first quiesce active local writers, then clean draft metadata/files and playback cache. The exact C2 cache/cleanup API remains pending Maryam's compatibility confirmation; no cache API or cleanup implementation is added here.
 
 ## Tests and build evidence
 
@@ -144,7 +144,7 @@ Tracker and evidence documentation are updated separately. The existing untracke
 
 ## Remaining review items / limitations
 
-- Agent 07 must approve or revise the C2/C3 contracts above before any queue, local draft, progress, playback cache, or logout API is finalized.
+- Agent 07 accepted the proposal in principle; explicit interface freeze is pending Maryam's compatibility confirmation, especially for the exact C2 cache/cleanup API.
 - End-to-end voice enqueue/upload/insert and playback cache integration are not claimed as complete.
 - No live backend or device verification; no DB, RPC, bucket, RLS, or storage-policy change.
 - C1 remains **IN PROGRESS** until Agent 07 reviews this evidence and confirms completion.
