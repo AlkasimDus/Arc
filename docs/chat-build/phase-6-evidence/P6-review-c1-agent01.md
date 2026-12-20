@@ -52,3 +52,33 @@ When `docs/chat-build/phase-6-evidence/P6-C1-completion.md` is published, fetch 
 | Governance and evidence: inspect full completion delta for migration/bucket/RLS/upsert changes and no unapproved scope expansion; obtain exact-head CI run annotations, compile/test exit codes, ≥275 passing and zero failures/errors, and separate source, CI, live/scripted and device evidence. |  |
 
 **Next action:** stop and wait for MD verdict/instructions; completion re-review only after publication and authorization.
+
+## Stage-1 integration audit — Agent 01 C1-side slice (ALK-16 Part A)
+
+**Scope:** read-only audit of publication merge `f4a5c67a2699bfecebd1ff67f150d97b1981161e` (parents `164e719ab815e548f9bc568a6f9d8904a6da4e85` + C1 `0332451ad5b05bac9fbcfcd764b17208bf5e0864`) followed by `1d72a1a32dfdd50686def37bd420804c2d830116` (parents `f4a5c67` + C2 `502fd8348897a8408cbe98ed31f76e7b596bbb56`). Tracker record `a333d6b2c9807bba6d730b345f5f6c804b87c1dc` follows the merge; findings below refer to `1d72a1a`, not later publication commits. This is a foundation integration audit, not a C1 completion review.
+
+### Static source and diff evidence
+
+| Check | Result / direct evidence |
+|---|---|
+| Progress tracker conflict | **PASS for the examined preservation:** `git diff --unified=0 164e719..1d72a1a -- docs/chat-build/phase-6-progress.md` shows one 60-line insertion and no deletions: all publication first-parent tracker text preserved. The C2-unique appended block relative to merge base `dfe61e81755673c0e7a50d0566b901bb657afc1b` occurs in the merged tracker exactly and in order (`phase-6-progress.md:177–234`). C2's older base tracker rows differ from updated first-parent rows; using the updated first-parent copy instead of duplicating stale historical state is supported by this diff. This establishes preservation of the complete unique C2 appended text, not that every semantic claim in the tracker is correct. Historical C2 statements remain historical, not present-day completion assertions. |
+| Models | **PASS, presence only:** `app/src/main/java/com/arc/app/feature/chat/ChatModels.kt:54–55,92–95,127` retains C1 preview, C2 recording peaks and playback intent. |
+| Thread VM | **PASS, presence only:** `app/src/main/java/com/arc/app/feature/chat/ChatThreadViewModel.kt:262–268` retains nullable-body text retry guard; `:144–150` retains C2 playback intent. **Limitation:** that intent is still in the `Unit` no-op group; no working playback is claimed. |
+| Strings | **PASS:** `app/src/main/res/values/strings.xml:116,165–168` retains durationless voice label and all four permission strings. |
+| Governance | **PASS for path diff, limited:** `git diff --name-status 164e719..1d72a1a` has no migration, RLS/policy, bucket configuration or upsert-named file; no database or server-state conclusion follows. A filename-only diff cannot prove absence of prohibited operations inside changed files; no live request trace was inspected. |
+
+### Automated CI evidence (GitHub Actions annotations)
+
+- Head gate [50682879784](https://github.com/AlkasimDus/First-repo/actions/runs/50682879784), job/check `156392237933`, checks out `1d72a1a32dfdd50686def37bd420804c2d830116`; annotations report `files=46 total=329 passed=329 failed=0 errors=0 skipped=0`, `compile=0 test=0`, and `test-rerun=0(was 1)`. Run/job conclusion is success. **Qualification:** there are multiple failure-level annotations from the initial failed test invocation (including exit code 1 and Gradle failure), not merely one stray annotation; the recorded rerun and final result are green. Initial failure is not erased and no cause has been independently established here.
+- Pinned gate [50682879752](https://github.com/AlkasimDus/First-repo/actions/runs/50682879752), job/check `156392237162`, is triggered by the integration commit but its annotation verifies checkout of **`6df1452f0c7614ce8329b27e13cf5e0ed3550450`**, not `1d72a1a`; annotations report `files=36 total=275 passed=275 failed=0 errors=0 skipped=0`, `compile=0 test=0`. It is a baseline gate, not an integration-code test.
+- No tests were run by this reviewer; counts are final annotation-reported aggregates, not individually re-executed tests.
+
+### Live/scripted backend evidence
+
+**NOT RUN:** no Supabase/Storage queries, network tests, live RLS checks or backend modifications.
+
+### Physical-device evidence
+
+**NOT RUN:** no device/emulator verification or functional playback/recording claim.
+
+**Part A conclusion:** examined preservation checks pass with the CI rerun and governance limitations above. **Part B remains staged:** C1 branch still at `0332451` at this audit; no completion report or completion verdict is asserted. Await MD confirmation of publication before executing the existing delta checklist.
