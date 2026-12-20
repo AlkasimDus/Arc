@@ -128,3 +128,20 @@
 | 2026-12-20 | Task 2: activation of Agents 01–06 formally requested from owner; per-agent evidence spec updated to SHA `6df1452` (Kotlin-source quote required); proxy verification prohibited | all agents PENDING |
 | 2026-12-20 | Task 3: dev-credential rotation recommended + tracked; git history verified clean; residual exposure = shared archives | PENDING OWNER ACTION |
 | 2026-12-20 | Task 4: management report submitted — PR #17 NOT merged, P6-A1/A2 NOT started per stopping conditions; awaiting owner decision on B4 options + agent activation | awaiting owner |
+
+## Agent 05 C2 independent work — 2026-12-20
+
+On `arena/eccb62ea-first-repo`, a first isolated slice adds a MediaRecorder engine,
+recorder state-machine and permission-decision seams, playback-controller seam,
+manifest microphone declaration, and fake-based tests. The seams are not yet wired
+into the chat UI or C1/C3. The real MediaPlayer/audio-focus/noisy-output adapter,
+permission launcher/rationale/Settings UI, draft persistence, waveform sampling,
+and send/retrieval integration are pending. The shared contract is not frozen.
+
+A standalone Kotlin/JVM harness ran 18 test methods with lightweight substituted
+JUnit assertions: 18 passed. This is **not** the Android/Gradle suite or build
+gate. Gradle could not download its distribution in this environment (TLS
+handshake failure); no build-gate run ID or baseline regression result is claimed.
+No live backend or physical-device testing was performed. C2 remains **IN PROGRESS,
+not reviewed or complete**. The older tracker entries above reflect this branch's
+historical base; the publication branch contains later project updates.
