@@ -51,7 +51,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage C — Implementation (B1 design v1.2 APPROVED — owner authorized 2026-12-20)
 
 ### P6-C1 · Agent 04 (Balkisu) — Backend/repo layer
-- **Status:** IN PROGRESS — design v1.2 approved; slice 1 executed by MD with transparent authorship (04 session not activated)
+- **Status:** FOUNDATIONS MD-REVIEWED PASS (2026-12-19) — **COMPLETION ISSUED: Activation 7** per `phase-6-interface-freeze.md` §6 (slice 1 by MD; slices 2–3 by 04 on `af14acb5`)
 - **Objective:** Implement the data/repo half of the approved design.
 - **Background:** `SupabaseChatRepository` = Postgrest+RPC only today; schema/policies live (plan §1.1).
 - **Deliverables (commits):** storage upload/download helpers (per B1); `Message`/`MessageDraft` audio mapping in repo + domain validation (voice limits); realtime/backfill/inbox payload mapping for audio columns; any migration **as a reviewed draft file only** (`docs/chat-build/phase-6-evidence/P6-C1-migration.sql`) — **execution requires explicit owner approval**; unit tests for new repo/domain logic (fakes, no network).
@@ -61,7 +61,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Evidence:** `docs/chat-build/phase-6-evidence/P6-C1.md` (test names, tally, diff stats).
 
 ### P6-C2 · Agent 05 (Maryam) — Capture & playback UI
-- **Status:** ASSIGNED — parallel work authorized under design v1.2 (recorder scope may start; C1 interfaces coordinate)
+- **Status:** FOUNDATIONS MD-REVIEWED PASS (2026-12-19) — **COMPLETION ISSUED: Activation 8** per `phase-6-interface-freeze.md` §6 (work delivered on `eccb62ea`)
 - **Objective:** Recorder + player client features per design + docs/04 SCR-23 + docs/05 §6.
 - **Deliverables (commits):** RECORD_AUDIO manifest + runtime permission flow (rationale + Settings deep link); recorder sheet state machine (start/cancel/lock/send, timer, live amplitude, 60 s auto-stop, <1 s discard); draft persistence; `AudioBubble` (play/pause, scrubber, duration, waveform from peaks, single-concurrent playback, pause-on-dispose, no autoplay); playback controller behind an interface with a fake for tests; VM tests + content state tests.
 - **Dependencies:** B1 approved; C1 model fields (or B1-defined contract).
@@ -70,7 +70,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Evidence:** `docs/chat-build/phase-6-evidence/P6-C2.md`.
 
 ### P6-C3 · Agent 06 (Aslam) — Message integration
-- **Status:** ASSIGNED (blocked on C1+C2 interfaces)
+- **Status:** ASSIGNED — interfaces FROZEN 2026-12-19 (`phase-6-interface-freeze.md`); **execution requires separate OWNER AUTHORIZATION** (Activation 11 staged, do not issue yet)
 - **Objective:** Voice flows through the existing message system end to end.
 - **Deliverables (commits):** voice send path (record draft → upload with progress → optimistic message → insert → ack, wired through the Phase-5 send queue with retry semantics preserving the draft/object key); failure states (upload fail = FAILED + retry; download fail = inline retry); inbox preview `Voice message (m:ss)`; integration tests (fake storage + fake repo).
 - **Dependencies:** C1 (repo/storage), C2 (intents/UI states).

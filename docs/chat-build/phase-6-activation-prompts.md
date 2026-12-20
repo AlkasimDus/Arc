@@ -90,3 +90,75 @@ ARC PHASE 6 — AGENT 06 (Aslam) ACTIVATION — you are activated for assigned w
 5. Publish: docs/chat-build/phase-6-evidence/P6-C3.md (test names, tally, diff stats showing text paths untouched) + status row in phase-6-progress.md + status IN PROGRESS → REVIEW.
 6. Stop when published. Wait for MD review. Do not mark COMPLETED yourself.
 ```
+
+---
+
+## Activation 7 — Agent 04 (Balkisu) — C1 COMPLETION
+
+```
+ARC PHASE 6 — AGENT 04 (Balkisu) — C1 COMPLETION ACTIVATION (issued 2026-12-19 by Agent 07).
+
+1. You are activated for C1 COMPLETION only. Work exclusively on your branch arena/af14acb5-first-repo. Never touch master, never push to arena/7c78580b-first-repo, never merge any branch. Keep PR-free commits (small, focused, authorship-labeled) and record every new commit SHA.
+2. SINGLE SOURCE OF TRUTH: docs/chat-build/phase-6-interface-freeze.md — the interface is FROZEN; owner approved OD-1..OD-10 this session. Read it first, then phase-6-design.md v1.2 (already on your branch), then your P6-C1-slices-2-3.md. If any other document contradicts the freeze record, the freeze record wins; report the conflict, do not resolve it yourself.
+3. YOUR SCOPE (freeze record section 6): (a) implement insertVoiceMessage(VoiceMessageInsert): AppResult<Message> in the repository voice branch — audio columns only, no text-path change; (b) amend VoiceSendFlow.send per OD-3: hold the single-flight key across upload AND insert, and add the test "second send during insert is ignored"; (c) retire MessageDraft.audio (OD-2) — remove the field, keep Message.audio, update VoiceDomainTest accordingly; (d) implement the canonical strengthened key validator (OD-10c: exactly one slash, both segments parse as UUID, .m4a suffix) and reuse it; (e) map voice rows in toBubbleUi so bubbles render voice state.
+4. OUT OF SCOPE (C3, not authorized): ChatSendCommand, enqueueVoiceDraft, voiceSendStates, VM outcome mapping, any ChatThreadViewModel behavior change beyond what already exists on your branch. Do not start it.
+5. HARD RULES: no migration executed; no bucket config; no RLS/policy change; never upsert/x-upsert; text messaging behavior preserved and its tests untouched; suite never below 275 — your branch is at 301, so finish at 301 or higher with zero deletions. No production/Supabase/security changes. If anything requires unapproved schema/bucket/RLS/scope expansion: STOP and report.
+6. CI: push to your branch triggers the head gate automatically. Your evidence must cite the run ID with files/total/passed/failed counts from the annotations (no counts from memory). Latest baseline: run 50629865935 = files=39 total=301 passed=301 at 40b391f.
+7. PUBLISH: docs/chat-build/phase-6-evidence/P6-C1-completion.md — what changed (file:line), test names added, exact CI counts + run ID, diff stats, the four evidence categories kept separate (implementation / automated tests / live integration NOT performed / device NOT performed — never claim the last two). Append your status row to phase-6-progress.md and set P6-C1 status in phase-6-assignments.md to REVIEW.
+8. STOP when published. MD reviews; you do not mark COMPLETED. Then await independent review (Agent 01) — do not integrate anything yourself.
+```
+
+---
+
+## Activation 8 — Agent 05 (Maryam) — C2 COMPLETION
+
+```
+ARC PHASE 6 — AGENT 05 (Maryam) — C2 COMPLETION ACTIVATION (issued 2026-12-19 by Agent 07).
+
+1. You are activated for C2 COMPLETION only. Work exclusively on your branch arena/eccb62ea-first-repo. Never touch master, never push to arena/7c78580b-first-repo, never merge any branch. Small focused commits; record every new commit SHA.
+2. SINGLE SOURCE OF TRUTH: docs/chat-build/phase-6-interface-freeze.md — interface FROZEN, owner approved OD-1..OD-10 this session. Your branch tree PREDATES design v1.2 and all C1 code: read them READ-ONLY from the publication branch (git fetch origin arena/7c78580b-first-repo then git show origin/arena/7c78580b-first-repo:docs/chat-build/phase-6-design.md). Do NOT merge that branch — combination happens later at integration, orchestrated by the MD.
+3. YOUR SCOPE (freeze record sections 2, 4, 6): (a) wire the recorder sheet to RecorderController — start/cancel/lock/send, timer, 60s auto-stop, <1s discard; (b) allocate messageId when recording begins, bind conversationId, never change the id on retry; (c) replace LocalVoiceDraft with the persisted metadata superset (schemaVersion/accountId/conversationId/messageId/localPath/startedAtMs/durationMs/peaks/phase in {FINALIZED, ENQUEUE_PENDING, OUTCOME_UNCERTAIN}; objectKey derived, never stored) at cacheDir/voice-drafts/<accountId>/<conversationId>/<messageId>.m4a — one recoverable draft per account+conversation; (d) make it app-scoped via Hilt @Singleton (OD-9) and remove the ad-hoc VoiceDraftStore(context) from AuthGateViewModel; (e) wire playback: handle ToggleVoicePlayback for real, populate recordingPeaks, render bubble states; (f) implement VoicePlaybackCache + VoiceLifecycleCoordinator exactly as frozen (section 4) with the VoiceObjectReader seam for download (your one-method interface; the MD binds it to C1's gateway at integration); local cache paths are account-scoped (OD-1 moves account isolation OFF the object key); (g) OD-8 fault-injection tests are MANDATORY: cancel pre-marker, cancel mid-drain, timeout, corrupt journal; (h) V1: Uploading state has null counters — never render progress numbers (OD-5).
+4. OUT OF SCOPE: object-key path changes (OD-1 = {conversationId}/{messageId}.m4a, policy-frozen), ChatSendCommand/enqueueVoiceDraft/voiceSendStates (C3), any C1 file (VoiceSendFlow, VoiceDomain, repository insert — do not copy them into your branch; use the seam).
+5. HARD RULES: RECORD_AUDIO is already in your manifest — no new permissions; no migration; no bucket config; no RLS/policy change; never upsert/x-upsert; text messaging preserved; suite never below 275 — your branch is at 301, finish at 301+ with zero deletions. Stop-and-report on any unapproved schema/bucket/RLS/scope expansion.
+6. CI: push triggers your branch head gate. Cite run ID + annotation counts (files/total/passed/failed), never remembered numbers. Latest baseline: run 50634462742 = files=43 total=301 passed=301 at 7cdba80.
+7. PUBLISH: docs/chat-build/phase-6-evidence/P6-C2-completion.md — changes (file:line), test names, exact CI counts + run ID, diff stats; four evidence categories separate (live integration and device verification NOT performed unless actually performed — never claim them). Append status row to phase-6-progress.md; set P6-C2 status in phase-6-assignments.md to REVIEW.
+8. STOP when published. MD reviews; you do not mark COMPLETED. Then await independent review (Agent 02) — do not integrate anything yourself.
+```
+
+---
+
+## Activation 9 — Agent 01 (Aisha) — INDEPENDENT REVIEW OF C1 — ISSUE LATER ONLY
+
+```
+ARC PHASE 6 — AGENT 01 — C1 INDEPENDENT REVIEW — issue ONLY after the MD confirms Agent 04's C1 completion is published.
+
+1. You are activated for REVIEW ONLY of Agent 04's C1 completion on arena/af14acb5-first-repo (read-only: git fetch + git show/log/diff; do not modify any branch, code, or document except your own evidence file on the publication branch).
+2. Review against: docs/chat-build/phase-6-interface-freeze.md (contract) and phase-6-design.md v1.2. Verify with actual diffs and CI annotations: insert path completeness, OD-3 single-flight amendment + its test, MessageDraft.audio retirement, key validator strength, bubble mapping, text-path untouched (diff review), governance (no migration/bucket/RLS/upsert), test counts from run annotations.
+3. Publish docs/chat-build/phase-6-evidence/P6-review-c1-agent01.md with PASS/FAIL per item, file:line evidence, CI run IDs — authors != reviewers: you did not write this code. Report defects; do not fix them. Append your status row to phase-6-progress.md. Stop when published; wait for MD verdict.
+```
+
+---
+
+## Activation 10 — Agent 02 (Khadija) — INDEPENDENT REVIEW OF C2 — ISSUE LATER ONLY
+
+```
+ARC PHASE 6 — AGENT 02 — C2 INDEPENDENT REVIEW — issue ONLY after the MD confirms Agent 05's C2 completion is published.
+
+1. You are activated for REVIEW ONLY of Agent 05's C2 completion on arena/eccb62ea-first-repo (read-only inspection; modify nothing except your own evidence file on the publication branch).
+2. Review against docs/chat-build/phase-6-interface-freeze.md sections 2 and 4 + design v1.2 §recorder/playback: messageId allocated at recording start and stable across retry; draft metadata superset + phases; app-scoped Hilt (ad-hoc AuthGateViewModel construction gone); playback wiring real (no Unit stubs, peaks populated); cache contract + binding rule (accountId+generation, never public URL); OD-8 fault-injection tests present and meaningful; OD-5 no rendered counters; governance + test counts from CI annotations.
+3. Publish docs/chat-build/phase-6-evidence/P6-review-c2-agent02.md with PASS/FAIL per item, file:line, run IDs. You did not implement C2 — report defects, do not fix. Append status row to phase-6-progress.md. Stop when published; wait for MD verdict.
+```
+
+---
+
+## Activation 11 — Agent 06 (Aslam) — C3 MESSAGE INTEGRATION — ISSUE ONLY AFTER OWNER AUTHORIZES C3
+
+```
+ARC PHASE 6 — AGENT 06 — C3 INTEGRATION ACTIVATION — issue ONLY when the project owner explicitly authorizes C3 (sequence step 8). If not yet authorized, report blocked and stop.
+
+1. You are activated for P6-C3 only, on a branch the MD names at activation time (integration branch or the publication branch per the owner's instruction at that moment — never master, never force-push, record every SHA).
+2. Read docs/chat-build/phase-6-interface-freeze.md (frozen contract), phase-6-design.md v1.2, both completed evidence files P6-C1-completion.md and P6-C2-completion.md, and both independent reviews (P6-review-c1-agent01.md, P6-review-c2-agent02.md) — all must exist and be MD-accepted before you start; otherwise report blocked and stop.
+3. YOUR SCOPE (freeze record sections 3 and 5): ChatSendCommand queue conversion, enqueueVoiceDraft with atomic messageId reservation, voiceSendStates StateFlow, the frozen outcome vocabulary applied once at the VM voice branch, VoiceSendFlow OD-3 usage for voice sends, draft lifecycle handoff (FINALIZED -> ENQUEUE_PENDING -> cleared only on confirmed success), inbox/realtime/backfill end-to-end for voice, text path byte-for-byte behavior preserved.
+4. HARD RULES: same governance as every Stage C task (no migration/bucket/RLS, never upsert/x-upsert, >=275 and >= the combined pre-merge counts, four evidence categories, stop-and-report). Integration merges are performed by the MD under review unless the owner says otherwise.
+5. PUBLISH: docs/chat-build/phase-6-evidence/P6-C3.md (tests, exact CI counts + run IDs, diff stats) + status rows; set status to REVIEW and stop — you do not mark COMPLETED.
+```
