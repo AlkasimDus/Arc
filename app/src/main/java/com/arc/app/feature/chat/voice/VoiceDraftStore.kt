@@ -15,59 +15,104 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import dagger.hilt.android.qualifiers.ApplicationContext
 
 private val Context.voiceDraftPreferences by preferencesDataStore(name = "voice_drafts")
 
-/** Local persistence metadata, not the C1 send/domain contract. */
-data class LocalVoiceDraft(val file: File, val durationMs: Long, val peaks: List<Int>)
+/** Persisted local recovery metadata; this is not the C1 queue handoff type. */
+enum class VoiceDraftPhase { FINALIZED, ENQUEUE_PENDING, OUTCOME_UNCERTAIN }
 
-/** Save only finalized recordings. Unfinished recordings are never persisted as recoverable. */
+data class VoiceDraftMetadata(
+    val schemaVersion: Int = 1,
+    val accountId: String,
+    val conversationId: String,
+    val messageId: String,
+    val localPath: File,
+    val startedAtMs: Long,
+    val durationMs: Int,
+    val peaks: List<Int>,
+    val phase: VoiceDraftPhase = VoiceDraftPhase.FINALIZED,
+)
+
+/** Stores only finalized local metadata; queue integration is owned by C3. */
+@Singleton
 class VoiceDraftStore internal constructor(
     private val preferences: DataStore<Preferences>,
     private val draftDirectory: File,
     private val measureDuration: (File) -> Long?,
 ) {
-    constructor(context: Context) : this(
+    @Inject constructor(@ApplicationContext context: Context) : this(
         context.applicationContext.voiceDraftPreferences,
         File(context.applicationContext.cacheDir, "voice-drafts"),
         ::mediaDuration,
     )
 
+    private fun canonicalUuid(value: String): Boolean =
+        try { UUID.fromString(value).toString() == value } catch (_: IllegalArgumentException) { false }
+
     private fun key(accountId: String, conversationId: String): Preferences.Key<String> {
-        require(accountId.isNotBlank() && conversationId.isNotBlank())
+        require(canonicalUuid(accountId) && canonicalUuid(conversationId))
         fun encode(s: String) = Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         val account = encode(accountId)
         return stringPreferencesKey("voice_${account.length}_${account}_${encode(conversationId)}")
     }
 
-    private fun valid(draft: LocalVoiceDraft): Boolean = try {
-        val file = draft.file.canonicalFile
-        file.parentFile == draftDirectory.canonicalFile && file.extension == "m4a" &&
-            file.isFile && file.length() in 1L..1_048_576L &&
+    private fun valid(draft: VoiceDraftMetadata): Boolean = try {
+        val root = draftDirectory.canonicalFile
+        val expected = File(File(File(root, draft.accountId), draft.conversationId), "${draft.messageId}.m4a")
+        val file = draft.localPath.canonicalFile
+        draft.schemaVersion == 1 && canonicalUuid(draft.accountId) &&
+            canonicalUuid(draft.conversationId) && canonicalUuid(draft.messageId) &&
+            // No path segment may redirect out of the expected private tree.
+            expected.canonicalFile == expected && file == expected &&
+            file.isFile && file.length() in 1L..1_048_576L && draft.startedAtMs > 0 &&
             draft.durationMs in 1_000..60_000 && draft.peaks.size in 1..120 &&
             draft.peaks.all { it in 0..1000 } &&
             (measureDuration(file)?.let { it in 1_000..60_000 && kotlin.math.abs(it - draft.durationMs) <= 1_000 } == true)
     } catch (_: Exception) { false }
 
-    suspend fun save(accountId: String, conversationId: String, draft: LocalVoiceDraft) {
-        require(withContext(Dispatchers.IO) { valid(draft) }) { "Invalid finalized recording" }
-        val json = JSONObject().put("file", draft.file.canonicalPath)
-            .put("duration", draft.durationMs).put("peaks", JSONArray(draft.peaks)).toString()
-        preferences.edit { it[key(accountId, conversationId)] = json }
+    private fun encode(draft: VoiceDraftMetadata): String = JSONObject()
+        .put("schemaVersion", draft.schemaVersion).put("accountId", draft.accountId)
+        .put("conversationId", draft.conversationId).put("messageId", draft.messageId)
+        .put("localPath", draft.localPath.canonicalPath).put("startedAtMs", draft.startedAtMs)
+        .put("durationMs", draft.durationMs).put("peaks", JSONArray(draft.peaks))
+        .put("phase", draft.phase.name).toString()
+
+    private fun decode(raw: String): VoiceDraftMetadata = JSONObject(raw).let { json ->
+        val array = json.getJSONArray("peaks")
+        require(array.length() in 1..120)
+        VoiceDraftMetadata(
+            schemaVersion = json.getInt("schemaVersion"), accountId = json.getString("accountId"),
+            conversationId = json.getString("conversationId"), messageId = json.getString("messageId"),
+            localPath = File(json.getString("localPath")), startedAtMs = json.getLong("startedAtMs"),
+            durationMs = json.getInt("durationMs"), peaks = List(array.length()) { array.getInt(it) },
+            phase = VoiceDraftPhase.valueOf(json.getString("phase")),
+        )
     }
 
-    suspend fun restore(accountId: String, conversationId: String): LocalVoiceDraft? {
+    suspend fun save(draft: VoiceDraftMetadata) {
+        require(withContext(Dispatchers.IO) { valid(draft) }) { "Invalid finalized recording" }
+        val encoded = encode(draft)
+        val key = key(draft.accountId, draft.conversationId)
+        preferences.edit { prefs ->
+            val old = prefs[key]?.let(::decode)
+            // Exactly one draft per account/conversation. A phase transition may
+            // not mutate the stable ID, path, timestamps, duration or peaks.
+            require(old == null || old.copy(phase = draft.phase) == draft) { "Draft identity or content changed" }
+            prefs[key] = encoded
+        }
+    }
+
+    suspend fun restore(accountId: String, conversationId: String): VoiceDraftMetadata? {
         val key = key(accountId, conversationId)
         val raw = preferences.data.first()[key] ?: return null
-        val draft = runCatching {
-            val json = JSONObject(raw)
-            val array = json.getJSONArray("peaks")
-            require(array.length() in 1..120)
-            LocalVoiceDraft(File(json.getString("file")), json.getLong("duration"),
-                List(array.length()) { array.getInt(it) })
-        }.getOrNull()
-        if (draft != null && withContext(Dispatchers.IO) { valid(draft) }) return draft
-        // Do not delete arbitrary paths from untrusted or corrupt metadata.
+        val draft = runCatching { decode(raw) }.getOrNull()
+        if (draft != null && draft.accountId == accountId && draft.conversationId == conversationId &&
+            withContext(Dispatchers.IO) { valid(draft) }) return draft
+        // Metadata may be legacy/corrupt. Never follow its path for deletion.
         preferences.edit { if (it[key] == raw) it.remove(key) }
         return null
     }
