@@ -1,40 +1,27 @@
-# Arc Project — Independent GitHub Access Verification
+# Agent 01 — Independent GitHub access verification
 
-**Agent:** 01 — Aisha  
-**Repository:** https://github.com/AlkasimDus/First-repo  
-**Requested source branch:** `arena/7c78580b-first-repo`  
-**Source commit inspected:** `6df1452f0c7614ce8329b27e13cf5e0ed3550450`
+- **Repository:** https://github.com/AlkasimDus/First-repo — accessible through GitHub CLI; repository metadata identifies it as public.
+- **Requested source branch:** `arena/7c78580b-first-repo`. Its remote head at verification was `31137bce83db870192b561b09affb179696dabce`.
+- **Exact source commit inspected:** `6df1452f0c7614ce8329b27e13cf5e0ed3550450`. GitHub's compare API reports that the branch head is nine commits ahead of this commit (zero behind). The files below were retrieved directly from GitHub at the exact source commit, not from another agent's report.
+- **Evidence working branch:** `arena/2a27fa16-first-repo`.
 
-## Repository access result
+## Kotlin source inspected
 
-**PASS — repository access verified independently.** I accessed the published GitHub repository using its configured Git remote and confirmed the requested branch exists. The branch currently points to `31137bce83db870192b561b09affb179696dabce`; the required source commit `6df1452f0c7614ce8329b27e13cf5e0ed3550450` is an ancestor of that branch tip. The exact source tree at the required commit was inspected directly.
-
-## Branch and commit
-
-- Requested branch: `arena/7c78580b-first-repo`
-- Observed branch tip: `31137bce83db870192b561b09affb179696dabce`
-- Exact source commit inspected: `6df1452f0c7614ce8329b27e13cf5e0ed3550450`
-- Commit subject: `Import Arc source tree (app/src) from Arc-source zip; unblocks B1`
-
-## Kotlin files inspected
-
-### `app/src/main/java/com/arc/app/ArcApp.kt`
-
-Actual source lines:
+`app/src/main/java/com/arc/app/ArcApp.kt`:
 
 ```kotlin
 package com.arc.app
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
+```
 
+```kotlin
 @HiltAndroidApp
 class ArcApp : Application()
 ```
 
-### `app/src/main/java/com/arc/app/feature/chat/ChatThreadViewModel.kt`
-
-Actual source lines:
+`app/src/main/java/com/arc/app/feature/chat/ChatThreadViewModel.kt` (opening section):
 
 ```kotlin
 @HiltViewModel
@@ -44,33 +31,16 @@ class ChatThreadViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
-
-    private val conversationId: String =
-        savedStateHandle.get<String>(ARG_CONVERSATION_ID).orEmpty()
-```
-
-Additional actual source lines:
-
-```kotlin
-init {
-    load()
-    // Single consumer = strict send ordering (scope 4).
-    viewModelScope.launch {
-        for (draft in sendQueue) transmitNow(draft)
-    }
-}
 ```
 
 ## Phase 6 documentation
 
-Inspected `docs/chat-build/phase-6-plan.md` at the same commit. An actual heading is:
+Retrieved `docs/chat-build/phase-6-plan.md` at the same source commit. Its heading is:
 
-> `# Phase 6 — Voice Messaging · Technical Execution Plan`
+> # Phase 6 — Voice Messaging · Technical Execution Plan
 
 ## Access problems or limitations
 
-No repository, file, or commit access problems prevented verification. The requested source branch is not the active authorized working branch for this session; the active branch is `arena/81445875-first-repo`. The evidence report is being published only to that active branch, as required by the workspace branch restrictions. No application source, database, or Supabase changes were made, and Phase 6 was not started.
+No repository, source-commit, or file access problems were encountered. The requested branch has advanced beyond the specified source commit; the excerpts above are explicitly from the requested commit, not the current branch tip. This is an access check, not a build, test, or verification of the plan's claims. Only the opening portion of the ViewModel and plan was displayed for inspection.
 
-## Verdict
-
-**PASS** — verified repository access, the requested branch and its relationship to the exact source commit, both Kotlin files, and the Phase 6 plan heading. Exact inspected source commit: `6df1452f0c7614ce8329b27e13cf5e0ed3550450`.
+**Verdict: PASS** — GitHub access, branch/commit relationship, both Kotlin files, and the Phase 6 plan heading were independently verified.
