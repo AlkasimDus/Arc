@@ -14,6 +14,7 @@ source of truth) and `phase-6-evidence/P6-prep-phase7-agent03.md` (inventory, PA
 | P3 | Commit vs git-ignore for P2 | **OWNER DECIDED 2026-12-19: COMMIT it** (`phase-7.md:11-14` default applies; file contains no secrets — designed to ship in the APK) |
 | P4 | Token-table status: `push_tokens` exists (`audit-0.md:61-64`) vs "No device-token table" (`audit-0.md:68`) conflict | Resolved by prep task T3 with LIVE evidence |
 | P5 | Quiet-hours rule | **OWNER DECIDED 2026-12-19: NONE in V1** (notifications always send; can add a suppression window later) |
+| P6 | Token-write scope: standing "never upsert" rule vs required `push_tokens` upsert-on-login/delete-on-logout (flagged by Agent 01 in ALK-14) | **OWNER DECIDED 2026-12-19: rule = storage-only (the `x-upsert` header)** — `push_tokens` upsert/delete at Phase 7 execution is **AUTHORIZED** per `phase-7.md:14-16` (RLS self-owned verified live by T3); the storage rule itself is unchanged |
 
 ## 2. Owner console checklist (only the owner can do these; MD never touches credentials)
 
