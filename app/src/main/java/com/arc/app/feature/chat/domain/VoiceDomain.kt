@@ -1,5 +1,6 @@
 package com.arc.app.feature.chat.domain
 
+import com.arc.app.feature.chat.ChatVoiceUi
 import java.util.UUID
 
 /**
@@ -50,7 +51,8 @@ sealed interface VoiceError {
 /**
  * Validate a voice recording before upload (design §6 table). Pure and
  * unit-tested; `null` = sendable. [key] is checked structurally when given:
- * exactly one `/`, canonical UUID segments, and a `.m4a` suffix.
+ * exactly one `/`, canonical UUID segments (upper- or lower-case), and a
+ * `.m4a` suffix.
  */
 fun validateVoice(
     durationMs: Int,
@@ -67,7 +69,7 @@ fun validateVoice(
     else -> null
 }
 
-/** `{conversationId}/{messageId}.m4a` — one slash, canonical UUIDs, `.m4a`. */
+/** `{conversationId}/{messageId}.m4a`; UUID segments accept canonical case variants. */
 fun isValidVoiceKey(key: String): Boolean {
     val suffix = ".m4a"
     if (!key.endsWith(suffix)) return false
@@ -81,10 +83,12 @@ fun isValidVoiceKey(key: String): Boolean {
 }
 
 private fun isCanonicalUuid(value: String): Boolean = try {
-    UUID.fromString(value).toString() == value
+    value.matches(UUID_PATTERN) && UUID.fromString(value).toString().equals(value, ignoreCase = true)
 } catch (_: IllegalArgumentException) {
     false
 }
+
+private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 /**
  * Client mirror of `messages_body_audio_exclusive` (A1 §1): exactly one of

@@ -54,7 +54,7 @@ class VoiceSendFlowTest {
         }
     }
 
-    private val key = "conv-1/msg-1.m4a"
+    private val key = "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a"
     private val bytes = "voice-bytes".toByteArray()
 
     // 1 ──────────────────────────────────────────────────────────────────────
@@ -186,7 +186,7 @@ class VoiceSendFlowTest {
     // 7 ──────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `second retry for an in-flight message id is ignored (single-flight)`() = runTest {
+    fun `second send during upload is ignored (single-flight)`() = runTest {
         val storage = FakeStorage().apply {
             existsStarted = CompletableDeferred()
             existsGate = CompletableDeferred()
@@ -201,6 +201,30 @@ class VoiceSendFlowTest {
         assertEquals("no duplicate upload while in flight", 0, storage.uploads)
 
         storage.existsGate!!.complete(Unit)
+        assertEquals(VoiceSendOutcome.Uploaded, first.await())
+        assertEquals(1, storage.uploads)
+    }
+
+    @Test
+    fun `second send during insert is ignored`() = runTest {
+        val storage = FakeStorage()
+        val flow = VoiceSendFlow(storage)
+        val insertStarted = CompletableDeferred<Unit>()
+        val insertGate = CompletableDeferred<Unit>()
+        val first = async {
+            flow.send(key, bytes) {
+                insertStarted.complete(Unit)
+                insertGate.await()
+            }
+        }
+        insertStarted.await()
+
+        var secondInsertCalled = false
+        val second = flow.send(key, bytes) { secondInsertCalled = true }
+        assertEquals(VoiceSendOutcome.InFlight, second)
+        assertEquals(false, secondInsertCalled)
+
+        insertGate.complete(Unit)
         assertEquals(VoiceSendOutcome.Uploaded, first.await())
         assertEquals(1, storage.uploads)
     }
