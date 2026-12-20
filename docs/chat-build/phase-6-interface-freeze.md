@@ -126,3 +126,24 @@ interface VoiceMediaHandle { suspend fun stopAndJoin() }  // idempotent, platfor
 ## 7. Governance (unchanged, restated)
 
 No migration executed (drafts only, owner-gated) · no bucket config change (§14 still pending owner) · **Storage RLS preserved — no policy additions/edits** · **never upsert/`x-upsert`** · PR #17 open/unmerged · `master` untouched · text messaging behavior preserved · tests never below 275 · four evidence categories reported separately; no device claims without device evidence · stop-and-report on any unapproved migration/bucket/RLS/scope expansion.
+
+---
+
+## 8. Amendment A1 — cross-branch validator seam (MD, mechanism-only; 2026-12-19)
+
+**Raised by:** Agent 05 stop-report (commit `7edfcc0`): OD-10(c) requires C2 to reuse C1's canonical strengthened key validator, but C1 domain code must not be copied or merged into the C2 branch (§6).
+**Nature:** mechanism only — **no owner-decision content changes.** OD-10(c) stands unchanged: the canonical implementation lives in the C1 domain (`isValidVoiceKey`, strengthened per OD-10(c): exactly one `/`, both segments parse as UUID, `.m4a` suffix) and is what production runs after integration.
+
+**Authorized mechanism (same pattern as the §4 `VoiceObjectReader` seam):**
+
+1. C2 declares a single-method seam in its own tree:
+   ```kotlin
+   fun interface VoiceKeyValidator { fun isValid(objectKey: String): Boolean }
+   ```
+   injected into `VoicePlaybackCache` and used wherever the draft store derives or validates an object key.
+2. C2 does **not** copy `VoiceDomain.kt` or any other C1 file, and does not merge C1 code (unchanged).
+3. Pre-integration runtime binding **on the C2 branch**: a temporary `@Provides` supplying a spec-compliant implementation of the OD-10(c) rules, commented exactly `// TEMP binding — replaced by C1 canonical at integration (freeze §8 Amendment A1)`. Unit tests may inject the same spec as a lambda/fake.
+4. **At integration the MD replaces the temporary binding with C1's canonical validator** (one-file, reviewed diff) and deletes the temporary duplicate. The integration diff must show that deletion.
+5. Standing rule for future cross-branch pure helpers: seam + temporary spec-compliant binding on the consuming branch; canonical owned by the producing branch; swapped in at integration by the MD under review.
+
+**Scope check:** extends the already-approved §4 seam pattern only. No new production component, no path/policy/governance change, no authorization to copy C1 code, no owner-decision reopen.
