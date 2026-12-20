@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 private val Context.voiceDraftPreferences by preferencesDataStore(name = "voice_drafts")
 
@@ -73,6 +74,33 @@ class VoiceDraftStore internal constructor(
 
     suspend fun clear(accountId: String, conversationId: String) {
         preferences.edit { it.remove(key(accountId, conversationId)) }
+    }
+
+    /** Remove local draft metadata and both voice-only cache trees during sign-out.
+     * This does not touch server objects or unrelated application cache entries.
+     */
+    suspend fun clearForLogout() {
+        preferences.edit { it.clear() }
+        withContext(Dispatchers.IO) {
+            val root = checkNotNull(draftDirectory.parentFile).canonicalFile
+            for (directory in listOf(draftDirectory, File(root, "chat-audio"))) {
+                if (!directory.exists()) continue
+                // Do not follow a replaced cache root to a location outside the app cache.
+                if (directory.canonicalFile.parentFile != root) {
+                    throw IOException("Voice cache is outside its expected directory")
+                }
+                fun removeTree(file: File) {
+                    val expected = File(checkNotNull(file.parentFile).canonicalFile, file.name)
+                    if (file.canonicalFile != expected) throw IOException("Voice cache contains a symbolic link")
+                    if (file.isDirectory) {
+                        val children = file.listFiles() ?: throw IOException("Could not read voice cache")
+                        children.forEach(::removeTree)
+                    }
+                    if (!file.delete() && file.exists()) throw IOException("Could not remove voice cache")
+                }
+                removeTree(directory)
+            }
+        }
     }
 
     companion object {

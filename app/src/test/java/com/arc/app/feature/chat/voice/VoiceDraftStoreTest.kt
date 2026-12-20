@@ -48,4 +48,26 @@ class VoiceDraftStoreTest {
             assertNull(store.restore("user", "thread"))
         } finally { scope.cancel(); outside.delete(); dir.delete(); storeFile.delete() }
     }
+    @Test fun `logout removes voice data and preserves unrelated cache`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val storeFile = context.preferencesDataStoreFile("logout-${System.nanoTime()}")
+        val preferences = PreferenceDataStoreFactory.create(scope = scope, produceFile = { storeFile })
+        val root = File(context.cacheDir, "logout-test-${System.nanoTime()}").apply { mkdirs() }
+        val drafts = File(root, "voice-drafts").apply { mkdirs() }
+        val recording = File(drafts, "recording.m4a").apply { writeText("draft") }
+        val audio = File(root, "chat-audio/thread").apply { mkdirs() }
+        File(audio, "message.m4a").writeText("cached")
+        val unrelated = File(root, "unrelated").apply { writeText("keep") }
+        val store = VoiceDraftStore(preferences, drafts) { 1_500L }
+        try {
+            store.save("user", "thread", LocalVoiceDraft(recording, 1_500, listOf(100)))
+            store.clearForLogout()
+            assertNull(store.restore("user", "thread"))
+            assertFalse(drafts.exists())
+            assertFalse(File(root, "chat-audio").exists())
+            assertTrue(unrelated.exists())
+        } finally { scope.cancel(); root.deleteRecursively(); storeFile.delete() }
+    }
+
 }

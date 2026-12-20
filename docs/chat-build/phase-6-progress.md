@@ -158,3 +158,13 @@ tested without cancelling queued shared-branch runs. Android/Gradle
 results, backend verification and device verification are not assumed; see the
 actual gate run and Agent 05 report. Local Gradle distribution download previously
 failed with a TLS handshake error. C2 remains IN PROGRESS and requires MD review.
+
+### Agent 05 — logout cleanup and contract request
+
+Added best-effort cleanup of local voice draft metadata and voice-only cache trees
+before explicit sign-out; errors are logged while sign-out remains available. This
+must be coordinated with future capture/download writers so a concurrent writer
+cannot recreate data during logout. Agent 07's draft/send and retrieval contracts
+remain unfrozen: see `phase-6-evidence/P6-C2-contract-request-agent05.md` for the
+specific questions. Screen recording, playback and permission integration remain
+incomplete; this is not C2 completion or a claim of live/device verification.
