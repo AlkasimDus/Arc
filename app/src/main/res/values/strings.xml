@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Arc</string>
+    <string name="unofficial_disclaimer">Unofficial fan-made companion app. Not affiliated with or endorsed by Konami.</string>
+
+    <!-- Bottom navigation (docs/04 §1) -->
+    <string name="nav_home">Home</string>
+    <string name="nav_tournaments">Tournaments</string>
+    <string name="nav_friendlies">Friendlies</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_profile">Me</string>
+
+    <!-- SCR-08 tournament list -->
+    <string name="tournaments_tab_open">Open</string>
+    <string name="tournaments_tab_mine">Mine</string>
+    <string name="tournaments_create">Create</string>
+    <string name="tournaments_retry">Retry</string>
+    <string name="tournaments_participants">%1$d/%2$d</string>
+    <string name="tournaments_starts">Starts %1$s</string>
+    <string name="format_single_elimination">Single elimination</string>
+    <string name="empty_cta_create">Join the Champion League</string>
+    <string name="empty_open_title">No open tournaments</string>
+    <string name="empty_open_body">New brackets appear here as organizers open them.</string>
+    <string name="empty_mine_title">Nothing here yet</string>
+    <string name="empty_mine_body">Tournaments you join will show up here.</string>
+    <string name="error_network">Couldn\'t reach Arc. Check your connection.</string>
+    <string name="error_generic">Something went wrong. Try again.</string>
+
+    <!-- Tournament status chips (docs/04 §C) -->
+    <string name="tournament_status_open">Open</string>
+    <string name="tournament_status_started">Started</string>
+    <string name="tournament_status_finished">Finished</string>
+    <string name="tournament_status_cancelled">Cancelled</string>
+
+    <!-- Placeholder routes while SCR-11 is under construction -->
+    <string name="placeholder_body">This screen arrives in the next step of the build.</string>
+    <!-- SCR-11 bracket (UEFA-style ladder) -->
+    <string name="bracket_title">Bracket</string>
+    <string name="bracket_loading">Drawing the bracket…</string>
+    <string name="bracket_empty_heading">Bracket not drawn yet</string>
+    <string name="bracket_empty">The bracket generates when the organizer starts the tournament.</string>
+    <string name="bracket_cancelled_heading">Tournament cancelled</string>
+    <string name="bracket_cancelled">This tournament was cancelled, so the bracket never ran.</string>
+    <string name="bracket_error">Couldn’t load the bracket.</string>
+    <string name="bracket_retry">Try again</string>
+    <string name="bracket_champion">CHAMPION</string>
+    <string name="bracket_advance">Advance</string>
+    <string name="bracket_tbd">TBD</string>
+    <string name="bracket_your_next">YOUR NEXT MATCH</string>
+    <string name="bracket_pick_winner">Pick the winner of this match</string>
+
+    <!-- SCR-10 tournament detail -->
+    <string name="detail_top_bar">Tournament</string>
+    <string name="detail_back">Back</string>
+    <string name="detail_rules">Rules</string>
+    <string name="detail_participants">Participants (%1$d/%2$d)</string>
+    <string name="detail_join">Join</string>
+    <string name="detail_leave">Leave</string>
+    <string name="detail_start">Start</string>
+    <string name="detail_cancel">Cancel</string>
+    <string name="detail_report">Report result</string>
+    <string name="detail_bracket">View bracket</string>
+    <string name="detail_full">Tournament full</string>
+    <string name="detail_cancel_title">Cancel tournament?</string>
+    <string name="detail_cancel_body">Everyone taking part will be notified. This can\'t be undone.</string>
+    <string name="detail_cancel_confirm">Cancel tournament</string>
+    <string name="detail_cancel_keep">Keep it</string>
+    <string name="detail_action_failed">That action couldn\'t be completed right now.</string>
+    <string name="detail_starts_in_dh">Starts in %1$dd %2$dh</string>
+    <string name="detail_starts_in_hm">Starts in %1$dh %2$dm</string>
+    <string name="detail_starting_soon">Starting soon</string>
+    <string name="detail_underway">Under way</string>
+
+    <!-- SCR-09 Arc Champion League -->
+    <string name="cl_title">Arc Champion League</string>
+    <string name="cl_banner_title">Champion League</string>
+    <string name="cl_back">Back</string>
+    <string name="cl_banner_body">36 players · League table + UCL-style knockout · W3 · D1 · L0</string>
+    <string name="cl_join_title">The season is open</string>
+    <string name="cl_join_body">Eight matchdays, one table. The top eight reach the Round of 16; ninth to 24th enter the playoff; the rest are out.</string>
+    <string name="cl_join_action">Join the competition</string>
+    <string name="cl_tab_table">Table</string>
+    <string name="cl_tab_fixtures">Fixtures</string>
+    <string name="cl_tab_bracket">Bracket</string>
+    <string name="cl_col_rank">#</string>
+    <string name="cl_col_player">Player</string>
+    <string name="cl_col_p">P</string>
+    <string name="cl_col_w">W</string>
+    <string name="cl_col_d">D</string>
+    <string name="cl_col_l">L</string>
+    <string name="cl_col_gd">GD</string>
+    <string name="cl_col_pts">Pts</string>
+    <string name="cl_zone_r16">R16</string>
+    <string name="cl_zone_playoff">Playoff</string>
+    <string name="cl_zone_out">Out</string>
+    <string name="cl_matchday_short">MD%1$d</string>
+    <string name="cl_postponed">Postponed</string>
+    <string name="cl_upcoming">Upcoming</string>
+    <string name="cl_round_playoff">Playoff</string>
+    <string name="cl_round_r16">Round of 16</string>
+    <string name="cl_round_qf">Quarter-finals</string>
+    <string name="cl_round_sf">Semi-finals</string>
+    <string name="cl_round_final">Final</string>
+
+    <!-- Chat UI (docs/04 §E SCR-16..25, docs/05 §6 — Phase 3) -->
+    <string name="chat_inbox_title">Chats</string>
+    <string name="chat_search_hint">Search players</string>
+    <string name="chat_filter_all">All</string>
+    <string name="chat_filter_unread">Unread %1$d</string>
+    <string name="chat_empty_title">No conversations yet</string>
+    <string name="chat_empty_body">Message an opponent after a match or from any player\'s profile.</string>
+    <string name="chat_search_empty_title">No players match \"%1$s\"</string>
+    <string name="chat_search_clear">Clear search</string>
+    <string name="chat_time_yesterday">Yesterday</string>
+    <string name="chat_voice_preview">Voice message (%1$s)</string>
+    <string name="chat_voice_message">Voice message</string>
+    <string name="chat_conversation_open">Open conversation with %1$s</string>
+    <string name="chat_unread_count">%1$d unread messages</string>
+    <string name="chat_thread_hint">Message</string>
+    <string name="chat_char_counter">%1$d/1000</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_record_voice">Record voice message</string>
+    <string name="chat_recording_cancel">Cancel recording</string>
+    <string name="chat_recording_lock">Lock recording</string>
+    <string name="chat_recording_send">Send voice message</string>
+    <string name="chat_jump_bottom">Jump to latest messages</string>
+    <string name="chat_retry">Retry</string>
+    <string name="chat_back">Back</string>
+    <string name="chat_overflow">Conversation options</string>
+    <string name="chat_more_actions">Message actions</string>
+    <string name="chat_menu_copy">Copy</string>
+    <string name="chat_menu_report">Report</string>
+    <string name="chat_copied">Copied</string>
+    <string name="chat_block_title">Block %1$s?</string>
+    <string name="chat_block_body">They won\'t be able to message you and this conversation will be hidden.</string>
+    <string name="chat_block_confirm">Block</string>
+    <string name="chat_report_title">Report this message?</string>
+    <string name="chat_report_body">Our moderators will review it. The other player won\'t know.</string>
+    <string name="chat_report_confirm">Report</string>
+    <string name="chat_discard_title">Discard draft?</string>
+    <string name="chat_discard_body">Your message won\'t be sent.</string>
+    <string name="chat_discard_confirm">Discard</string>
+    <string name="chat_keep_editing">Keep editing</string>
+    <string name="chat_cancel">Cancel</string>
+    <string name="chat_typing">typing</string>
+    <string name="chat_not_sent">Not sent. Tap to retry.</string>
+    <string name="chat_status_sent">Sent</string>
+    <string name="chat_status_delivered">Delivered</string>
+    <string name="chat_status_read">Read</string>
+    <string name="chat_voice_too_short">Voice messages run from 1 to 60 seconds.</string>
+    <string name="chat_loading_more">Loading earlier messages</string>
+    <string name="chat_voice_play">Play voice message</string>
+
+    <!-- Chat core messaging (Phase 4) -->
+    <string name="chat_today">Today</string>
+    <string name="chat_thread_empty">Send the first message.</string>
+    <string name="chat_send_failed">Message not sent. Tap the message to retry.</string>
+    <string name="chat_rate_limited">You are sending messages too quickly. Take a break.</string>
+    <string name="chat_too_long">Messages are limited to 1000 characters.</string>
+    <string name="chat_reported">Report submitted. Thanks for helping keep Arc safe.</string>
+    <string name="chat_block_failed">Couldn\'t block this player. Try again.</string>
+    <string name="chat_report_failed">Couldn\'t submit the report. Try again.</string>
+    <string name="chat_action_failed">That didn\'t work. Try again.</string>
+    <string name="chat_voice_pause">Pause voice message</string>
+    <string name="chat_microphone_permission_title">Microphone permission</string>
+    <string name="chat_microphone_permission_body">Allow microphone access to record voice messages. You can also change this in Settings.</string>
+    <string name="chat_microphone_open_settings">Open settings</string>
+    <string name="chat_microphone_try_again">Try again</string>
+
+    <!-- Auth interlude: SCR-01/03/04 + SCR-05 link-flow (docs/04, docs/08 §4.1) -->
+    <string name="auth_login_title">Log in</string>
+    <string name="auth_signup_title">Create account</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_confirm_password">Confirm password</string>
+    <string name="auth_sign_in">Log in</string>
+    <string name="auth_sign_up">Sign up</string>
+    <string name="auth_create_account_link">New to Arc? Create account</string>
+    <string name="auth_login_link">Already have an account? Log in</string>
+    <string name="auth_terms">I agree to the Terms of Service</string>
+    <string name="auth_verify_title">Confirm your email</string>
+    <string name="auth_verify_body">We sent a confirmation link to %1$s. Open it, then come back and continue.</string>
+    <string name="auth_resend">Resend email</string>
+    <string name="auth_open_email">Open email app</string>
+    <string name="auth_continue_confirmed">I\u2019ve confirmed \u2014 continue</string>
+    <string name="auth_log_out">Log out</string>
+    <string name="auth_err_email_empty">Enter your email.</string>
+    <string name="auth_err_email_invalid">Enter a valid email address.</string>
+    <string name="auth_err_password_empty">Enter your password.</string>
+    <string name="auth_err_password_min">Use at least 6 characters.</string>
+    <string name="auth_err_confirm_empty">Confirm your password.</string>
+    <string name="auth_err_mismatch">Passwords don\u2019t match.</string>
+    <string name="auth_err_tos">Please accept the Terms of Service.</string>
+    <string name="auth_error_credentials">Email or password is incorrect.</string>
+    <string name="auth_error_exists">An account with this email already exists. Log in instead.</string>
+    <string name="auth_error_unconfirmed">Confirm your email first \u2014 check your inbox.</string>
+    <string name="auth_error_weak">Password is too weak. Try a longer one.</string>
+    <string name="auth_rate_limited">Too many attempts. Wait a moment and try again.</string>
+    <string name="auth_splash_tag">splash</string>
+    <string name="profile_title">Player profile</string>
+    <string name="profile_body">Your profile card arrives with the accounts increment.</string>
+</resources>

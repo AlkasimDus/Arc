@@ -1,0 +1,10 @@
+// Dump the EXACT :app debug runtime classpath to /tmp/runtimecp.txt.
+// Usage: gradle -I scripts/dump-runtimecp.gradle :app:help
+// See ENV-SETUP.md "d8 ritual v2" — d8 inputs MUST come from this list.
+projectsEvaluated {
+    def p = rootProject.findProject(':app')
+    def cfg = p.configurations.findByName('debugRuntimeClasspath')
+    def files = cfg.resolvedConfiguration.resolvedArtifacts.collect { it.file.absolutePath }.sort()
+    new File('/tmp/runtimecp.txt').text = files.join('\n') + '\n'
+    println "RUNTIME_CP_DUMPED=" + files.size()
+}
