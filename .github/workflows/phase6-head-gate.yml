@@ -39,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: phase6-head-gate
+  group: phase6-head-gate-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

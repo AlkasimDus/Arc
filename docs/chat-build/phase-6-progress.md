@@ -153,7 +153,8 @@ permission launcher/rationale/settings component, waveform sampler, DataStore
 finalized-draft store and fail-closed recovery. The voice bubble emits a local UI
 intent; the ViewModel deliberately leaves it unwired pending the shared contract.
 The approved head-gate workflow is copied from `1e09959` with this working branch
-added to its push filter so this branch's exact head can be tested. Android/Gradle
+added to its push filter and a per-ref concurrency group so this branch can be
+tested without cancelling queued shared-branch runs. Android/Gradle
 results, backend verification and device verification are not assumed; see the
 actual gate run and Agent 05 report. Local Gradle distribution download previously
 failed with a TLS handshake error. C2 remains IN PROGRESS and requires MD review.
