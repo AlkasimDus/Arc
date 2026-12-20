@@ -78,7 +78,9 @@ android {
                 // gradle daemon + test worker combined; anything bigger and the
                 // kernel OOM killer takes a process mid-suite.
                 it.maxHeapSize = "300m"
-                it.jvmArgs("-XX:+UseSerialGC", "-XX:MaxMetaspaceSize=160m")
+                // The hosted CI runner has more headroom; keep the lean local limit.
+                val metaspace = if (System.getenv("CI") == "true") "384m" else "160m"
+                it.jvmArgs("-XX:+UseSerialGC", "-XX:MaxMetaspaceSize=$metaspace")
             }
         }
     }
