@@ -268,6 +268,17 @@ class SupabaseChatRepository @Inject constructor(
         }
     }
 
+    /**
+     * PENDING-04 — signature-exact stub (freeze §2). The canonical voice-row
+     * insert (MessageInsert body/audio columns + idempotent 409 convergence)
+     * is C1 completion's deliverable; C3 codes the VM against this frozen
+     * signature only and never invents a different contract (MD dependency
+     * note, ALK-10). [AppError.Unknown] maps at the VM voice branch to
+     * Failed(retryable=false) per freeze §5 until 04 lands.
+     */
+    override suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message> =
+        AppResult.Failure(AppError.Unknown)
+
     private suspend fun fetchMessageById(id: String): AppResult<Message> = try {
         val row = supabase.from("messages")
             .select(columns = MESSAGE_COLUMNS) { filter { eq("id", id) } }

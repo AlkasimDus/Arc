@@ -14,18 +14,32 @@ import com.arc.app.feature.chat.data.ChatOutboundEvent
 import com.arc.app.feature.chat.data.ChatRealtimeEvent
 import com.arc.app.feature.chat.data.ChatRealtimeSource
 import com.arc.app.feature.chat.data.ChatRepository
+import com.arc.app.core.domain.toAppError
 import com.arc.app.feature.chat.data.ChatSyncState
+import com.arc.app.feature.chat.data.VoiceMessageInsert
+import com.arc.app.feature.chat.data.VoiceSendFlow
+import com.arc.app.feature.chat.data.VoiceSendOutcome
+import com.arc.app.feature.chat.data.VoiceUploadConflict
 import com.arc.app.feature.chat.domain.Message
 import com.arc.app.feature.chat.domain.MessageStatus
+import com.arc.app.feature.chat.domain.RecordedVoiceDraft
 import com.arc.app.feature.chat.domain.TimeLabels
+import com.arc.app.feature.chat.domain.VoiceAudio
+import com.arc.app.feature.chat.domain.isValidVoiceKey
 import com.arc.app.feature.chat.domain.loadedStatus
 import com.arc.app.feature.chat.domain.mapThread
 import com.arc.app.feature.chat.domain.mergeMessages
 import com.arc.app.feature.chat.domain.newMessageDraft
 import com.arc.app.feature.chat.domain.prepareDraft
 import com.arc.app.feature.chat.domain.upsertMessage
+import com.arc.app.feature.chat.voice.VoiceDraftMetadata
+import com.arc.app.feature.chat.voice.VoiceDraftPhase
+import com.arc.app.feature.chat.voice.VoiceDraftStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -37,6 +51,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -45,12 +60,53 @@ import javax.inject.Inject
  * older-page pagination, block/report actions per SCR-24/25. Realtime
  * live-push, typing and READ-marker refresh land Phase 5.
  */
+/**
+ * FIFO send-queue element (freeze §3 — C3 conversion). Text carries the
+ * Phase 4/5 [com.arc.app.feature.chat.domain.MessageDraft] byte-for-byte;
+ * voice carries the finalized recording handoff. One consumer transmits in
+ * order, so text ordering guarantees are unchanged by the conversion.
+ */
+sealed interface ChatSendCommand {
+    data class Text(val draft: com.arc.app.feature.chat.domain.MessageDraft) : ChatSendCommand
+    data class Voice(val draft: RecordedVoiceDraft) : ChatSendCommand
+}
+
+/**
+ * Per-voice-message send state (freeze §3), keyed by stable messageId in
+ * [ChatThreadViewModel.voiceSendStates]. OD-5: [Uploading] counters are
+ * always null in V1 — the UI must never render them.
+ */
+sealed interface VoiceSendState {
+    data object Queued : VoiceSendState
+
+    data class Uploading(
+        val bytesSent: Long? = null,
+        val totalBytes: Long? = null,
+    ) : VoiceSendState
+
+    /** Integrity-verify phase — in the freeze vocabulary; emitted once
+     *  VoiceSendFlow exposes a verify seam (PENDING-04 flow amendment). */
+    data object Verifying : VoiceSendState
+
+    data object Inserting : VoiceSendState
+    data object Sent : VoiceSendState
+
+    /** Terminal failure; [retryable] per the freeze §5 table (applied once). */
+    data class Failed(val reason: AppError, val retryable: Boolean) : VoiceSendState
+}
+
+/** Frozen object key (OD-1 B / freeze §1): `{conversationId}/{messageId}.m4a`. */
+fun voiceObjectKey(draft: RecordedVoiceDraft): String =
+    "${draft.conversationId}/${draft.messageId}.m4a"
+
 @HiltViewModel
 class ChatThreadViewModel @Inject constructor(
     private val repository: ChatRepository,
     private val realtimeSource: ChatRealtimeSource,
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
+    private val voiceSendFlow: VoiceSendFlow,
+    private val voiceDraftStore: VoiceDraftStore? = null,
 ) : ViewModel() {
 
     private val conversationId: String =
@@ -73,10 +129,31 @@ class ChatThreadViewModel @Inject constructor(
     /**
      * Step 7 (scope 4): FIFO send queue — one transmit at a time, so rapid
      * sends keep their order; the worker is the only transmit caller.
+     * C3 (freeze §3): elements are [ChatSendCommand] — text order/behavior
+     * is unchanged by the conversion.
      */
-    private val sendQueue = Channel<com.arc.app.feature.chat.domain.MessageDraft>(
+    private val sendQueue = Channel<ChatSendCommand>(
         capacity = Channel.UNLIMITED,
     )
+
+    // ── C3 voice-sending state (freeze §3) ──────────────────────────────────
+
+    /**
+     * Atomic messageId reservations across queued+active voice sends:
+     * [enqueueVoiceDraft] adds under [reservationLock]; released only at a
+     * terminal result (Sent/Failed) — a duplicate enqueue while reserved
+     * returns false and enqueues nothing (OD-7 A at the queue).
+     */
+    private val reservationLock = Any()
+    private val reservedVoiceIds = mutableSetOf<String>()
+
+    /** Retained RecordedVoiceDrafts by messageId — retry source; dropped on Sent. */
+    private val voiceDraftsById = mutableMapOf<String, RecordedVoiceDraft>()
+
+    private val _voiceSendStates = MutableStateFlow<Map<String, VoiceSendState>>(emptyMap())
+
+    /** Voice send states keyed by stable messageId (freeze §3). */
+    val voiceSendStates: StateFlow<Map<String, VoiceSendState>> = _voiceSendStates.asStateFlow()
 
     /** Ids whose last failure was a network error (auto-retry on reconnect). */
     private val networkFailedIds = mutableSetOf<String>()
@@ -93,7 +170,12 @@ class ChatThreadViewModel @Inject constructor(
         load()
         // Single consumer = strict send ordering (scope 4).
         viewModelScope.launch {
-            for (draft in sendQueue) transmitNow(draft)
+            for (command in sendQueue) {
+                when (command) {
+                    is ChatSendCommand.Text -> transmitNow(command.draft)
+                    is ChatSendCommand.Voice -> transmitVoice(command.draft)
+                }
+            }
         }
     }
 
@@ -256,16 +338,27 @@ class ChatThreadViewModel @Inject constructor(
         _uiState.update {
             it.copy(inputText = "").withMappedMessages()
         }
-        sendQueue.trySend(draft)
+        sendQueue.trySend(ChatSendCommand.Text(draft))
     }
 
     private fun retry(messageId: String) {
         val failed = messages.find { it.id == messageId && it.status == MessageStatus.FAILED }
             ?: return
-        val failedBody = failed.body ?: return // voice retries use the audio send path
+        val failedBody = failed.body
+        if (failedBody == null) {
+            // Voice rows carry no body — retry re-enqueues the retained
+            // RecordedVoiceDraft through the audio send path (freeze §3/§5;
+            // only when the terminal state is retryable, see [retryVoice]).
+            val draft = synchronized(reservationLock) { voiceDraftsById[messageId] }
+            if (draft != null) retryVoice(draft)
+            return
+        }
         setLocalStatus(messageId, MessageStatus.PENDING)
         sendQueue.trySend(
-            newMessageDraft(failed.conversationId, failed.senderId, failedBody).copy(id = failed.id),
+            ChatSendCommand.Text(
+                newMessageDraft(failed.conversationId, failed.senderId, failedBody)
+                    .copy(id = failed.id),
+            ),
         )
     }
 
@@ -299,6 +392,214 @@ class ChatThreadViewModel @Inject constructor(
                 _events.tryEmit(ScreenEvent.ShowMessage(text))
             }
         }
+    }
+
+    // ── C3 voice send (freeze §3 + §5) ──────────────────────────────────────
+
+    /**
+     * Handoff entry point (freeze §3): atomically reserves
+     * [RecordedVoiceDraft.messageId] across queued+active sends. Duplicate
+     * while reserved ⇒ false, enqueue nothing, no state change (OD-7 A).
+     * On success: optimistic voice bubble, state Queued, draft lifecycle
+     * FINALIZED → ENQUEUE_PENDING (persisted best-effort; re-asserted before
+     * transmit), FIFO enqueue.
+     */
+    fun enqueueVoiceDraft(draft: RecordedVoiceDraft): Boolean {
+        if (draft.conversationId != conversationId) return false
+        synchronized(reservationLock) {
+            if (!reservedVoiceIds.add(draft.messageId)) return false
+            voiceDraftsById[draft.messageId] = draft
+            _voiceSendStates.update { it + (draft.messageId to VoiceSendState.Queued) }
+        }
+        messages += Message(
+            id = draft.messageId,
+            conversationId = draft.conversationId,
+            senderId = me,
+            body = null,
+            audio = VoiceAudio(
+                url = voiceObjectKey(draft),
+                durationMs = draft.durationMs,
+                peaks = draft.peaks,
+            ),
+            createdAt = displayNow(),
+            status = MessageStatus.PENDING,
+        )
+        _uiState.update { it.withMappedMessages() }
+        voiceDraftStore?.let { store ->
+            viewModelScope.launch {
+                runCatching { store.save(voiceMetadataOf(draft, VoiceDraftPhase.ENQUEUE_PENDING)) }
+            }
+        }
+        sendQueue.trySend(ChatSendCommand.Voice(draft))
+        return true
+    }
+
+    /**
+     * User retry of a FAILED voice row: re-reserves and re-enqueues ONLY when
+     * the terminal state is Failed(retryable=true) (freeze §5 — e.g. a
+     * ContentMismatch failure is never requeued by the VM).
+     */
+    private fun retryVoice(draft: RecordedVoiceDraft) {
+        val retryable = (_voiceSendStates.value[draft.messageId] as? VoiceSendState.Failed)
+            ?.retryable == true
+        if (!retryable) return
+        synchronized(reservationLock) {
+            if (!reservedVoiceIds.add(draft.messageId)) return
+            voiceDraftsById[draft.messageId] = draft
+            _voiceSendStates.update { it + (draft.messageId to VoiceSendState.Queued) }
+        }
+        setLocalStatus(draft.messageId, MessageStatus.PENDING)
+        sendQueue.trySend(ChatSendCommand.Voice(draft))
+    }
+
+    private fun voiceMetadataOf(draft: RecordedVoiceDraft, phase: VoiceDraftPhase) =
+        VoiceDraftMetadata(
+            accountId = me,
+            conversationId = draft.conversationId,
+            messageId = draft.messageId,
+            localPath = draft.localFile,
+            startedAtMs = draft.startedAtMs,
+            durationMs = draft.durationMs,
+            peaks = draft.peaks,
+            phase = phase,
+        )
+
+    private fun setVoiceState(messageId: String, state: VoiceSendState) {
+        _voiceSendStates.update { it + (messageId to state) }
+    }
+
+    /** Terminal release — the reservation is freed only here (freeze §3). */
+    private fun releaseVoiceReservation(messageId: String) {
+        synchronized(reservationLock) { reservedVoiceIds.remove(messageId) }
+    }
+
+    /**
+     * The ONE place the freeze §5 outcome vocabulary is applied to app state
+     * (OD-4): terminal Failed state + FAILED bubble + generic copy event.
+     * ContentMismatch ⇒ Unknown/retryable=false (OD-6); transport-class ⇒
+     * retryable=true. The draft is retained for retry; dropped only on Sent.
+     */
+    private fun failVoice(messageId: String, reason: AppError, retryable: Boolean) {
+        setVoiceState(messageId, VoiceSendState.Failed(reason, retryable))
+        setLocalStatus(messageId, MessageStatus.FAILED)
+        releaseVoiceReservation(messageId)
+        if (reason is AppError.Network) {
+            networkFailedIds.add(messageId)
+        } else {
+            networkFailedIds.remove(messageId)
+        }
+        val rateLimited = (reason as? AppError.Http)?.statusCode == 429
+        _events.tryEmit(
+            ScreenEvent.ShowMessage(
+                context.getString(
+                    if (rateLimited) R.string.chat_rate_limited else R.string.chat_send_failed,
+                ),
+            ),
+        )
+    }
+
+    /**
+     * Voice transmit — runs on the single queue worker (strict ordering,
+     * OD-3 usage): local bytes → VoiceSendFlow (exists/upload/verify,
+     * single-flight) → insertVoiceMessage exactly once on Uploaded/Reused.
+     * Outcome mapping per freeze §5 (see [failVoice]). InFlight from a direct
+     * flow call ⇒ deferred retry with no bubble error (OD-7 B).
+     */
+    private suspend fun transmitVoice(draft: RecordedVoiceDraft) {
+        val messageId = draft.messageId
+        val key = voiceObjectKey(draft)
+        try {
+            // Pre-network validation (freeze §5: validation ⇒ Unknown, retryable=false).
+            if (me.isBlank() || !isValidVoiceKey(key)) {
+                failVoice(messageId, AppError.Unknown, retryable = false)
+                return
+            }
+            setVoiceState(messageId, VoiceSendState.Uploading())
+            val bytes = withContext(Dispatchers.IO) { draft.localFile.readBytes() }
+            // Re-assert ENQUEUE_PENDING before any network call so a crash
+            // mid-transmit recovers as pending, never silently finalized.
+            voiceDraftStore?.let { store ->
+                runCatching { store.save(voiceMetadataOf(draft, VoiceDraftPhase.ENQUEUE_PENDING)) }
+            }
+            var insertResult: AppResult<Message>? = null
+            val outcome = voiceSendFlow.send(key, bytes) {
+                setVoiceState(messageId, VoiceSendState.Inserting)
+                insertResult = repository.insertVoiceMessage(
+                    VoiceMessageInsert(
+                        id = messageId,
+                        conversationId = draft.conversationId,
+                        senderId = me,
+                        audio = VoiceAudio(
+                            url = key,
+                            durationMs = draft.durationMs,
+                            peaks = draft.peaks,
+                        ),
+                    ),
+                )
+            }
+            when (outcome) {
+                is VoiceSendOutcome.Uploaded, is VoiceSendOutcome.Reused -> {
+                    when (val result = insertResult) {
+                        is AppResult.Success -> {
+                            networkFailedIds.remove(messageId)
+                            val merged = upsertMessage(messages, result.data)
+                            messages.clear()
+                            messages.addAll(merged)
+                            _uiState.update { it.withMappedMessages() }
+                            setVoiceState(messageId, VoiceSendState.Sent)
+                            // Confirmed success — the ONLY point the persisted
+                            // draft is cleared (freeze §3 lifecycle).
+                            voiceDraftStore?.let { store ->
+                                runCatching {
+                                    if (store.restore(me, draft.conversationId)?.messageId == messageId) {
+                                        store.clear(me, draft.conversationId)
+                                    }
+                                }
+                            }
+                            synchronized(reservationLock) {
+                                voiceDraftsById.remove(messageId)
+                                reservedVoiceIds.remove(messageId)
+                            }
+                        }
+                        is AppResult.Failure -> failVoice(
+                            messageId,
+                            result.error,
+                            retryable = insertFailureRetryable(result.error),
+                        )
+                        null -> failVoice(messageId, AppError.Unknown, retryable = false)
+                    }
+                }
+                VoiceSendOutcome.ContentMismatch ->
+                    failVoice(messageId, AppError.Unknown, retryable = false)
+                VoiceSendOutcome.InFlight -> {
+                    // Deferred retry — no bubble error (OD-7 B); reservation held.
+                    setVoiceState(messageId, VoiceSendState.Queued)
+                    sendQueue.trySend(ChatSendCommand.Voice(draft))
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: VoiceUploadConflict) {
+            // 409 still-absent after re-check (freeze §5) ⇒ retryable.
+            failVoice(messageId, AppError.Http(409), retryable = true)
+        } catch (e: IOException) {
+            failVoice(messageId, AppError.Network, retryable = true)
+        } catch (e: Exception) {
+            val error = e.toAppError()
+            failVoice(messageId, error, retryable = error is AppError.Network)
+        }
+    }
+
+    /**
+     * Insert-branch retryability (freeze §5 vocabulary): transport-class
+     * failures (Network, any Http incl. the 409 convergence case) are safe to
+     * retry — the stable client uuid makes the insert idempotent; payload
+     * (Unknown/Serialization) failures are not.
+     */
+    private fun insertFailureRetryable(error: AppError): Boolean = when (error) {
+        is AppError.Network -> true
+        is AppError.Http -> true
+        else -> false
     }
 
     /**

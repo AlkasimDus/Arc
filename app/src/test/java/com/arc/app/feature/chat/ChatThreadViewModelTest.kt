@@ -80,6 +80,10 @@ class ChatThreadViewModelTest {
         val calls = mutableListOf<String>()
         val sentDrafts = mutableListOf<MessageDraft>()
 
+        /** C3: voice inserts recorded; null result = echo success. */
+        var voiceInsertResult: AppResult<Message>? = null
+        val voiceInserts = mutableListOf<com.arc.app.feature.chat.data.VoiceMessageInsert>()
+
         /** Step 7: first send blocks on [sendRelease] — exposes queue ordering. */
         var sendEntered = 0
         var sendRelease: CompletableDeferred<Unit>? = null
@@ -139,6 +143,24 @@ class ChatThreadViewModelTest {
             } else {
                 sendResult
             }
+        }
+
+        override suspend fun insertVoiceMessage(
+            message: com.arc.app.feature.chat.data.VoiceMessageInsert,
+        ): AppResult<Message> {
+            calls += "voiceInsert:${message.id}"
+            voiceInserts += message
+            return voiceInsertResult ?: AppResult.Success(
+                Message(
+                    id = message.id,
+                    conversationId = message.conversationId,
+                    senderId = message.senderId,
+                    body = null,
+                    audio = message.audio,
+                    createdAt = System.currentTimeMillis() - 60_000,
+                    status = MessageStatus.SENT,
+                ),
+            )
         }
 
         override suspend fun markRead(conversationId: String): AppResult<Unit> {
@@ -210,6 +232,7 @@ class ChatThreadViewModelTest {
             mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
         ),
         context = context,
+        voiceSendFlow = com.arc.app.feature.chat.data.VoiceSendFlow(FakeVoiceStorageGateway()),
     )
 
     private fun serverMessage(

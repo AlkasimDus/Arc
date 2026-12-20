@@ -1,5 +1,7 @@
 package com.arc.app.feature.chat.domain
 
+import java.io.File
+
 /**
  * Voice-note content model (Phase 6 design v1.2 §6).
  *
@@ -13,6 +15,27 @@ data class VoiceAudio(
     /** Object key `{conversationId}/{messageId}.m4a`. */
     val url: String,
     val durationMs: Int,
+    val peaks: List<Int>,
+)
+
+/**
+ * Queue handoff for a finalized recording (freeze §2, OD-2 A) — the exact
+ * type C3's `ChatSendCommand.Voice` carries.
+ *
+ * PENDING-04: the canonical definition is owned by C1 completion (freeze §2);
+ * this C3 interim copy is field-for-field the frozen signature so the C1
+ * version drops in without VM changes at MD integration.
+ */
+data class RecordedVoiceDraft(
+    val conversationId: String,
+    /** Allocated when recording begins; NEVER changes on retry. */
+    val messageId: String,
+    /** `cacheDir/voice-drafts/<accountId>/<conversationId>/<messageId>.m4a`. */
+    val localFile: File,
+    /** 1000..60000. */
+    val durationMs: Int,
+    val startedAtMs: Long,
+    /** 1..120 samples × 0..1000. */
     val peaks: List<Int>,
 )
 

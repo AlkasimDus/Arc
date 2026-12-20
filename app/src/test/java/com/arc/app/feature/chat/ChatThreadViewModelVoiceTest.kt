@@ -1,0 +1,360 @@
+package com.arc.app.feature.chat
+
+import android.content.Context
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import com.arc.app.core.domain.AppError
+import com.arc.app.core.domain.AppResult
+import com.arc.app.feature.chat.data.ChatOutboundEvent
+import com.arc.app.feature.chat.data.ChatRealtimeEvent
+import com.arc.app.feature.chat.data.ChatRealtimeSource
+import com.arc.app.feature.chat.data.ChatRepository
+import com.arc.app.feature.chat.data.VoiceMessageInsert
+import com.arc.app.feature.chat.data.VoiceSendFlow
+import com.arc.app.feature.chat.data.VoiceStorageGateway
+import com.arc.app.feature.chat.data.VoiceUploadConflict
+import com.arc.app.feature.chat.domain.Conversation
+import com.arc.app.feature.chat.domain.Message
+import com.arc.app.feature.chat.domain.MessageDraft
+import com.arc.app.feature.chat.domain.MessageStatus
+import com.arc.app.feature.chat.domain.RecordedVoiceDraft
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/** In-memory storage fake — records uploads, injectable failures. Shared with ChatThreadViewModelTest. */
+internal class FakeVoiceStorageGateway : VoiceStorageGateway {
+    val objects = mutableMapOf<String, ByteArray>()
+    val uploadCalls = mutableListOf<String>()
+    var uploadError: Exception? = null
+
+    override suspend fun exists(path: String): Boolean = path in objects
+
+    override suspend fun upload(path: String, bytes: ByteArray) {
+        uploadCalls += path
+        uploadError?.let { throw it }
+        if (path in objects) throw VoiceUploadConflict()
+        objects[path] = bytes.copyOf()
+    }
+
+    override suspend fun download(path: String): ByteArray =
+        objects[path] ?: throw IOException("missing $path")
+}
+
+/**
+ * C3 voice-send contract (freeze §3 + §5): atomic messageId reservation,
+ * [ChatThreadViewModel.enqueueVoiceDraft], the single queue worker, and the
+ * frozen outcome vocabulary applied once at the VM voice branch. Text-path
+ * behavior is covered by [ChatThreadViewModelTest] (must stay green).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "en")
+class ChatThreadViewModelVoiceTest {
+
+    private class FakeRepository : ChatRepository {
+        var voiceInsertResult: AppResult<Message>? = null
+        val voiceInserts = mutableListOf<VoiceMessageInsert>()
+
+        override fun currentUserId(): String? = "me"
+
+        override suspend fun getInbox(): AppResult<List<Conversation>> =
+            AppResult.Failure(AppError.Unknown)
+
+        override suspend fun getConversation(conversationId: String): AppResult<Conversation> =
+            AppResult.Success(
+                Conversation(
+                    id = "c1",
+                    peerId = "peer-1",
+                    peerName = "Sathiya",
+                    peerUsername = "sathiya",
+                    preview = null,
+                    lastMessageAt = null,
+                    unreadCount = 0,
+                ),
+            )
+
+        override suspend fun getMessages(
+            conversationId: String,
+            beforeCreatedAt: Long?,
+            afterCreatedAt: Long?,
+            limit: Int,
+        ): AppResult<List<Message>> = AppResult.Success(emptyList())
+
+        override suspend fun ensureConversation(peerId: String): AppResult<Conversation> =
+            AppResult.Failure(AppError.Unknown)
+
+        override suspend fun sendMessage(draft: MessageDraft): AppResult<Message> =
+            AppResult.Success(
+                Message(
+                    id = draft.id,
+                    conversationId = draft.conversationId,
+                    senderId = draft.senderId,
+                    body = draft.body,
+                    createdAt = System.currentTimeMillis() - 60_000,
+                    status = MessageStatus.SENT,
+                ),
+            )
+
+        override suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message> {
+            voiceInserts += message
+            return voiceInsertResult ?: AppResult.Success(
+                Message(
+                    id = message.id,
+                    conversationId = message.conversationId,
+                    senderId = message.senderId,
+                    body = null,
+                    audio = message.audio,
+                    createdAt = System.currentTimeMillis() - 60_000,
+                    status = MessageStatus.SENT,
+                ),
+            )
+        }
+
+        override suspend fun markRead(conversationId: String): AppResult<Unit> =
+            AppResult.Success(Unit)
+
+        override suspend fun blockUser(peerId: String): AppResult<Unit> =
+            AppResult.Success(Unit)
+
+        override suspend fun report(
+            reportedId: String,
+            contextType: String,
+            contextId: String?,
+        ): AppResult<Unit> = AppResult.Success(Unit)
+    }
+
+    private class FakeRealtime : ChatRealtimeSource {
+        override fun observeConversation(conversationId: String): Flow<ChatRealtimeEvent> =
+            emptyFlow()
+
+        override suspend fun kickConnection() = Unit
+
+        override suspend fun publish(event: ChatOutboundEvent) = Unit
+
+        override fun observeInboxUpdates(): Flow<Unit> = emptyFlow()
+    }
+
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    private fun viewModel(
+        fake: FakeRepository,
+        storage: FakeVoiceStorageGateway,
+    ) = ChatThreadViewModel(
+        repository = fake,
+        realtimeSource = FakeRealtime(),
+        savedStateHandle = SavedStateHandle(
+            mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
+        ),
+        context = context,
+        voiceSendFlow = VoiceSendFlow(storage),
+        voiceDraftStore = null,
+    )
+
+    private fun voiceDraft(
+        messageId: String = UUID.randomUUID().toString(),
+        bytes: ByteArray = byteArrayOf(1, 2, 3, 4),
+        conversationId: String = "c1",
+    ): RecordedVoiceDraft {
+        val file = File.createTempFile("voice-", ".m4a").apply { writeBytes(bytes) }
+        file.deleteOnExit()
+        return RecordedVoiceDraft(
+            conversationId = conversationId,
+            messageId = messageId,
+            localFile = file,
+            durationMs = 5_000,
+            startedAtMs = 1_700_000_000_000L,
+            peaks = listOf(1, 2, 3),
+        )
+    }
+
+    private suspend fun ChatThreadViewModel.awaitTerminal(messageId: String): VoiceSendState =
+        voiceSendStates.first {
+            it[messageId] is VoiceSendState.Sent || it[messageId] is VoiceSendState.Failed
+        }[messageId]!!
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `enqueueVoiceDraft reserves atomically and sends end to end`() = runTest {
+        val repo = FakeRepository()
+        val storage = FakeVoiceStorageGateway()
+        val vm = viewModel(repo, storage)
+        advanceUntilIdle()
+        val draft = voiceDraft()
+        val key = voiceObjectKey(draft)
+
+        assertTrue(vm.enqueueVoiceDraft(draft))
+        // Duplicate while queued/active: false, nothing enqueued (OD-7 A).
+        // (No suspension point since enqueue, so the transmit is still
+        // in-flight on the IO read — the reservation must still be held.)
+        assertFalse(vm.enqueueVoiceDraft(draft))
+
+        assertEquals(VoiceSendState.Sent, vm.awaitTerminal(draft.messageId))
+
+        // Uploaded once at the frozen OD-1 key; inserted exactly once.
+        assertEquals(listOf(key), storage.uploadCalls)
+        assertTrue(storage.objects[key]!!.contentEquals(byteArrayOf(1, 2, 3, 4)))
+        assertEquals(1, repo.voiceInserts.size)
+        val insert = repo.voiceInserts.single()
+        assertEquals(draft.messageId, insert.id)
+        assertEquals("c1", insert.conversationId)
+        assertEquals("me", insert.senderId)
+        assertEquals(key, insert.audio.url)
+        assertEquals(5_000, insert.audio.durationMs)
+
+        // Optimistic bubble reconciled to the acked row (not failed).
+        val bubble = vm.uiState.value.dayGroups.flatMap { it.messages }
+            .single { it.id == draft.messageId }
+        assertFalse(bubble.isFailed)
+    }
+
+    @Test
+    fun `content mismatch fails non-retryable, never inserts, retry is refused`() = runTest {
+        val repo = FakeRepository()
+        val storage = FakeVoiceStorageGateway()
+        val vm = viewModel(repo, storage)
+        advanceUntilIdle()
+        val draft = voiceDraft()
+        storage.objects[voiceObjectKey(draft)] = byteArrayOf(9, 9, 9)
+
+        assertTrue(vm.enqueueVoiceDraft(draft))
+        assertEquals(
+            VoiceSendState.Failed(AppError.Unknown, retryable = false),
+            vm.awaitTerminal(draft.messageId),
+        )
+        assertTrue(repo.voiceInserts.isEmpty())
+        assertTrue(storage.uploadCalls.isEmpty())
+        val bubble = vm.uiState.value.dayGroups.flatMap { it.messages }
+            .single { it.id == draft.messageId }
+        assertTrue(bubble.isFailed)
+
+        // OD-6: retryable=false — a manual retry must not requeue.
+        vm.onIntent(ChatThreadIntent.RetrySend(draft.messageId))
+        advanceUntilIdle()
+        assertTrue(repo.voiceInserts.isEmpty())
+        assertEquals(
+            VoiceSendState.Failed(AppError.Unknown, retryable = false),
+            vm.voiceSendStates.value[draft.messageId],
+        )
+    }
+
+    @Test
+    fun `upload IOException fails retryable network and manual retry succeeds`() = runTest {
+        val repo = FakeRepository()
+        val storage = FakeVoiceStorageGateway()
+        val vm = viewModel(repo, storage)
+        advanceUntilIdle()
+        val draft = voiceDraft()
+        storage.uploadError = IOException("connection reset")
+
+        assertTrue(vm.enqueueVoiceDraft(draft))
+        assertEquals(
+            VoiceSendState.Failed(AppError.Network, retryable = true),
+            vm.awaitTerminal(draft.messageId),
+        )
+        assertTrue(repo.voiceInserts.isEmpty())
+
+        storage.uploadError = null
+        vm.onIntent(ChatThreadIntent.RetrySend(draft.messageId))
+        assertEquals(VoiceSendState.Sent, vm.awaitTerminal(draft.messageId))
+        assertEquals(1, repo.voiceInserts.size)
+        assertEquals(2, storage.uploadCalls.size)
+    }
+
+    @Test
+    fun `409 still absent after recheck maps to Http 409 retryable`() = runTest {
+        val repo = FakeRepository()
+        val storage = FakeVoiceStorageGateway()
+        val vm = viewModel(repo, storage)
+        advanceUntilIdle()
+        val draft = voiceDraft()
+        storage.uploadError = VoiceUploadConflict()
+
+        assertTrue(vm.enqueueVoiceDraft(draft))
+        assertEquals(
+            VoiceSendState.Failed(AppError.Http(409), retryable = true),
+            vm.awaitTerminal(draft.messageId),
+        )
+        assertTrue(repo.voiceInserts.isEmpty())
+        assertTrue(storage.objects.isEmpty())
+    }
+
+    @Test
+    fun `invalid object key fails validation without touching storage`() = runTest {
+        val repo = FakeRepository()
+        val storage = FakeVoiceStorageGateway()
+        val vm = viewModel(repo, storage)
+        advanceUntilIdle()
+        // Two slashes in the derived key — fails isValidVoiceKey pre-network.
+        val draft = voiceDraft(messageId = "bad/id")
+
+        assertTrue(vm.enqueueVoiceDraft(draft))
+        assertEquals(
+            VoiceSendState.Failed(AppError.Unknown, retryable = false),
+            vm.awaitTerminal(draft.messageId),
+        )
+        assertTrue(storage.uploadCalls.isEmpty())
+        assertTrue(storage.objects.isEmpty())
+        assertTrue(repo.voiceInserts.isEmpty())
+    }
+
+    @Test
+    fun `insert failure maps at the VM branch and stays retryable`() = runTest {
+        val repo = FakeRepository()
+        val storage = FakeVoiceStorageGateway()
+        val vm = viewModel(repo, storage)
+        advanceUntilIdle()
+        val draft = voiceDraft()
+        repo.voiceInsertResult = AppResult.Failure(AppError.Http(409))
+
+        assertTrue(vm.enqueueVoiceDraft(draft))
+        assertEquals(
+            VoiceSendState.Failed(AppError.Http(409), retryable = true),
+            vm.awaitTerminal(draft.messageId),
+        )
+        // Upload happened exactly once; object retained for the retry.
+        assertEquals(1, storage.uploadCalls.size)
+        assertEquals(1, repo.voiceInserts.size)
+    }
+
+    @Test
+    fun `enqueue for another conversation is refused`() = runTest {
+        val repo = FakeRepository()
+        val vm = viewModel(repo, FakeVoiceStorageGateway())
+        advanceUntilIdle()
+        val draft = voiceDraft(conversationId = "other-thread")
+
+        assertFalse(vm.enqueueVoiceDraft(draft))
+        assertTrue(vm.voiceSendStates.value.isEmpty())
+        assertTrue(repo.voiceInserts.isEmpty())
+    }
+}
