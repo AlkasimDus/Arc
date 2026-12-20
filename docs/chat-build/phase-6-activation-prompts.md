@@ -151,7 +151,7 @@ ARC PHASE 6 — AGENT 02 — C2 INDEPENDENT REVIEW — issue ONLY after the MD c
 
 ---
 
-## Activation 11 — Agent 06 (Aslam) — C3 MESSAGE INTEGRATION — ISSUE ONLY AFTER OWNER AUTHORIZES C3
+## Activation 11 — Agent 06 (Aslam) — C3 MESSAGE INTEGRATION — OWNER AUTHORIZATION: **GRANTED (pre-authorized 2026-12-19)**; remaining gates = both completion reports published + both reviews PASS + MD names the integration branch
 
 ```
 ARC PHASE 6 — AGENT 06 — C3 INTEGRATION ACTIVATION — issue ONLY when the project owner explicitly authorizes C3 (sequence step 8). If not yet authorized, report blocked and stop.
