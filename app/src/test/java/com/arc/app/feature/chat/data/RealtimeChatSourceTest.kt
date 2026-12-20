@@ -166,12 +166,14 @@ class RealtimeChatSourceTest {
             put("body", JsonNull)
             put("created_at", "2026-12-18T00:40:17.288219+00:00")
         }
+        val mixedId = "33333333-3333-4333-8333-333333333333"
+        val mixedConversationId = "44444444-4444-4444-8444-444444444444"
         val mixed = buildJsonObject {
-            put("id", "bad-mixed")
-            put("conversation_id", "c-42")
+            put("id", mixedId)
+            put("conversation_id", mixedConversationId)
             put("sender_id", "peer-1")
             put("body", "text")
-            put("audio_url", "c-42/bad-mixed.m4a")
+            put("audio_url", "$mixedConversationId/$mixedId.m4a")
             put("audio_duration_ms", 2_000)
             put("audio_peaks", buildJsonArray {
                 add(kotlinx.serialization.json.JsonPrimitive(20))
@@ -184,12 +186,14 @@ class RealtimeChatSourceTest {
 
     @Test
     fun `incomplete voice metadata is skipped`() {
+        val conversationId = "55555555-5555-4555-8555-555555555555"
+        val messageId = "66666666-6666-4666-8666-666666666666"
         val record = buildJsonObject {
-            put("id", "voice-incomplete")
-            put("conversation_id", "c-42")
+            put("id", messageId)
+            put("conversation_id", conversationId)
             put("sender_id", "peer-1")
             put("body", JsonNull)
-            put("audio_url", "c-42/voice-incomplete.m4a")
+            put("audio_url", "$conversationId/$messageId.m4a")
             put("created_at", "2026-12-18T00:40:17.288219+00:00")
         }
         assertNull(insertToMessage(record))
