@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "946155131694",
+    "project_id": "sef-bubble",
+    "storage_bucket": "sef-bubble.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:946155131694:android:74acafc526a32e49ace0bf",
+        "android_client_info": {
+          "package_name": "com.arc.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "946155131694-8ucr5dcgu2i3033sbgdnpm744n2k4q9l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmjGymFxf94jqaR4-MzOfUwdaqWDfO3kw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "946155131694-8ucr5dcgu2i3033sbgdnpm744n2k4q9l.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:946155131694:android:c07e41994e94886aace0bf",
+        "android_client_info": {
+          "package_name": "com.sef.bubble"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "946155131694-8ucr5dcgu2i3033sbgdnpm744n2k4q9l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmjGymFxf94jqaR4-MzOfUwdaqWDfO3kw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "946155131694-8ucr5dcgu2i3033sbgdnpm744n2k4q9l.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
