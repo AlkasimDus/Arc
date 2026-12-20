@@ -133,7 +133,7 @@ class RealtimeChatSourceTest {
     fun `null body voice insert maps audio metadata`() {
         val record = buildJsonObject {
             put("id", "9c2e2b6b-0000-4000-8000-000000000002")
-            put("conversation_id", "c-42")
+            put("conversation_id", "3f1d1a5a-0000-4000-8000-000000000001")
             put("sender_id", "peer-1")
             put("body", JsonNull)
             put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a")
@@ -164,8 +164,8 @@ class RealtimeChatSourceTest {
             put("created_at", "2026-12-18T00:40:17.288219+00:00")
         }
         val mixed = buildJsonObject {
-            put("id", "bad-mixed")
-            put("conversation_id", "c-42")
+            put("id", "9c2e2b6b-0000-4000-8000-000000000003")
+            put("conversation_id", "3f1d1a5a-0000-4000-8000-000000000001")
             put("sender_id", "peer-1")
             put("body", "text")
             put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000003.m4a")
@@ -182,8 +182,8 @@ class RealtimeChatSourceTest {
     @Test
     fun `incomplete voice metadata is skipped`() {
         val record = buildJsonObject {
-            put("id", "voice-incomplete")
-            put("conversation_id", "c-42")
+            put("id", "9c2e2b6b-0000-4000-8000-000000000004")
+            put("conversation_id", "3f1d1a5a-0000-4000-8000-000000000001")
             put("sender_id", "peer-1")
             put("body", JsonNull)
             put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000004.m4a")
