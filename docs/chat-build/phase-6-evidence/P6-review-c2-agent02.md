@@ -62,3 +62,38 @@ When `docs/chat-build/phase-6-evidence/P6-C2-completion.md` is published, review
 ## Status / verdict boundary
 
 **Foundation pre-review: PARTIAL; C2 completion is NOT established at reviewed SHA.** Recorder, permission, sampler, playback, and draft-store foundations exist, but frozen cache/lifecycle coordinator, A1 validator seam/binding, end-to-end recorder/playback wiring and OD-8 fault tests are not evidenced. This is an interim independent review, not a final MD verdict. Recheck the C2 branch tip and completion report before any completion verdict.
+
+---
+
+# Part A — Stage-1 C2-side integration audit (owner re-sequence)
+
+**Task:** ALK-17 Part A, started on the owner's 2026-12-20 re-sequence comment. This is the C2-side integration audit only; the staged Part B completion-delta checklist above is not being pre-judged.  
+**Compared commits:** publication base `164e719ab815e548f9bc568a6f9d8904a6da4e85` → C1 merge `f4a5c67a2699bfecebd1ff67f150d97b1981161e` → C2 merge `1d72a1a32dfdd50686def37bd420804c2d830116` (parents: `f4a5c67…` and C2 `502fd8348897a8408cbe98ed31f76e7b596bbb56`). The publication branch was fetched at `f393d0ebdea77f1dc9c460261f87bdac2c6e5db6`; checks below target the specified merge SHA and compare it with the stated parent/base commits.
+
+## Category 1 — Workflow resolution and C2-side preservation
+
+- **Head-gate resolution: verified.** The Agent 05 copy at `502fd83:.github/workflows/phase6-head-gate.yml` had both `arena/7c78580b-first-repo` and `arena/eccb62ea-first-repo` in its push filters and used `phase6-head-gate-${{ github.ref }}` concurrency. The merged publication version keeps the publication-branch push trigger only and uses the publication concurrency group, matching the management resolution recorded in the owner comment. The trigger/concurrency changes are confined to those lines: `git diff 502fd83..1d72a1a -- .github/workflows/phase6-head-gate.yml` shows the C2-branch filter removal and group change. Most importantly, comparison `164e719..1d72a1a` shows **no workflow delta at all** (same blob `c361a3e7f3894bbc482e01920c9a7a03f7e52c58`); `.github/workflows/arc-build-gate.yml` is also unchanged. No additional workflow drift from the authorized publication workflow was found.
+- **Progress union: PASS.** The entire `## Agent 05 C2 independent work — 2026-12-20` section from C2 SHA `502fd83` was extracted and compared with the corresponding section in merge `1d72a1a`: 3,649 characters in each, exact match. It is preserved in `docs/chat-build/phase-6-progress.md:177–234` (initial C2 narrative plus platform slice, logout cleanup, contract decision review, and cache/lifecycle proposal subsections).
+- **C2 UI/model preservation: PASS for requested content, with no claim of functional wiring.** In C2 input SHA `502fd83`, `ChatModels.kt` contains `recordingPeaks` and `ToggleVoicePlayback`; the merged file retains them at `ChatModels.kt:95` and `:127`. `ChatThreadContent.kt:126` routes a voice-bubble tap to `ToggleVoicePlayback`; `ChatThreadViewModel.kt:145–150` still groups that intent with Phase 6 intents ending in `-> Unit`, so it remains a no-op rather than completed playback wiring. `ChatThreadContent.kt:629–656` consumes `recordingPeaks` for the recording strip and emits Cancel/Lock/Send intents.
+- **Strings: PASS.** Four microphone-permission strings remain at `app/src/main/res/values/strings.xml:165–168` (title, body, open settings, try again); voice strings are present at `:115–125`, `:150`, and `:152–164`.
+- **VoiceDraftStore intact: PASS.** `git diff 502fd83..1d72a1a -- app/src/main/java/com/arc/app/feature/chat/voice/VoiceDraftStore.kt` is empty. In the merged tree, it remains `@Singleton` with schema version, account/conversation/message identity, path, timestamp, duration, peaks, and all three phases (`VoiceDraftStore.kt:25–51`). `AuthGateViewModel.kt:19–23,28–40` receives `VoiceDraftStore` through Hilt injection and calls `clearForLogout()` before sign-out; no ad-hoc `VoiceDraftStore(context)` construction is present in that path.
+
+## Category 2 — Governance / integration diff
+
+- `git diff --name-only 164e719..1d72a1a -- supabase '*.sql'` returns no files: no migration, policy, or SQL file changed in the merge delta.
+- The merge-delta file list contains no Supabase configuration or bucket/RLS artifacts. The app's voice storage adapter uses plain `bucket.upload(path, bytes)` with the default `upsert = false` (`SupabaseVoiceStorage.kt:8–15,21–35`); the flow has no upsert parameter (`VoiceSendFlow.kt:7–23`). The `upsert`/`x-upsert` mentions in these files explicitly describe the disabled default/prohibition; no upsert request was added. No UPDATE/DELETE/overwrite storage call is added by the adapter.
+- Workflow permissions remain `contents: read` (`phase6-head-gate.yml:37–38`). Its header at `:25–26` states no secrets/credentials/tokens; the workflow defines no secret values or credentials. The pinned workflow is unchanged in this integration comparison.
+- No database or Supabase operations were performed for this audit.
+
+## Category 3 — CI evidence from GitHub run annotations
+
+Run annotations were retrieved from the GitHub check runs (not inferred from prior reports):
+
+- **Head gate `50682879784`**, run conclusion `success`, head SHA `1d72a1a32dfdd50686def37bd420804c2d830116`. Annotation titled `actual test results` states `files=46 total=329 passed=329 failed=0 errors=0 skipped=0`; `exit codes` annotation states `compile=0 test=0`; `failure messages` annotation states `unique_failure_messages=0`. The annotations also include failure-level entries from the initial Gradle test attempt (`testDebugUnitTest FAILED (exit 1)` / failure-detail); this is an intermediate result, not the final verdict. A recovery annotation says `test-rerun=0(was 1)`, and the final XML counts show 329/329 passed with zero failed. Thus the supplied interpretation that the first attempt failed but the exact rerun passed is supported; do not report the initial failure annotations as the final test outcome.
+- **Pinned gate `50682879752`**, run conclusion `success`, checked out exact baseline `6df1452f0c7614ce8329b27e13cf5e0ed3550450`. Annotation titled `actual test results` states `files=36 total=275 passed=275 failed=0 errors=0 skipped=0`; `exit codes` states `compile=0 test=0`. No failure-level test annotation appeared in the returned annotation set for this run.
+
+## Category 4 — Review result and boundaries
+
+**Part A result: PASS for the specified integration-resolution audit.** The publication head-gate workflow matches its pre-C2 publication baseline, C2's full tracker narrative and requested UI/model/strings/store elements survive the merge, and the cited build gates have successful final results (with the head gate's initial failed attempt explicitly disclosed). Governance diff inspection found no migration, RLS/policy, bucket configuration, or upsert request.
+
+The preserved `ToggleVoicePlayback` case is still a no-op in `ChatThreadViewModel`; this review confirms preservation only and does not claim playback implementation. Part B remains staged/pending Agent 05's completion delta and separate MD trigger. This is independent audit evidence, not an MD verdict. No fixes, application changes, writes to other branches, database/Supabase changes, or Phase 7 implementation were made.
