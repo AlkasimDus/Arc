@@ -36,7 +36,7 @@ data class Message(
     val id: String,
     val conversationId: String,
     val senderId: String,
-    val body: String,
+    val body: String?,
     /** Epoch millis; optimistic messages carry a local estimate until ack. */
     val createdAt: Long,
     val status: MessageStatus,
@@ -216,7 +216,8 @@ fun Conversation.toInboxRowUi(labels: TimeLabels): ChatConversationUi =
         initials = peerName.trim().take(1).uppercase(Locale.getDefault()),
         preview = preview.orEmpty(),
         previewGlyph = StatusGlyph.NONE, // sender not in chat_inbox() — Phase 5
-        voiceDurationLabel = null, // voice lands Phase 6
+        voiceDurationLabel = null,
+        isVoicePreview = preview == null && lastMessageAt != null,
         timeLabel = formatListTime(lastMessageAt, labels),
         unreadCount = unreadCount,
     )
@@ -316,7 +317,7 @@ internal fun Message.toBubbleUi(
         },
         isFailed = status == MessageStatus.FAILED,
         isGroupLast = true,
-        isEmojiLarge = body.isNotBlank() &&
-            body.any { !it.isWhitespace() } &&
-            emojiOnly.matches(body.trim()),
+        isEmojiLarge = body?.let { text ->
+            text.isNotBlank() && text.any { !it.isWhitespace() } && emojiOnly.matches(text.trim())
+        } ?: false,
     )

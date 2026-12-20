@@ -242,5 +242,37 @@ class ChatDomainTest {
         assertEquals("See you", row.preview)
         assertEquals(3, row.unreadCount)
         assertEquals(StatusGlyph.NONE, row.previewGlyph)
+        assertFalse(row.isVoicePreview)
+    }
+
+    @Test
+    fun `null rpc preview with a message timestamp maps durationless voice label`() {
+        val row = Conversation(
+            id = "c-voice",
+            peerId = "u2",
+            peerName = "Adam",
+            peerUsername = "adam.dev",
+            preview = null,
+            lastMessageAt = at(20),
+            unreadCount = 0,
+        ).toInboxRowUi(labels)
+
+        assertTrue(row.isVoicePreview)
+        assertNull(row.voiceDurationLabel)
+    }
+
+    @Test
+    fun `empty conversation with null preview is not labeled voice`() {
+        val row = Conversation(
+            id = "c-empty",
+            peerId = "u2",
+            peerName = "Adam",
+            peerUsername = "adam.dev",
+            preview = null,
+            lastMessageAt = null,
+            unreadCount = 0,
+        ).toInboxRowUi(labels)
+
+        assertFalse(row.isVoicePreview)
     }
 }
