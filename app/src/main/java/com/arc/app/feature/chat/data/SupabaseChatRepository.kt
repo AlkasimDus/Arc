@@ -76,6 +76,17 @@ private data class MessageInsert(
 )
 
 @Serializable
+private data class VoiceMessageInsertRow(
+    @SerialName("id") val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    @SerialName("body") val body: String? = null,
+    @SerialName("audio_url") val audioUrl: String,
+    @SerialName("audio_duration_ms") val audioDurationMs: Int,
+    @SerialName("audio_peaks") val audioPeaks: List<Int>,
+)
+
+@Serializable
 private data class ProfileRow(
     @SerialName("display_name") val displayName: String,
     @SerialName("username") val username: String,
@@ -266,6 +277,26 @@ class SupabaseChatRepository @Inject constructor(
             (t as? RestException)?.statusCode == 409 -> fetchMessageById(draft.id)
             else -> AppResult.Failure(t.toAppError())
         }
+    }
+
+    override suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message> = try {
+        val row = supabase.from("messages").insert(
+            VoiceMessageInsertRow(
+                id = message.id,
+                conversationId = message.conversationId,
+                senderId = message.senderId,
+                audioUrl = message.audio.url,
+                audioDurationMs = message.audio.durationMs,
+                audioPeaks = message.audio.peaks,
+            ),
+        ) { select() }.decodeSingleOrNull<MessageRow>()
+            ?: return AppResult.Failure(AppError.Unknown)
+        AppResult.Success(row.toDomain())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        if ((t as? RestException)?.statusCode == 409) fetchMessageById(message.id)
+        else AppResult.Failure(t.toAppError())
     }
 
     private suspend fun fetchMessageById(id: String): AppResult<Message> = try {

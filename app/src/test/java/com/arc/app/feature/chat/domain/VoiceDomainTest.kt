@@ -53,6 +53,21 @@ class VoiceDomainTest {
         assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "no-slash.m4a"))
         assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "a/b/c.m4a"))
         assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "a/b.wav"))
+        assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "not-a-uuid/9c2e2b6b-0000-4000-8000-000000000002.m4a"))
+        assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "3f1d1a5a-0000-4000-8000-000000000001/not-a-uuid.m4a"))
+    }
+
+    @Test
+    fun `voice message maps to a voice bubble with normalized peaks`() {
+        val message = Message(
+            id = "message", conversationId = "conversation", senderId = "me",
+            body = null, createdAt = 1L, status = MessageStatus.SENT,
+            audio = VoiceAudio("3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a", 6_000, listOf(0, 500, 1000)),
+        )
+        val bubble = message.toBubbleUi("me", null, TimeLabels("Today", "Yesterday", 2L))
+        assertEquals(null, bubble.body)
+        assertEquals("0:06", bubble.voice?.durationLabel)
+        assertEquals(listOf(0f, 0.5f, 1f), bubble.voice?.peaks)
     }
 
     // ── XOR content rule (server CHECK mirror) ──────────────────────────────
@@ -70,13 +85,13 @@ class VoiceDomainTest {
     }
 
     @Test
-    fun `Message and MessageDraft default to text-only (no audio)`() {
+    fun `Message retains optional voice audio while MessageDraft is text-only`() {
         val m = Message(
             id = "id", conversationId = "c", senderId = "s",
             body = "hi", createdAt = 1L, status = MessageStatus.SENT,
         )
         assertEquals(null, m.audio)
         val d = newMessageDraft("c", "s", "hi")
-        assertEquals(null, d.audio)
+        assertEquals("hi", d.body)
     }
 }

@@ -65,13 +65,22 @@ fun validateVoice(
     else -> null
 }
 
-/** `{conversationId}/{messageId}.m4a` — one slash, both parts non-blank, `.m4a`. */
+/** `{conversationId}/{messageId}.m4a`; both path segments are canonical UUIDs. */
 fun isValidVoiceKey(key: String): Boolean {
     if (!key.endsWith(".m4a")) return false
     val slash = key.indexOf('/')
-    return slash > 0 &&
-        slash == key.lastIndexOf('/') &&
-        slash < key.length - ".m4a".length - 1
+    if (slash <= 0 || slash != key.lastIndexOf('/') || slash >= key.length - 5) return false
+    val conversationId = key.substring(0, slash)
+    val fileName = key.substring(slash + 1)
+    val messageId = fileName.removeSuffix(".m4a")
+    return isCanonicalUuid(conversationId) && isCanonicalUuid(messageId)
+}
+
+private fun isCanonicalUuid(value: String): Boolean = try {
+    value.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) &&
+        java.util.UUID.fromString(value).toString().equals(value, ignoreCase = true)
+} catch (_: IllegalArgumentException) {
+    false
 }
 
 /**
