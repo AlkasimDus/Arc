@@ -89,6 +89,8 @@ data class ChatThreadUiState(
     /** Recording strip visible (SCR-23) — replaces the input row. */
     val isRecording: Boolean = false,
     val recordSeconds: Int = 0,
+    /** Real amplitude buckets supplied by the recorder, in 0..1000. */
+    val recordingPeaks: List<Int> = emptyList(),
     val isPeerTyping: Boolean = false,
     /** Older-history spinner pinned above the first day group. */
     val isLoadingMore: Boolean = false,

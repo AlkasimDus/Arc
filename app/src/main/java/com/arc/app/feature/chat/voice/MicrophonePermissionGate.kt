@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.arc.app.R
 import androidx.core.content.ContextCompat
 
 /** Returns an explicit user-triggered permission action. Does not start a recorder itself. */
@@ -33,16 +35,16 @@ fun rememberMicrophonePermissionRequest(onGranted: () -> Unit): () -> Unit {
     if (showRationale) {
         AlertDialog(
             onDismissRequest = { showRationale = false },
-            title = { Text("Microphone permission") },
-            text = { Text("Allow microphone access to record voice messages. You can also change this in Settings.") },
+            title = { Text(stringResource(R.string.chat_microphone_permission_title)) },
+            text = { Text(stringResource(R.string.chat_microphone_permission_body)) },
             confirmButton = { TextButton(onClick = {
                 showRationale = false
                 context.startActivity(microphoneSettingsIntent(context))
-            }) { Text("Open settings") } },
+            }) { Text(stringResource(R.string.chat_microphone_open_settings)) } },
             dismissButton = { TextButton(onClick = {
                 showRationale = false
                 launcher.launch(Manifest.permission.RECORD_AUDIO)
-            }) { Text("Try again") } },
+            }) { Text(stringResource(R.string.chat_microphone_try_again)) } },
         )
     }
     return remember(context, denied, launcher, onGranted) {

@@ -168,3 +168,13 @@ cannot recreate data during logout. Agent 07's draft/send and retrieval contract
 remain unfrozen: see `phase-6-evidence/P6-C2-contract-request-agent05.md` for the
 specific questions. Screen recording, playback and permission integration remain
 incomplete; this is not C2 completion or a claim of live/device verification.
+
+### Agent 05 — owner contract decisions reviewed
+
+Management's seven decisions are recorded in the C2 review
+`phase-6-evidence/P6-C2-contract-review-agent05.md`: stable identity, queue
+acceptance/outcome separation, persistence, retry, local ownership, authenticated
+account-scoped cache and logout barriers. Existing compliance is partial; C1/C3
+integration remains deferred. The recording strip now accepts sampled UI peaks
+rather than displaying fabricated amplitudes. Permission dialog strings are local
+resources. No end-to-end recording, send, retrieval or lifecycle claim is made.
