@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,6 +113,50 @@ class VoiceDraftStoreTest {
             catch (_: IllegalArgumentException) { }
             assertNull(store.restore(user, thread))
         } finally { scope.cancel(); dir.deleteRecursively(); storeFile.delete() }
+    }
+
+    @Test fun `account cleanup preserves other account drafts and metadata`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val storeFile = context.preferencesDataStoreFile("account-cleanup-${System.nanoTime()}")
+        val preferences = PreferenceDataStoreFactory.create(scope = scope, produceFile = { storeFile })
+        val dir = File(context.cacheDir, "voice-drafts-test-${System.nanoTime()}").apply { mkdirs() }
+        val first = recording(dir)
+        val second = File(File(File(dir, otherUser), thread), "$message.m4a")
+            .apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        val store = VoiceDraftStore(preferences, dir, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
+        try {
+            store.save(metadata(first))
+            val otherDraft = metadata(second).copy(accountId = otherUser)
+            store.save(otherDraft)
+            store.clearAccountAfterDrain(user)
+            assertFalse(first.exists())
+            assertNull(store.restore(user, thread))
+            assertTrue(second.exists())
+            assertEquals(otherDraft, store.restore(otherUser, thread))
+        } finally { scope.cancel(); dir.deleteRecursively(); storeFile.delete() }
+    }
+
+    @Test fun `account cleanup rejects symlink and leaves metadata intact`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val storeFile = context.preferencesDataStoreFile("account-link-${System.nanoTime()}")
+        val preferences = PreferenceDataStoreFactory.create(scope = scope, produceFile = { storeFile })
+        val dir = File(context.cacheDir, "voice-drafts-test-${System.nanoTime()}").apply { mkdirs() }
+        val file = recording(dir)
+        val outside = File(context.cacheDir, "outside-${System.nanoTime()}").apply { writeText("keep") }
+        val link = File(file.parentFile, "link")
+        val store = VoiceDraftStore(preferences, dir, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
+        try {
+            store.save(metadata(file))
+            java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+            try { store.clearAccountAfterDrain(user); fail("expected rejection") }
+            catch (_: java.io.IOException) { }
+            assertEquals("keep", outside.readText())
+            // The entry must survive a failed cleanup; do not call restore here as
+            // a previously removed sibling file would make restore discard it.
+            assertTrue(preferences.data.first().asMap().isNotEmpty())
+        } finally { scope.cancel(); link.delete(); dir.deleteRecursively(); outside.delete(); storeFile.delete() }
     }
 
 }

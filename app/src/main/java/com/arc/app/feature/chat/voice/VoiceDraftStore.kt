@@ -55,11 +55,19 @@ class VoiceDraftStore internal constructor(
     private fun canonicalUuid(value: String): Boolean =
         try { UUID.fromString(value).toString() == value } catch (_: IllegalArgumentException) { false }
 
+    private fun encodeKeyPart(value: String): String = Base64.encodeToString(
+        value.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+    )
+
+    private fun accountKeyPrefix(accountId: String): String {
+        require(canonicalUuid(accountId))
+        val account = encodeKeyPart(accountId)
+        return "voice_${account.length}_${account}_"
+    }
+
     private fun key(accountId: String, conversationId: String): Preferences.Key<String> {
-        require(canonicalUuid(accountId) && canonicalUuid(conversationId))
-        fun encode(s: String) = Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        val account = encode(accountId)
-        return stringPreferencesKey("voice_${account.length}_${account}_${encode(conversationId)}")
+        require(canonicalUuid(conversationId))
+        return stringPreferencesKey(accountKeyPrefix(accountId) + encodeKeyPart(conversationId))
     }
 
     private fun valid(draft: VoiceDraftMetadata): Boolean = try {
@@ -122,6 +130,38 @@ class VoiceDraftStore internal constructor(
 
     suspend fun clear(accountId: String, conversationId: String) {
         preferences.edit { it.remove(key(accountId, conversationId)) }
+    }
+
+    /**
+     * Account-scoped deletion for the lifecycle coordinator, after its writer/media
+     * barrier has drained. This method does not itself provide that barrier.
+     * Failures retain metadata and must leave the coordinator's marker in place.
+     */
+    internal suspend fun clearAccountAfterDrain(accountId: String) {
+        val prefix = accountKeyPrefix(accountId)
+        withContext(Dispatchers.IO) {
+            val root = checkNotNull(draftDirectory.parentFile).canonicalFile
+            val expectedDraftRoot = File(root, draftDirectory.name)
+            if (draftDirectory.canonicalFile != expectedDraftRoot) {
+                throw IOException("Voice drafts root is outside its expected directory")
+            }
+            val accountDir = File(expectedDraftRoot, accountId)
+            fun removeTree(file: File) {
+                val expected = File(checkNotNull(file.parentFile).canonicalFile, file.name)
+                if (file.canonicalFile != expected) throw IOException("Voice drafts contain a symbolic link")
+                if (!file.exists()) return
+                if (file.isDirectory) {
+                    val children = file.listFiles() ?: throw IOException("Could not read voice drafts")
+                    children.forEach(::removeTree)
+                }
+                if (!file.delete() && file.exists()) throw IOException("Could not remove voice draft")
+            }
+            removeTree(accountDir)
+        }
+        preferences.edit { prefs ->
+            prefs.asMap().keys.filter { it.name.startsWith(prefix) }
+                .forEach { prefs.remove(it) }
+        }
     }
 
     /** Remove local draft metadata and both voice-only cache trees during sign-out.
