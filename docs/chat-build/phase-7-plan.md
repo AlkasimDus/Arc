@@ -15,6 +15,7 @@ source of truth) and `phase-6-evidence/P6-prep-phase7-agent03.md` (inventory, PA
 | P4 | Token-table status: `push_tokens` exists (`audit-0.md:61-64`) vs "No device-token table" (`audit-0.md:68`) conflict | Resolved by prep task T3 with LIVE evidence |
 | P5 | Quiet-hours rule | **OWNER DECIDED 2026-12-19: NONE in V1** (notifications always send; can add a suppression window later) |
 | P6 | Token-write scope: standing "never upsert" rule vs required `push_tokens` upsert-on-login/delete-on-logout (flagged by Agent 01 in ALK-14) | **OWNER DECIDED 2026-12-19: rule = storage-only (the `x-upsert` header)** — `push_tokens` upsert/delete at Phase 7 execution is **AUTHORIZED** per `phase-7.md:14-16` (RLS self-owned verified live by T3); the storage rule itself is unchanged |
+| P7 | Server-side send ONE-of (T1 decision brief, ALK-13) | **OWNER APPROVED 2026-12-19: Edge Function on `messages` INSERT** (Agent 03 recommendation). Dedup = message UUID per `docs/09:125-127`; this approval also reconciles the `docs/07:180` vs `docs/09:125` trigger-wording discrepancy in favor of the messages-INSERT Edge Function |
 
 ## 2. Owner console checklist (only the owner can do these; MD never touches credentials)
 
