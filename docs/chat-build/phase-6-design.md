@@ -1,7 +1,7 @@
 # Phase 6 — Voice Messaging Technical Design (P6-B1)
 
 **Author:** Agent 07 (MD), on the P6-B1 assignment · **Date:** 2026-12-19
-**Status:** DRAFT — **STOP: owner approval required before Stage C**
+**Status:** REVISED v1.1 (owner technical review 2026-12-19 — upsert/RLS correction applied) — **STOP: Stage C requires separate owner approval**
 **Inputs:** `phase-6-plan.md`, `phase-6-assignments.md`, A1 evidence (`phase-6-evidence/P6-A1.md`), A2 evidence (`phase-6-evidence/P6-A2.md`), docs/04 SCR-23, docs/05 §6, docs/09, docs/11.
 **Baseline:** `e0c922044f1d83a460f359ce4769c44eb8ef3d0e` · tests baseline **275 / 36 classes / 0 failures**.
 **Traceability rule:** every element below cites an A-evidence fact (A1/A2) or an owner doc. No invented APIs.
@@ -14,8 +14,8 @@
 |---|---|---|
 | Container/codec | **`.m4a` — MPEG_4 container + AAC encoder via `MediaRecorder`** | A2 §2: supported API 24+, native `setMaxDuration`, ~240 KB/60 s; docs/04 SCR-23; plan Q3 proposal confirmed |
 | Duration | **1 000–60 000 ms** — client-enforced *and* server-enforced | A1 §1 `messages_audio_duration_check` (LIVE); docs/04 SCR-23 floor/auto-stop |
-| Size cap | **≤ 1 MB client-side pre-upload check** (Q2 recommendation) | A1 §6: no server-side size limit exists today; 60 s AAC ≈ 240 KB ≪ 1 MB so the cap is a safety net, not a UX constraint. Optional hardening: set bucket `file_size_limit` (owner, A1 §7 O5) |
-| MIME | implicit `audio/mp4` (`.m4a`); no bucket MIME filter configured (A1 §2) | facts |
+| Size cap | **≤ 1 MB — client-side pre-upload check AND server-side bucket limit** (Q2, owner-confirmed 2026-12-19) | A1 §6 + LIVE buckets: `chat-audio` has `file_size_limit = null` today; exact proposed config + verification steps in **§14** (config NOT applied — separate owner approval). 60 s AAC ≈ 240 KB ≪ 1 MB |
+| MIME | client emits `audio/mp4` (`.m4a`); bucket currently has no MIME filter — **server-side restriction proposed (§14), not applied** | A1 §2 (LIVE) |
 | Peaks | client-sampled amplitude array → `audio_peaks smallint[]` | A1 §1 column exists; renderer `VoiceWaveform` (`ChatComponents.kt:101`) |
 | Encoding of metadata | `audio_url` = **object key** (not a public URL) | A1 §2 private bucket; member-read policy |
 
@@ -55,16 +55,37 @@ DRAFT ──send──► UPLOADING(progress) ──ok──► (message row) �
 row will use (idempotent by construction).
 
 **Send order (decided): UPLOAD → INSERT**
-1. validate (§8) → 2. `uploadAsFlow` (progress → UPLOADING) with `x-upsert` retry on the **same key**
-→ 3. insert row with `audio_url = key`, `audio_duration_ms`, `audio_peaks`, `body = NULL` → 4. clear draft.
+1. validate (§8) → 2. **authenticated existence check** `exists(path)` / `info(path)`
+   (`BucketApi.kt:292/:283`, pinned 3.9.0 — served by the existing `chat_audio_read_member` SELECT
+   policy): **absent →** `uploadAsFlow` (progress → UPLOADING) with default `upsert = false` —
+   **`x-upsert` is never sent**; **present →** skip upload and reuse the object at the same
+   deterministic key (the recorded draft file is immutable after stop, so a reused object is
+   byte-identical by construction; `info()` size is compared defensively — any mismatch escalates
+   as a defect and is never overwritten, which would require an UPDATE policy we do not have)
+   → 3. insert row with `audio_url = key`, `audio_duration_ms`, `audio_peaks`, `body = NULL`
+   → 4. clear draft.
 - Why not insert-first: no UPDATE policy on `messages` exists to repair a row whose upload later
   fails, and a row pointing at a missing object renders a permanently broken bubble (acceptance §10.9
   “no orphan message row”). Upload-first orphans at most an **object** (A1 §5), which is invisible,
   private, and bounded.
+- **Retry protocol (owner correction 2026-12-19 — resolves the upsert/RLS conflict):** retries
+  **never use upsert**. Evidence chain: (a) pinned client 3.9.0 — `UploadOptionBuilder(upsert = false)`
+  default and `UPSERT_HEADER = "x-upsert"` (`UploadOptionBuilder.kt`, `BucketApi.kt:356–358`);
+  (b) Supabase Storage docs, “Replace the file” §overwriting-files
+  (`supabase/supabase` · `apps/docs/content/guides/storage/uploads/standard-uploads.mdx`, accessed
+  2026-12-19): an upload to an occupied path without upsert fails **HTTP 409 “The resource already
+  exists”**, and any overwrite-capable (upsert) upload under a user session requires **`SELECT` and
+  `UPDATE` policies alongside `INSERT` — “With only an `INSERT` policy, Storage refuses any upload
+  that can overwrite a file, even to an empty path”**; (c) live `pg_policies` (2026-12-19):
+  `chat-audio` = `chat_audio_read_member` (SELECT) + `chat_audio_write_self` (INSERT), **no UPDATE,
+  no DELETE** ⇒ `x-upsert` retries would be refused by the server and are **removed from this
+  design**. The existence-check + same-key reuse above needs only the policies that already exist —
+  the no-client-UPDATE / no-client-DELETE boundary is preserved with **zero policy changes**.
+  (Supersedes A1 §5’s upsert-reuse sentence.)
 - **Orphan handling:** none client-side (no DELETE policy — A1 §2; client `delete()` would 403).
-  Invariant: orphans only occur when INSERT fails after upload (rate-limit/block/network); same-key
-  upsert on retry means a re-send never multiplies objects. Optional server cleanup script =
-  **owner-approved, out of V1** (Q1).
+  Invariant: orphans only occur when INSERT fails after upload (rate-limit/block/network);
+  existence-check reuse means a re-send never creates a second object. Optional server cleanup
+  script = **owner-approved, out of V1** (Q1).
 - **Progress UI:** byte-level determinate via `UploadStatus.Progress(bytesSent, contentLength)`
   (A1 §3) → progress bar on the FAILED/DRAFT send row; download progress via
   `downloadAuthenticatedAsFlow` → buffering spinner on first play.
@@ -135,7 +156,7 @@ data class VoiceAudio(val url: String, val durationMs: Int, val peaks: List<Int>
 |---|---|---|---|
 | 1 | record 1–60 s | `voice recording produces file duration and peaks` · `auto stop fires at 60 seconds` · `recording under 1000 ms discarded silently` — `VoiceRecorderViewModelTest` (C2, fake engine) | record 5 s + record 65 s → auto-stop |
 | 2 | cancel discards | `cancel deletes draft file and emits no send` — `VoiceRecorderViewModelTest` (C2) | cancel → no bubble, no object (`storage.objects` count) |
-| 3 | secure upload | `upload targets conversation/message key with upsert retry` — `VoiceSendFlowTest` (C1, fake storage) | SQL: object at `{conv}/{msg}.m4a`, bucket private (A1 §2) |
+| 3 | secure upload | **required by owner review:** `first upload posts object when path is absent` · `retry after successful upload reuses existing object without re-uploading` · `retry after failed insert reuses existing object and inserts exactly once` — plus `upload failure leaves path absent so retry re-uploads` and `no request ever sets upsert/x-upsert` — all `VoiceSendFlowTest` (C1, fake storage) | SQL: object at `{conv}/{msg}.m4a`, bucket private (A1 §2) |
 | 4 | recipient sees it | `voice message maps into recipient ui state with duration label` — `ChatThreadViewModelTest` (C3) | alice→bob scripted: bubble + `Voice message` preview |
 | 5 | realtime continues | `all existing tests stay green` (tally ≥275) + `voice insert payload maps through insertToMessage` — `RealtimeChatSourceTest` (C3) | run suite; live probe (A1 O2) |
 | 6 | playback | `play pause seek completion single active no autoplay pause on dispose` — `AudioPlaybackControllerTest` (C2, fake player) | device: play/pause/seek, switch bubbles |
@@ -157,19 +178,19 @@ data class VoiceAudio(val url: String, val durationMs: Int, val peaks: List<Int>
 **C3 — message integration (Agent 6, after C1+C2 interfaces frozen):** 8. thread VM voice send/upload/retry integration. 9. realtime/backfill/inbox preview end-to-end (+ payload probe). 10. regression pass: suite ≥ 275, text diff review.
 **Then:** D1 integration+deny-tests → E1/E2 independent QA → F1 evidence pack (per plan §3).
 
-## 12. Answers to plan §6 (recommendations for owner)
+## 12. Answers to plan §6 — OWNER DECISIONS (confirmed 2026-12-19)
 
-- **Q1 Retention:** approve V1 = no auto-deletion, no user deletion (invariant-preserving); orphan cleanup script deferred.
-- **Q2 Size cap:** approve client-side ≤ 1 MB; optionally also set bucket `file_size_limit = 1048576` (dashboard/config, owner-run; would harden server-side).
-- **Q3 Format:** **confirmed m4a/AAC** (A2 §2 evidence).
-- **Q4 Inbox duration label:** approve V1 duration-less “Voice message” (no migration), or approve the `chat_inbox()` extension draft for exact `(m:ss)` — **your call; migration never executes without explicit approval.**
-- **Q5 Gates:** this document is the Stage-B gate — **STOP**.
+- **Q1 Retention — DECIDED (owner, 2026-12-19):** V1 has **no automatic deletion and no user deletion**; orphan cleanup script deferred.
+- **Q2 Size cap — DECIDED (owner, 2026-12-19):** **1 MB maximum, client-side and server-side**; exact bucket configuration + verification steps in **§14** (configuration NOT applied — separate owner approval required).
+- **Q3 Format — DECIDED (owner, 2026-12-19):** **M4A/AAC** (A2 §2 evidence).
+- **Q4 Inbox label — DECIDED (owner, 2026-12-19):** duration-less **“Voice message”** inbox preview; **no RPC migration in V1**.
+- **Q5 Gates:** revised design delivered — **STOP; Stage C receives separate owner approval.**
 
 ## 13. Risks (updated)
 
 | Risk | Status |
 |---|---|
-| R1 upload→insert orphans | designed: same-key upsert, bounded, no client delete (§5) |
+| R1 upload→insert orphans | designed: exists-check + same-key reuse (**no upsert** — RLS conflict resolved), bounded, no client delete (§5) |
 | R2 storage progress API | **closed** — Flow progress exists (A1 §3) |
 | R3 OEM MediaRecorder variance | engine behind interface + device checklist |
 | R4 process death | designed: draft file+DataStore recovery, silent discard if unprovable (§4) |
@@ -177,4 +198,27 @@ data class VoiceAudio(val url: String, val durationMs: Int, val peaks: List<Int>
 | R6 scope creep | commit sequence touches only `feature/chat` + manifest (C2) + evidence files |
 | R7 evidence honesty | every claim above cites A1/A2/docs; device items remain explicitly unverified |
 
-**Design complete → STOP. Awaiting project-owner approval before Stage C.**
+## 14. Server-side file restrictions — PROPOSED, NOT APPLIED (separate owner approval required)
+
+Live state (2026-12-19): `chat-audio` → `file_size_limit = null`, `allowed_mime_types = null`.
+`avatars` proves both fields are active, working bucket configuration (5242880 / image types — A1 §2).
+
+**Proposed configuration (config-only — no schema change, no policy change):**
+- `file_size_limit = 1048576` (1 MB — Q2 decision)
+- `allowed_mime_types = {"audio/mp4"}` (`.m4a` MIME; if the Huawei test device declares a different
+  MIME for MediaRecorder output — e.g. `audio/x-m4a` — add it only after observed device evidence)
+
+**Exact configuration steps (owner or owner-authorized agent, ONLY after explicit approval):**
+- Dashboard: Storage → bucket `chat-audio` → *File size limit* = `1048576` → *Allowed MIME types* = `audio/mp4` → Save; **or**
+- SQL equivalent (config DML only): `UPDATE storage.buckets SET file_size_limit = 1048576, allowed_mime_types = ARRAY['audio/mp4'] WHERE id = 'chat-audio';`
+
+**Verification steps (output to be recorded; run after configuration):**
+1. `SELECT id, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id = 'chat-audio';` → expect `1048576` and `{audio/mp4}`.
+2. Compliant upload with a member JWT (≤ 1 MB, `audio/mp4`) → success.
+3. Over-limit upload (> 1 MB) → rejected by file-size validation.
+4. Wrong MIME (e.g. `image/png`) → rejected by MIME validation.
+5. Negative control: the same attempts with a non-member JWT → still denied by RLS (policy behaviour unchanged).
+
+**Nothing in §14 has been executed** — recorded for separate owner approval (governance rule 4).
+
+**Revised design (v1.1) delivered per owner technical review 2026-12-19 → STOP. Stage C requires separate owner approval.**
