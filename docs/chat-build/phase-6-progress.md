@@ -65,13 +65,13 @@
 
 | Item | Status | Impact |
 |---|---|---|
-| `app/src/` (Kotlin sources, resources, tests) | **ABSENT** — not in workspace, not in the Gmail export zip, not anywhere on disk | Phase 0–5 implementation claims cannot be verified against source; all Phase 6 implementation blocked until recovered (original path per build recipe: `/home/user/app/src/…`) |
+| `app/src/` (Kotlin sources, resources, tests) | **RECOVERED 2026-12-19** — imported from `Arc-source (2)-2.zip` (Gmail/Drive, Yahaya Yushau; zip comment SHA `89b57c98633e1d4fc05ee6a3ee97f98b8727e75f`): 113 files (77 main + 36 test) | ✅ source tree now in workspace + GitHub; **build/test verification still required** before Phase 0–5 claims are confirmed (P6 gate) |
 | `Arc-0.1.0-debug.apk`, `Arc-crashreport-debug.apk` | Local-only (gitignored by project `.gitignore`) | Recoverable from `google_drive/workspace-01a29049-ee7a-7535-bd3a-88387cb7eff1.zip`; excluded from git by design |
 | `*.log` (14 build/test logs), `uploads/` (20 images), `toolchain/`, `Android/`, `local.properties` | Local-only (gitignored) | Same zip; intentionally not published |
 
 ## Blockers
 
-1. **B1 — Arc source tree missing (`app/src/`)** — highest priority. Publication contains docs + build skeleton only. Owner must supply/re-export the source before P6-A1/P6-A2 can start or any Phase 0–5 completion claim can be verified.
+1. **B1 — Arc source tree missing (`app/src/`)** — ✅ **RESOLVED 2026-12-19**: source imported from `Arc-source (2)-2.zip` (113 files) and published; dev passwords redacted from `LoginViewModelTest.kt`. Remaining: run the build/test gate to verify the tree compiles and Phase 0–5 claims hold before P6 implementation.
 2. **B2 — Agents 01–06 not yet activated** — access-verification evidence rows above remain PENDING until the owner activates each session.
 3. **B3 — PR #17 unmerged** — `master` intentionally unchanged; merge requires explicit project-owner approval.
 
@@ -84,3 +84,4 @@
 | 2026-12-19 | Stage 2: security sweep → redacted dev passwords in `docs/12-auth-interlude.md`; published 52 files to `arena/7c78580b-first-repo` @ `1a55840`; opened PR #17 (no merge, no force-push) | published; production branch untouched |
 | 2026-12-19 | Stage 3: GitHub-side access evidence (public visibility, anonymous HTTP 200 on Phase 6 docs, tree = 63 paths, collaborators = owner only) | agent confirmations PENDING owner activation |
 | 2026-12-19 | Stage 4: progress tracker updated with publication status, verification table, missing files, blockers B1–B3 | awaiting owner approval of management report before P6-A1/P6-A2 |
+| 2026-12-19 | Source recovery: imported `Arc-source (2)-2.zip` → `app/src/` (113 files: 77 main + 36 test); diffed 48 overlaps — only intentional deltas (google_drive ignore, password redaction, tracker updates) preserved; dev password redacted from `LoginViewModelTest.kt`; secret sweep clean | B1 RESOLVED (pending build/test gate); committed to publication branch |
