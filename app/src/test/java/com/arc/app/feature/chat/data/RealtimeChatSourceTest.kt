@@ -138,7 +138,11 @@ class RealtimeChatSourceTest {
             put("body", JsonNull)
             put("audio_url", "c-42/voice-1.m4a")
             put("audio_duration_ms", 2_400)
-            put("audio_peaks", buildJsonArray { add(0); add(300); add(900) })
+            put("audio_peaks", buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive(0))
+                add(kotlinx.serialization.json.JsonPrimitive(300))
+                add(kotlinx.serialization.json.JsonPrimitive(900))
+            })
             put("created_at", "2026-12-18T00:40:17.288219+00:00")
         }
 
@@ -166,7 +170,9 @@ class RealtimeChatSourceTest {
             put("body", "text")
             put("audio_url", "c-42/bad-mixed.m4a")
             put("audio_duration_ms", 2_000)
-            put("audio_peaks", buildJsonArray { add(20) })
+            put("audio_peaks", buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive(20))
+            })
             put("created_at", "2026-12-18T00:40:17.288219+00:00")
         }
         assertNull(insertToMessage(nullBody))
