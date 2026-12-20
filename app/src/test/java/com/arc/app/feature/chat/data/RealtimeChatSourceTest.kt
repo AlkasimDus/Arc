@@ -132,11 +132,11 @@ class RealtimeChatSourceTest {
     @Test
     fun `null body voice insert maps audio metadata`() {
         val record = buildJsonObject {
-            put("id", "voice-1")
+            put("id", "9c2e2b6b-0000-4000-8000-000000000002")
             put("conversation_id", "c-42")
             put("sender_id", "peer-1")
             put("body", JsonNull)
-            put("audio_url", "c-42/voice-1.m4a")
+            put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a")
             put("audio_duration_ms", 2_400)
             put("audio_peaks", buildJsonArray {
                 add(kotlinx.serialization.json.JsonPrimitive(0))
@@ -148,7 +148,7 @@ class RealtimeChatSourceTest {
 
         val message = insertToMessage(record)!!
         assertNull(message.body)
-        assertEquals("c-42/voice-1.m4a", message.audio?.url)
+        assertEquals("3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a", message.audio?.url)
         assertEquals(2_400, message.audio?.durationMs)
         assertEquals(listOf(0, 300, 900), message.audio?.peaks)
         assertEquals(MessageStatus.SENT, message.status)
@@ -168,7 +168,7 @@ class RealtimeChatSourceTest {
             put("conversation_id", "c-42")
             put("sender_id", "peer-1")
             put("body", "text")
-            put("audio_url", "c-42/bad-mixed.m4a")
+            put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000003.m4a")
             put("audio_duration_ms", 2_000)
             put("audio_peaks", buildJsonArray {
                 add(kotlinx.serialization.json.JsonPrimitive(20))
@@ -186,7 +186,7 @@ class RealtimeChatSourceTest {
             put("conversation_id", "c-42")
             put("sender_id", "peer-1")
             put("body", JsonNull)
-            put("audio_url", "c-42/voice-incomplete.m4a")
+            put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000004.m4a")
             put("created_at", "2026-12-18T00:40:17.288219+00:00")
         }
         assertNull(insertToMessage(record))
