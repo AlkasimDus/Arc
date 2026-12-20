@@ -1,6 +1,12 @@
 # Arc build & test gate — authorized by project owner 2026-12-20 (Agent 07, Task A)
 # Verifies the EXACT target source commit 6df1452f0c7614ce8329b27e13cf5e0ed3550450.
 # No secrets or credentials are used. No database access. Read-only repository checkout.
+#
+# v2 (2026-12-20): android-actions/setup-android@v3 failed with exit 126 on run
+# 50559311526 (logs unreachable from the verification sandbox), so the workflow now
+# uses the runner's preinstalled Android SDK + license acceptance. All required
+# evidence is also emitted as step annotations (retrievable via the Checks API)
+# because run logs/artifacts are hosted on hosts the sandbox cannot reach.
 name: Arc build & test gate (target 6df1452)
 
 on:
@@ -40,6 +46,7 @@ jobs:
             exit 1
           fi
           git status --porcelain | tee git-status.txt
+          echo "::notice title=Arc gate SHA::verified checked-out commit $actual (clean tree: $(git status --porcelain | wc -l) modified files)"
           echo "SHA pin verified: $actual"
 
       - name: Set up JDK 21 (Temurin — per project configuration)
@@ -48,11 +55,19 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+      - name: Prepare Android SDK (runner preinstalled) and accept licenses
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT" -name sdkmanager -type f -path '*cmdline-tools*' 2>/dev/null | sort | tail -1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error title=Android SDK::sdkmanager not found under $SDK_ROOT"
+            ls -la "$SDK_ROOT" 2>/dev/null || echo "(SDK root missing)"
+            exit 1
+          fi
+          echo "sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --version 2>&1 | head -1 || true
 
       - name: Record toolchain versions
         run: |
@@ -68,12 +83,13 @@ jobs:
             grep -E '^(agp|kotlin|ksp|composeBom|junit|robolectric) =' gradle/libs.versions.toml
             echo "== android sdk =="
             echo "ANDROID_HOME=$ANDROID_HOME"
-            sdkmanager --version 2>&1 | head -1
-            ls "$ANDROID_HOME/platforms" 2>/dev/null || echo "(no platforms preinstalled; AGP installs missing SDK components when licenses are accepted)"
+            ls "$ANDROID_HOME/platforms" 2>/dev/null || echo "(platforms not yet installed; AGP installs missing components when licenses are accepted)"
           } | tee toolchain-versions.txt
 
       - name: Prepare wrapper (runner-side chmod only — repository mode fixed by separate commit 63cdae2)
-        run: chmod +x gradlew && ./gradlew --version 2>&1 | tee gradle-version.txt
+        run: |
+          set -o pipefail
+          chmod +x gradlew && ./gradlew --version 2>&1 | tee gradle-version.txt
 
       - name: "Compile: ./gradlew :app:compileDebugUnitTestKotlin"
         id: compile
@@ -105,18 +121,18 @@ jobs:
           if [ -d "$BUILD_ROOT/app/reports/tests" ]; then
             cp -r "$BUILD_ROOT/app/reports/tests" ci-artifacts/test-reports
           fi
-          python3 -c '
+
+          COUNTS="$(python3 -c '
           import glob, sys, xml.etree.ElementTree as ET
           files = sorted(glob.glob("/var/tmp/earena-build/app/test-results/**/*.xml", recursive=True))
           if not files:
-              print("NO_TEST_REPORTS: 0 test XML files found — tests were not executed")
+              print("NO_TEST_REPORTS (tests not executed) report_files=0")
               sys.exit(0)
           t = f = e = s = n = 0
           for p in files:
               try:
                   r = ET.parse(p).getroot()
-              except Exception as ex:
-                  print("PARSE_ERROR", p, ex)
+              except Exception:
                   continue
               if r.tag != "testsuite":
                   continue
@@ -125,25 +141,38 @@ jobs:
               f += int(r.get("failures", 0))
               e += int(r.get("errors", 0))
               s += int(r.get("skipped", 0))
-          print("REPORT_FILES=%d" % len(files))
-          print("TEST_SUITES=%d" % n)
-          print("TESTS_TOTAL=%d" % t)
-          print("TESTS_PASSED=%d" % (t - f - e - s))
-          print("TESTS_FAILED=%d" % f)
-          print("TESTS_ERRORS=%d" % e)
-          print("TESTS_SKIPPED=%d" % s)
-          ' | tee test-counts.txt
+          print("report_files=%d suites=%d total=%d passed=%d failed=%d errors=%d skipped=%d" % (len(files), n, t, t - f - e - s, f, e, s))
+          ')"
+          echo "$COUNTS" | tee test-counts.txt
+          printf '%s\n' "$COUNTS" >> ci-artifacts/test-counts.txt
+
+          COMPILE_EXIT="$(grep -o 'compile_exit_code=[0-9]*' exit-codes.txt 2>/dev/null | cut -d= -f2)"
+          TEST_EXIT="$(grep -o 'test_exit_code=[0-9]*' exit-codes.txt 2>/dev/null | cut -d= -f2)"
+          COMPILE_EXIT="${COMPILE_EXIT:-not-run}"
+          TEST_EXIT="${TEST_EXIT:-not-run}"
+
+          echo "::notice title=Arc gate exit codes::compile=$COMPILE_EXIT test=$TEST_EXIT (target 6df1452f0c7614ce8329b27e13cf5e0ed3550450)"
+          echo "::notice title=Arc gate test counts::$COUNTS"
+          VER="$(grep -E '^(agp|kotlin) =' gradle/libs.versions.toml | tr '\n' ' ')$(grep distributionUrl gradle/wrapper/gradle-wrapper.properties | sed 's/.*gradle-/gradle-/; s/-bin.zip//') $(java -version 2>&1 | head -1) sdk_platforms=[$(ls "$ANDROID_HOME/platforms" 2>/dev/null | tr '\n' ' ')]"
+          echo "::notice title=Arc gate toolchain::$VER"
+
+          if [ "$COMPILE_EXIT" != "0" ] && [ "$COMPILE_EXIT" != "not-run" ] && [ -s compile.log ]; then
+            EXC="$(tail -c 700 compile.log | tr '\n' ' ')"
+            echo "::error title=Compile output tail (exit $COMPILE_EXIT)::$EXC"
+          fi
+          if [ "$TEST_EXIT" != "0" ] && [ "$TEST_EXIT" != "not-run" ] && [ -s test.log ]; then
+            EXT="$(tail -c 700 test.log | tr '\n' ' ')"
+            echo "::error title=Test output tail (exit $TEST_EXIT)::$EXT"
+          fi
+
           {
             echo "## Arc build & test gate — target 6df1452f0c7614ce8329b27e13cf5e0ed3550450"
             echo ""
             echo '```'
             cat exit-codes.txt 2>/dev/null || echo "no exit codes recorded"
-            echo '```'
-            echo '```'
-            cat test-counts.txt 2>/dev/null || echo "no test counts recorded"
+            echo "$COUNTS"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          cp test-counts.txt ci-artifacts/ 2>/dev/null || true
 
       - name: Upload evidence artifacts
         if: always()
