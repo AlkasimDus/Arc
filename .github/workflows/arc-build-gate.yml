@@ -1,0 +1,154 @@
+# Arc build & test gate — authorized by project owner 2026-12-20 (Agent 07, Task A)
+# Verifies the EXACT target source commit 6df1452f0c7614ce8329b27e13cf5e0ed3550450.
+# No secrets or credentials are used. No database access. Read-only repository checkout.
+name: Arc build & test gate (target 6df1452)
+
+on:
+  push:
+    branches:
+      - arena/7c78580b-first-repo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arc-build-gate-6df1452
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    name: Compile + unit tests @ 6df1452
+    runs-on: ubuntu-latest
+    env:
+      TARGET_SHA: 6df1452f0c7614ce8329b27e13cf5e0ed3550450
+      BUILD_ROOT: /var/tmp/earena-build
+    steps:
+      - name: Checkout exact target source commit
+        uses: actions/checkout@v4
+        with:
+          ref: 6df1452f0c7614ce8329b27e13cf5e0ed3550450
+          fetch-depth: 0
+
+      - name: Verify pinned commit SHA and record workspace state
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "expected=$TARGET_SHA"
+          echo "actual=$actual"
+          if [ "$actual" != "$TARGET_SHA" ]; then
+            echo "::error::Checked-out SHA does not match the target source commit"
+            exit 1
+          fi
+          git status --porcelain | tee git-status.txt
+          echo "SHA pin verified: $actual"
+
+      - name: Set up JDK 21 (Temurin — per project configuration)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+      - name: Record toolchain versions
+        run: |
+          {
+            echo "== checked-out commit =="
+            git rev-parse HEAD
+            echo "== java =="
+            java -version 2>&1
+            echo "JAVA_HOME=$JAVA_HOME"
+            echo "== gradle wrapper =="
+            grep distributionUrl gradle/wrapper/gradle-wrapper.properties
+            echo "== AGP / Kotlin / key libs (gradle/libs.versions.toml) =="
+            grep -E '^(agp|kotlin|ksp|composeBom|junit|robolectric) =' gradle/libs.versions.toml
+            echo "== android sdk =="
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            sdkmanager --version 2>&1 | head -1
+            ls "$ANDROID_HOME/platforms" 2>/dev/null || echo "(no platforms preinstalled; AGP installs missing SDK components when licenses are accepted)"
+          } | tee toolchain-versions.txt
+
+      - name: Prepare wrapper (runner-side chmod only — repository mode fixed by separate commit 63cdae2)
+        run: chmod +x gradlew && ./gradlew --version 2>&1 | tee gradle-version.txt
+
+      - name: "Compile: ./gradlew :app:compileDebugUnitTestKotlin"
+        id: compile
+        run: |
+          set -o pipefail
+          ./gradlew :app:compileDebugUnitTestKotlin 2>&1 | tee compile.log
+          ec=$?
+          echo "compile_exit_code=$ec" | tee -a exit-codes.txt
+          exit $ec
+
+      - name: "Test: ./gradlew :app:testDebugUnitTest"
+        id: test
+        if: always()
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest 2>&1 | tee test.log
+          ec=$?
+          echo "test_exit_code=$ec" | tee -a exit-codes.txt
+          exit $ec
+
+      - name: Collect test results, counts and evidence
+        if: always()
+        run: |
+          mkdir -p ci-artifacts
+          cp toolchain-versions.txt gradle-version.txt git-status.txt exit-codes.txt compile.log test.log ci-artifacts/ 2>/dev/null || true
+          if [ -d "$BUILD_ROOT/app/test-results" ]; then
+            cp -r "$BUILD_ROOT/app/test-results" ci-artifacts/test-results
+          fi
+          if [ -d "$BUILD_ROOT/app/reports/tests" ]; then
+            cp -r "$BUILD_ROOT/app/reports/tests" ci-artifacts/test-reports
+          fi
+          python3 -c '
+          import glob, sys, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("/var/tmp/earena-build/app/test-results/**/*.xml", recursive=True))
+          if not files:
+              print("NO_TEST_REPORTS: 0 test XML files found — tests were not executed")
+              sys.exit(0)
+          t = f = e = s = n = 0
+          for p in files:
+              try:
+                  r = ET.parse(p).getroot()
+              except Exception as ex:
+                  print("PARSE_ERROR", p, ex)
+                  continue
+              if r.tag != "testsuite":
+                  continue
+              n += 1
+              t += int(r.get("tests", 0))
+              f += int(r.get("failures", 0))
+              e += int(r.get("errors", 0))
+              s += int(r.get("skipped", 0))
+          print("REPORT_FILES=%d" % len(files))
+          print("TEST_SUITES=%d" % n)
+          print("TESTS_TOTAL=%d" % t)
+          print("TESTS_PASSED=%d" % (t - f - e - s))
+          print("TESTS_FAILED=%d" % f)
+          print("TESTS_ERRORS=%d" % e)
+          print("TESTS_SKIPPED=%d" % s)
+          ' | tee test-counts.txt
+          {
+            echo "## Arc build & test gate — target 6df1452f0c7614ce8329b27e13cf5e0ed3550450"
+            echo ""
+            echo '```'
+            cat exit-codes.txt 2>/dev/null || echo "no exit codes recorded"
+            echo '```'
+            echo '```'
+            cat test-counts.txt 2>/dev/null || echo "no test counts recorded"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cp test-counts.txt ci-artifacts/ 2>/dev/null || true
+
+      - name: Upload evidence artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arc-gate-6df1452-evidence
+          path: ci-artifacts/
+          if-no-files-found: warn
