@@ -28,6 +28,8 @@ class VoiceWriterAdmissionTest {
         assertTrue(barrier.cancelAndDrain("account", 1_000))
         assertTrue(finished.isCompleted)
         writer.join()
+        assertFalse(barrier.open("account"))
+        assertTrue(barrier.cleanupCompleted("account"))
         assertTrue(barrier.open("account"))
     }
 
@@ -45,6 +47,8 @@ class VoiceWriterAdmissionTest {
         assertFalse(barrier.open("account"))
         release.complete(Unit); writer.join()
         assertTrue(barrier.cancelAndDrain("account", 1_000))
+        assertFalse(barrier.open("account"))
+        assertTrue(barrier.cleanupCompleted("account"))
         assertTrue(barrier.open("account"))
     }
 
@@ -55,4 +59,18 @@ class VoiceWriterAdmissionTest {
         assertFalse(barrier.cancelAndDrain("other", 100))
         assertEquals("ok", barrier.withWriter("account") { "ok" })
     }
+    @Test fun `closing an idle session cannot reopen or finish cleanup before drain`() = runTest {
+        val barrier = VoiceWriterAdmission()
+        assertTrue(barrier.open("account"))
+        assertTrue(barrier.closeAdmission("account"))
+        assertFalse(barrier.open("account"))
+        assertFalse(barrier.open("other"))
+        assertFalse(barrier.cleanupCompleted("account"))
+        assertTrue(barrier.cancelAndDrain("account", 1_000))
+        assertFalse(barrier.cleanupCompleted("other"))
+        assertFalse(barrier.open("other"))
+        assertTrue(barrier.cleanupCompleted("account"))
+        assertTrue(barrier.open("other"))
+    }
+
 }

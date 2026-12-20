@@ -18,10 +18,11 @@ internal class VoiceWriterAdmission {
     private val lock = Any()
     private var account: String? = null
     private var admissionOpen = false
+    private var drained = false
     private val workers = mutableSetOf<Job>()
 
     fun open(accountId: String): Boolean = synchronized(lock) {
-        if (accountId.isBlank() || admissionOpen || workers.isNotEmpty()) return@synchronized false
+        if (accountId.isBlank() || account != null || admissionOpen || workers.isNotEmpty()) return@synchronized false
         account = accountId
         admissionOpen = true
         true
@@ -31,6 +32,7 @@ internal class VoiceWriterAdmission {
     fun closeAdmission(accountId: String): Boolean = synchronized(lock) {
         if (account != accountId || !admissionOpen) return@synchronized false
         admissionOpen = false
+        drained = false
         true
     }
 
@@ -55,9 +57,24 @@ internal class VoiceWriterAdmission {
             workers.toList()
         }
         snapshot.forEach { it.cancel("Voice session is closing") }
-        return withTimeoutOrNull(timeoutMs) {
+        val completed = withTimeoutOrNull(timeoutMs) {
             snapshot.joinAll()
             true
         } == true
+        if (completed) synchronized(lock) {
+            // Completion handlers and joiners may run in either order.
+            workers.removeAll { it.isCompleted }
+            if (account == accountId && !admissionOpen && workers.isEmpty()) drained = true
+        }
+        return completed
+    }
+
+    /** Called by the lifecycle owner only after verified cleanup and marker removal. */
+    fun cleanupCompleted(accountId: String): Boolean = synchronized(lock) {
+        workers.removeAll { it.isCompleted }
+        if (account != accountId || admissionOpen || !drained || workers.isNotEmpty()) return@synchronized false
+        account = null
+        drained = false
+        true
     }
 }
