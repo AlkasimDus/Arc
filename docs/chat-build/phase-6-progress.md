@@ -38,7 +38,7 @@
 | Security review | Dev-account passwords **redacted** from `docs/12-auth-interlude.md`; Supabase **anon** key retained (publishable, ships in APK, RLS-protected); no `.env`/private keys/service-role keys found; `google_drive/` + gitignored artifacts excluded |
 | Untouched by design | Branch `arena/231ec9d9-first-repo` @ `171bb7d` (unrelated nova-gms-assistant project) — no force-push, no branch deletion, no history rewrite |
 
-## Team access verification (Task 2) — activation REQUESTED 2026-12-20
+## Team access verification (Task 2) — COMPLETE 2026-12-20 (6/6 independently verified)
 
 **GitHub-side evidence collected by MD (anonymous API, no credentials):** repo HTTP 200 · Phase 6 docs **and Kotlin source files** HTTP 200 on the publication branch · collaborators = `AlkasimDus` (admin) only → **agents read via public visibility; no GitHub account required.** This proves *readability of the repository*, not agent verification: **no agent is marked verified until it publishes its own evidence report.**
 
@@ -55,7 +55,7 @@
 
 **Rule: an agent may NOT be marked verified because another agent confirmed access — proxy confirmation is invalid.**
 
-**Publication request — Agent 05 (Maryam), issued 2026-12-20 (docs channel, per owner directive):** MD formally requests that Agent 05 publish her **existing** access-verification report at the unique path `docs/chat-build/phase-6-evidence/access-verification-agent05-maryam.md`. Constraints: publish only her own report; do not rename, move, or delete any other agent's evidence file; content must meet the six-item spec above with quotations taken from commit `6df1452f0c7614ce8329b27e13cf5e0ed3550450`. This request is relayed to Maryam's session by the project owner at activation (charter §2 — MD cannot control other agents' sessions). Consolidation tracker: `docs/chat-build/phase-6-evidence/TEAM-ACCESS-VERIFICATION.md`.
+**Publication request — Agent 05 (Maryam), issued 2026-12-20 (docs channel, per owner directive):** MD formally requests that Agent 05 publish her **existing** access-verification report at the unique path `docs/chat-build/phase-6-evidence/access-verification-agent05-maryam.md`. Constraints: publish only her own report; do not rename, move, or delete any other agent's evidence file; content must meet the six-item spec above with quotations taken from commit `6df1452f0c7614ce8329b27e13cf5e0ed3550450`. This request is relayed to Maryam's session by the project owner at activation (charter §2 — MD cannot control other agents' sessions). Consolidation tracker: `docs/chat-build/phase-6-evidence/TEAM-ACCESS-VERIFICATION.md`. **FULFILLED 2026-12-20 09:15 UTC** — Maryam published `access-verification-agent05-maryam.md` on `arena/eccb62ea-first-repo` @ `6d4c23c46678a68dcfd3bb1e519d3abf66c6e773`; MD inspected it independently — **PASS** (team now 6/6).
 
 | Agent | Verification status | Own evidence report | Date |
 |---|---|---|---|
@@ -63,7 +63,7 @@
 | 02 Khadija | **VERIFIED — independently inspected 2026-12-20** | `arena/81445875-first-repo` @ `8741e6b` → consolidated `docs/chat-build/phase-6-evidence/access-verification-agent02-khadija.md` | 2026-12-20 |
 | 03 Khalifa | **VERIFIED — independently inspected 2026-12-20** | `arena/3d75d491-first-repo` @ `5bfecff` → consolidated `docs/chat-build/phase-6-evidence/access-verification-agent03-khalifa.md` | 2026-12-20 |
 | 04 Balkisu | **VERIFIED — independently inspected 2026-12-20** | `arena/af14acb5-first-repo` @ `dfe61e8` → consolidated `docs/chat-build/phase-6-evidence/access-verification-agent04-balkisu.md` | 2026-12-20 |
-| 05 Maryam | PENDING — publication of existing report requested 2026-12-20 | requested at `docs/chat-build/phase-6-evidence/access-verification-agent05-maryam.md` — not yet published on GitHub | 2026-12-20 |
+| 05 Maryam | **VERIFIED — independently inspected 2026-12-20** | `arena/eccb62ea-first-repo` @ `6d4c23c46678a68dcfd3bb1e519d3abf66c6e773` → consolidated `docs/chat-build/phase-6-evidence/access-verification-agent05-maryam.md` | 2026-12-20 |
 | 06 Aslam | **VERIFIED — independently inspected 2026-12-20** | `arena/4e5e1f03-first-repo` @ `2d5c0c7` → consolidated `docs/chat-build/phase-6-evidence/access-verification-agent06-aslam.md` | 2026-12-20 |
 
 Consolidation detail (per-report quote checks, self-label defects, collision resolution): `docs/chat-build/phase-6-evidence/TEAM-ACCESS-VERIFICATION.md`.
@@ -113,7 +113,7 @@ Consolidation detail (per-report quote checks, self-label defects, collision res
 ## Blockers
 
 1. **B1 — Arc source tree missing (`app/src/`)** — ✅ **RESOLVED 2026-12-19**: source imported from `Arc-source (2)-2.zip` (113 files) and published at `6df1452`; dev passwords redacted from `LoginViewModelTest.kt`.
-2. **B2 — Team access verification incomplete (5/6)** — Agents 01–04 and 06 published evidence on their branches; MD fetched, inspected, and independently verified every report against `6df1452` (2026-12-20, consolidated in `phase-6-evidence/TEAM-ACCESS-VERIFICATION.md`; all five self-labeled "Agent 01" — attribution via owner-confirmed mapping). **Agent 05 (Maryam) PENDING** — publication of her existing report requested at `phase-6-evidence/access-verification-agent05-maryam.md`. Phase 6 stays gated until 05 publishes and verifies.
+2. **B2 — Team access verification COMPLETE (6/6) — ✅ RESOLVED 2026-12-20** — Agents 01–04 and 06 published evidence on their branches; Agent 05 (Maryam) published on `arena/eccb62ea-first-repo` @ `6d4c23c46678a68dcfd3bb1e519d3abf66c6e773`. MD fetched, inspected, and independently verified every report against `6df1452` (consolidated in `phase-6-evidence/TEAM-ACCESS-VERIFICATION.md`; the five earlier reports self-labeled "Agent 01" — attribution via owner-confirmed mapping). Access verification closed on evidence; Phase 6 start remains an owner decision.
 3. **B3 — PR #17 unmerged** — `master` intentionally unchanged; merge requires explicit project-owner approval (explicitly **not** approved as of 2026-12-20).
 4. **B4 — Build/test gate NOT PASSED** — environment-blocked (Task 1): no JDK/SDK/Gradle and artifact hosts unreachable; 0 tasks, 0 tests executed. P6-A1/P6-A2 stay on hold until the gate passes via owner option (a), (b) or (c).
 5. **D1 — `gradlew` non-executable in the published tree** (git mode `100644`) — fix proposed (`git update-index --chmod=+x gradlew`), **awaiting authorization; not applied**.
@@ -133,3 +133,4 @@ Consolidation detail (per-report quote checks, self-label defects, collision res
 | 2026-12-20 | Task 3: dev-credential rotation recommended + tracked; git history verified clean; residual exposure = shared archives | PENDING OWNER ACTION |
 | 2026-12-20 | Task 4: management report submitted — PR #17 NOT merged, P6-A1/A2 NOT started per stopping conditions; awaiting owner decision on B4 options + agent activation | awaiting owner |
 | 2026-12-20 | Task 5: consolidated agent access verification — fetched all 7 remote branches + PR/issues/Gmail/Drive/Linear/Notion; located 5 evidence commits; inspected every report at its own SHA; all quotations/blob SHAs/heading re-derived against `6df1452` (consistent); copied reports byte-identical (hash-verified) to unique per-agent filenames on publication branch; originals untouched; "Agent 01" self-label defect + filename collisions documented; Maryam publication requested via docs | **5/6 independently verified PASS; 05 Maryam PENDING** — awaiting owner review |
+| 2026-12-20 | Task 5 (cont.): Agent 05 evidence received and independently inspected — `arena/eccb62ea-first-repo` @ `6d4c23c` adds only `access-verification-agent05-maryam.md` (blob `dbc891b…`, copy hash-verified byte-identical); quotes/heading/both branch-tip claims consistent with `6df1452`; TEAM file updated to 6/6 | **Team access VERIFIED 6/6** — B2 RESOLVED; awaiting owner review |
