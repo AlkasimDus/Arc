@@ -120,6 +120,7 @@ sealed interface ChatThreadIntent {
     data object OpenProfile : ChatThreadIntent
     data object OpenHeaderMenu : ChatThreadIntent
     data object DismissMenu : ChatThreadIntent
+    data class ToggleVoicePlayback(val id: String) : ChatThreadIntent
     data object StartRecording : ChatThreadIntent
     data object CancelRecording : ChatThreadIntent
     data object LockRecording : ChatThreadIntent

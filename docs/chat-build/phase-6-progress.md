@@ -145,3 +145,15 @@ handshake failure); no build-gate run ID or baseline regression result is claime
 No live backend or physical-device testing was performed. C2 remains **IN PROGRESS,
 not reviewed or complete**. The older tracker entries above reflect this branch's
 historical base; the publication branch contains later project updates.
+
+### Agent 05 C2 platform slice — 2026-12-20
+
+Adds a local MediaPlayer adapter with focus/noisy-output interruption and release,
+permission launcher/rationale/settings component, waveform sampler, DataStore
+finalized-draft store and fail-closed recovery. The voice bubble emits a local UI
+intent; the ViewModel deliberately leaves it unwired pending the shared contract.
+The approved head-gate workflow is copied from `1e09959` with this working branch
+added to its push filter so this branch's exact head can be tested. Android/Gradle
+results, backend verification and device verification are not assumed; see the
+actual gate run and Agent 05 report. Local Gradle distribution download previously
+failed with a TLS handshake error. C2 remains IN PROGRESS and requires MD review.

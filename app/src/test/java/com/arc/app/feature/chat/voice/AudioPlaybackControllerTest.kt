@@ -6,6 +6,7 @@ import java.io.File
 
 class AudioPlaybackControllerTest {
     private class FakePlayer : AudioPlayerEngine {
+        override var onInterruption: (() -> Unit)? = null
         val completions = mutableListOf<() -> Unit>()
         val errors = mutableListOf<() -> Unit>()
         var stops = 0
@@ -36,7 +37,7 @@ class AudioPlaybackControllerTest {
     }
     @Test fun `interruption pauses active playback`() {
         val engine = FakePlayer(); val controller = AudioPlaybackController(engine)
-        controller.play("one", file); controller.onInterruption()
+        controller.play("one", file); engine.onInterruption?.invoke()
         assertEquals(PlaybackState.Paused("one"), controller.state); assertEquals(1, engine.pauses)
     }
     @Test fun `seek clamps negative position`() {

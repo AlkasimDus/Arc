@@ -123,6 +123,7 @@ fun ChatThreadContent(
                                         message = message,
                                         onLongPress = { onIntent(ChatThreadIntent.LongPress(message.id)) },
                                         onRetry = { onIntent(ChatThreadIntent.RetrySend(message.id)) },
+                                        onVoicePlayback = { onIntent(ChatThreadIntent.ToggleVoicePlayback(message.id)) },
                                     )
                                 }
                             }
@@ -302,6 +303,7 @@ private fun MessageRow(
     message: ChatMessageUi,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
+    onVoicePlayback: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -322,7 +324,7 @@ private fun MessageRow(
             modifier = Modifier.combinedClickable(onClick = { }, onLongClick = onLongPress),
         ) {
             if (message.voice != null) {
-                VoiceBubbleBody(message)
+                VoiceBubbleBody(message, onVoicePlayback)
             } else {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(
@@ -399,7 +401,7 @@ private fun MetaRow(message: ChatMessageUi) {
 }
 
 @Composable
-private fun VoiceBubbleBody(message: ChatMessageUi) {
+private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
     val voice = message.voice ?: return
     val playLabel = stringResource(
         if (voice.isPlaying) R.string.chat_voice_pause else R.string.chat_voice_play,
@@ -410,7 +412,7 @@ private fun VoiceBubbleBody(message: ChatMessageUi) {
                 VoiceAvatar()
                 Spacer(modifier = Modifier.width(8.dp))
             }
-            IconButton(onClick = { /* playback wiring — Phase 6 */ }) {
+            IconButton(onClick = onPlayback) {
                 if (voice.isPlaying) {
                     ChatPauseIcon(
                         modifier = Modifier.size(24.dp),

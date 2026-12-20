@@ -4,6 +4,7 @@ import java.io.File
 
 /** Device adapter for a single player; completion/error callbacks must be delivered on the caller thread. */
 interface AudioPlayerEngine {
+    var onInterruption: (() -> Unit)?
     fun play(file: File, onComplete: () -> Unit, onError: () -> Unit)
     fun stop()
     fun pause()
@@ -23,6 +24,8 @@ class AudioPlaybackController(private val engine: AudioPlayerEngine) {
     var state: PlaybackState = PlaybackState.Idle
         private set
     private var generation = 0L
+
+    init { engine.onInterruption = ::onInterruption }
 
     fun play(messageId: String, file: File) {
         val token = ++generation
@@ -63,6 +66,6 @@ class AudioPlaybackController(private val engine: AudioPlayerEngine) {
 
     fun release() {
         generation++
-        try { engine.release() } finally { state = PlaybackState.Idle }
+        try { engine.onInterruption = null; engine.release() } finally { state = PlaybackState.Idle }
     }
 }

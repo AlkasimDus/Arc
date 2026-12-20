@@ -142,6 +142,7 @@ class ChatThreadViewModel @Inject constructor(
             ChatThreadIntent.ConfirmBlock -> confirmBlock()
 
             // Voice — Phase 6
+            is ChatThreadIntent.ToggleVoicePlayback,
             ChatThreadIntent.StartRecording,
             ChatThreadIntent.CancelRecording,
             ChatThreadIntent.LockRecording,
