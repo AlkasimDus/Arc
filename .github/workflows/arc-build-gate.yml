@@ -131,7 +131,7 @@ jobs:
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
-            | tee arc-build-evidence/gradle-compile.txt
+            2>&1 | tee arc-build-evidence/gradle-compile.txt
           rc=${PIPESTATUS[0]}
           printf '%s\n' "$rc" > arc-build-evidence/compile-exit.txt
           echo "Compile step exit code: $rc"
@@ -153,7 +153,7 @@ jobs:
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
-            | tee arc-build-evidence/gradle-test.txt
+            2>&1 | tee arc-build-evidence/gradle-test.txt
           rc=${PIPESTATUS[0]}
           printf '%s\n' "$rc" > arc-build-evidence/test-exit.txt
           echo "Test step exit code: $rc"
@@ -183,7 +183,7 @@ jobs:
           REPORT_DIR="arc-build-evidence/reports"
           mkdir -p "$REPORT_DIR"
           FOUND=0
-          for f in app/build/test-results/testDebugUnitTest/TEST-*.xml; do
+          for f in /var/tmp/earena-build/*/test-results/*/TEST-*.xml /var/tmp/earena-build/*/test-results/TEST-*.xml app/build/test-results/*/TEST-*.xml app/build/test-results/TEST-*.xml; do
             [ -e "$f" ] || continue
             FOUND=1
             cp "$f" "$REPORT_DIR/"
@@ -193,7 +193,7 @@ jobs:
           if [ "$FOUND" = "1" ]; then
             RESULT="$(python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
-          files = glob.glob('/var/tmp/earena-build/app-test-results/**/*.xml', recursive=True) or glob.glob('app/build/test-results/**/*.xml', recursive=True)
+          files = glob.glob('/var/tmp/earena-build/*/test-results/**/*.xml', recursive=True) or glob.glob('app/build/test-results/**/*.xml', recursive=True)
           t = p = fa = e = s = 0
           for fn in files:
               r = ET.parse(fn).getroot()
@@ -214,7 +214,7 @@ jobs:
 
             NAMES="$(python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET, io
-          files = glob.glob('/var/tmp/earena-build/app-test-results/**/*.xml', recursive=True) or glob.glob('app/build/test-results/**/*.xml', recursive=True)
+          files = glob.glob('/var/tmp/earena-build/*/test-results/**/*.xml', recursive=True) or glob.glob('app/build/test-results/**/*.xml', recursive=True)
           out = io.StringIO()
           for fn in files:
               r = ET.parse(fn).getroot()
@@ -233,6 +233,13 @@ jobs:
             echo "No JUnit XML report files found"
             echo "No JUnit XML report files found" | tee arc-build-evidence/test-results.txt
             echo "::warning title=no JUnit XML reports::testDebugUnitTest produced no XML files — compilation or setup likely blocked test execution; see failure tails"
+            {
+              echo "### find TEST-*.xml diagnostic"
+              echo '```'
+              find /var/tmp/earena-build -name 'TEST-*.xml' 2>/dev/null | head -10 || true
+              find app/build -name 'TEST-*.xml' 2>/dev/null | head -10 || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Publish final gate verdict
