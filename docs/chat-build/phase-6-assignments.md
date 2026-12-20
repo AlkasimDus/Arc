@@ -48,10 +48,10 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 
 ---
 
-## Stage C — Implementation (after B1 approved)
+## Stage C — Implementation (B1 design v1.2 APPROVED — owner authorized 2026-12-20)
 
 ### P6-C1 · Agent 04 (Balkisu) — Backend/repo layer
-- **Status:** ASSIGNED (blocked on B1 approval)
+- **Status:** IN PROGRESS — design v1.2 approved; slice 1 executed by MD with transparent authorship (04 session not activated)
 - **Objective:** Implement the data/repo half of the approved design.
 - **Background:** `SupabaseChatRepository` = Postgrest+RPC only today; schema/policies live (plan §1.1).
 - **Deliverables (commits):** storage upload/download helpers (per B1); `Message`/`MessageDraft` audio mapping in repo + domain validation (voice limits); realtime/backfill/inbox payload mapping for audio columns; any migration **as a reviewed draft file only** (`docs/chat-build/phase-6-evidence/P6-C1-migration.sql`) — **execution requires explicit owner approval**; unit tests for new repo/domain logic (fakes, no network).
@@ -61,7 +61,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Evidence:** `docs/chat-build/phase-6-evidence/P6-C1.md` (test names, tally, diff stats).
 
 ### P6-C2 · Agent 05 (Maryam) — Capture & playback UI
-- **Status:** ASSIGNED (blocked on B1 approval)
+- **Status:** ASSIGNED — parallel work authorized under design v1.2 (recorder scope may start; C1 interfaces coordinate)
 - **Objective:** Recorder + player client features per design + docs/04 SCR-23 + docs/05 §6.
 - **Deliverables (commits):** RECORD_AUDIO manifest + runtime permission flow (rationale + Settings deep link); recorder sheet state machine (start/cancel/lock/send, timer, live amplitude, 60 s auto-stop, <1 s discard); draft persistence; `AudioBubble` (play/pause, scrubber, duration, waveform from peaks, single-concurrent playback, pause-on-dispose, no autoplay); playback controller behind an interface with a fake for tests; VM tests + content state tests.
 - **Dependencies:** B1 approved; C1 model fields (or B1-defined contract).
