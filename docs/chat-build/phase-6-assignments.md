@@ -12,7 +12,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage A — Requirements & investigation (parallel)
 
 ### P6-A1 · Agent 01 (Aisha) — Backend & storage investigation
-- **Status:** ASSIGNED
+- **Status:** COMPLETE (MD-reviewed 2026-12-19; executed by MD — agent session not activated)
 - **Objective:** Establish verified facts for every backend/storage/API assumption in `phase-6-plan.md` §1.
 - **Background:** Phase 2 built D1/D2/D8 (see plan §1.1). Live state re-verified by MD 2026-12-19: bucket `chat-audio` private; `chat_audio_read_member` (SELECT, folder1 = member conversation); `chat_audio_write_self` (INSERT, `owner=auth.uid()`); no UPDATE/DELETE policies; `audio_duration_ms` CHECK 1000–60000.
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-A1.md` covering: (1) exact `messages` voice columns/constraints (live SQL output); (2) both storage policies verbatim incl. `with_check`; (3) supabase-kt storage API surface actually available in the pinned version (upload/download/delete, **progress callbacks yes/no**, auth headers) — from the cached AAR/jar, not the internet; (4) realtime payload: which columns `postgres_changes` insert payloads carry for `messages` (verify from Phase-5 code/docs, cite file+line); (5) orphan-object analysis + recommended handling; (6) size-limit options available (bucket config vs client-only) — facts, not decisions.
@@ -23,7 +23,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Reporting location:** `phase-6-progress.md` row + evidence file.
 
 ### P6-A2 · Agent 02 (Khadija) — Client/media/platform investigation
-- **Status:** ASSIGNED
+- **Status:** COMPLETE (MD-reviewed 2026-12-19; executed by MD — agent session not activated)
 - **Objective:** Establish verified facts for the client side (plan §1.2).
 - **Background:** UI scaffolding exists (`ChatVoiceUi`, `ChatMicIcon`, `SendRecording`, SCR-23 spec in docs/04, voice bubble spec docs/05 §6); no permission/recorder/player/storage code; minSdk 24, targetSdk 36; tested device = Huawei JNY-LX1 Android 10.
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-A2.md` covering: (1) exact existing scaffolding inventory (file:line for each: `ChatVoiceUi`, `voice`, `SendRecording`, mic icons, input-bar swap, SCR-23 rows); (2) recorder engine options on API 24+ (MediaRecorder AAC vs AudioRecord) with concrete file-format/output facts; (3) runtime permission mechanics needed (RECORD_AUDIO, rationale, Settings deep link — pattern already spec'd); (4) playback options (MediaPlayer) incl. headphone/Bluetooth focus handling facts; (5) draft persistence options already in deps (DataStore present? verify in gradle); (6) integration seams: where voice attaches to `ChatThreadViewModel` send queue / intents / `ChatThreadContent` (file:line); (7) gap list vs plan §1.2.
@@ -38,7 +38,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage B — Design (after A1+A2 in REVIEW)
 
 ### P6-B1 · Agent 03 (Khalifa) — Phase 6 technical design
-- **Status:** ASSIGNED (starts when A1+A2 reach REVIEW)
+- **Status:** REVIEW — delivered 2026-12-19, STOPPED at owner approval gate
 - **Objective:** Produce the implementation-ready design; the owner approval gate before Stage C.
 - **Deliverables:** `docs/chat-build/phase-6-design.md` containing: audio format + limits (confirm/refute m4a/AAC, ≤1 MB, 1–60 s); recorder engine choice + permission flow; recording state machine (idle→recording→draft→send, cancel, <1 s discard, 60 s auto-stop); draft persistence design (keying per-conversation, process-death survival); upload/download flow with **order of operations**, idempotent retry (same object key), progress presentation (constrained by A1's API facts), orphan handling; `Message`/`MessageDraft` model changes; send/receive integration points (sendQueue stage, realtime payload, backfill, inbox preview); playback controller (single-active, seek, dispose, cache policy); validation rules (voice limits in domain); **measurable test cases per acceptance §10 (plan §4)** mapped to test names; commit-by-commit implementation sequence for C1/C2/C3; answers to plan §6 Q1–Q3 as recommendations.
 - **Dependencies:** A1, A2 deliverables; plan.
@@ -48,10 +48,10 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 
 ---
 
-## Stage C — Implementation (after B1 approved)
+## Stage C — Implementation (B1 design v1.2 APPROVED — owner authorized 2026-12-20)
 
 ### P6-C1 · Agent 04 (Balkisu) — Backend/repo layer
-- **Status:** ASSIGNED (blocked on B1 approval)
+- **Status:** IN PROGRESS — design v1.2 approved; slice 1 executed by MD with transparent authorship (04 session not activated)
 - **Objective:** Implement the data/repo half of the approved design.
 - **Background:** `SupabaseChatRepository` = Postgrest+RPC only today; schema/policies live (plan §1.1).
 - **Deliverables (commits):** storage upload/download helpers (per B1); `Message`/`MessageDraft` audio mapping in repo + domain validation (voice limits); realtime/backfill/inbox payload mapping for audio columns; any migration **as a reviewed draft file only** (`docs/chat-build/phase-6-evidence/P6-C1-migration.sql`) — **execution requires explicit owner approval**; unit tests for new repo/domain logic (fakes, no network).
@@ -61,7 +61,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Evidence:** `docs/chat-build/phase-6-evidence/P6-C1.md` (test names, tally, diff stats).
 
 ### P6-C2 · Agent 05 (Maryam) — Capture & playback UI
-- **Status:** ASSIGNED (blocked on B1 approval)
+- **Status:** ASSIGNED — parallel work authorized under design v1.2 (recorder scope may start; C1 interfaces coordinate)
 - **Objective:** Recorder + player client features per design + docs/04 SCR-23 + docs/05 §6.
 - **Deliverables (commits):** RECORD_AUDIO manifest + runtime permission flow (rationale + Settings deep link); recorder sheet state machine (start/cancel/lock/send, timer, live amplitude, 60 s auto-stop, <1 s discard); draft persistence; `AudioBubble` (play/pause, scrubber, duration, waveform from peaks, single-concurrent playback, pause-on-dispose, no autoplay); playback controller behind an interface with a fake for tests; VM tests + content state tests.
 - **Dependencies:** B1 approved; C1 model fields (or B1-defined contract).
@@ -121,9 +121,9 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 
 | Task | Agent | Stage | Status | MD review |
 |---|---|---|---|---|
-| P6-A1 | 01 Aisha | A | ASSIGNED | — |
-| P6-A2 | 02 Khadija | A | ASSIGNED | — |
-| P6-B1 | 03 Khalifa | B | ASSIGNED (starts after A1+A2 review) | — |
+| P6-A1 | 01 Aisha | A | COMPLETE (MD-reviewed 2026-12-19) | `phase-6-evidence/P6-A1.md` |
+| P6-A2 | 02 Khadija | A | COMPLETE (MD-reviewed 2026-12-19) | `phase-6-evidence/P6-A2.md` |
+| P6-B1 | 03 Khalifa | B | REVIEW — awaiting owner approval (STOP) | `phase-6-design.md` |
 | P6-C1 | 04 Balkisu | C | ASSIGNED (blocked: B1 approval) | — |
 | P6-C2 | 05 Maryam | C | ASSIGNED (blocked: B1 approval) | — |
 | P6-C3 | 06 Aslam | C | ASSIGNED (blocked: C1+C2) | — |

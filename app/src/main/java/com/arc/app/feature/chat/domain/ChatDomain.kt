@@ -40,6 +40,12 @@ data class Message(
     /** Epoch millis; optimistic messages carry a local estimate until ack. */
     val createdAt: Long,
     val status: MessageStatus,
+    /**
+     * Phase 6 (design v1.2 §6): non-null for voice rows — exactly one of
+     * (body, audio) is set, mirroring `messages_body_audio_exclusive`.
+     * Default null keeps every existing text construction unchanged.
+     */
+    val audio: VoiceAudio? = null,
 )
 
 /** Outbound payload — [id] is assigned client-side before the first send. */
@@ -48,6 +54,8 @@ data class MessageDraft(
     val conversationId: String,
     val senderId: String,
     val body: String,
+    /** Phase 6: non-null when this draft carries a staged voice recording. */
+    val audio: VoiceAudio? = null,
 )
 
 // ── Validation (FR-CH-06 — pure, unit-tested) ────────────────────────────────
