@@ -32,7 +32,7 @@
 |---|---|
 | Repository | `AlkasimDus/First-repo` — https://github.com/AlkasimDus/First-repo (visibility: **public**, not archived) |
 | Default branch | `master` @ `70ddf86` (README only) — **unchanged; production untouched** |
-| Publication branch | `arena/7c78580b-first-repo` — HEAD `6df1452f0c7614ce8329b27e13cf5e0ed3550450` (history: `1a55840` publish → `630c000` tracker → `6df1452` source import) |
+| Publication branch | `arena/7c78580b-first-repo` — source tree frozen at **`6df1452` (the CI-tested commit)**; later commits are CI-workflow + documentation only (`63cdae2` gradlew mode → `8c05c83`…`31137bc` workflow v1–v7 → `4f9a60b`, `5480da7` access-verification consolidation → this tracker update); **no application-source content changes since `6df1452`** |
 | Pull request | [#17](https://github.com/AlkasimDus/First-repo/pull/17) **OPEN** → `master` · **do not merge without project-owner approval** |
 | Published content | 52 files (+3,777): `docs/01–12`, `docs/chat-build/` phases 0–10 + full Phase 6 package, Gradle/AGP build skeleton, Supabase migration `005_chat_v1`, `scripts/`, `brand/`, `ENV-SETUP.md` |
 | Security review | Dev-account passwords **redacted** from `docs/12-auth-interlude.md`; Supabase **anon** key retained (publishable, ships in APK, RLS-protected); no `.env`/private keys/service-role keys found; `google_drive/` + gitignored artifacts excluded |
@@ -68,9 +68,25 @@
 
 Consolidation detail (per-report quote checks, self-label defects, collision resolution): `docs/chat-build/phase-6-evidence/TEAM-ACCESS-VERIFICATION.md`.
 
-## Build and test verification (Task 1 — 2026-12-20) — GATE: NOT PASSED (environment-blocked)
+## Build and test verification (Task 1 — 2026-12-20) — GATE: PASSED ✅ (CI run [`50588425736`](https://github.com/AlkasimDus/First-repo/actions/runs/50588425736))
 
 **Target:** commit `6df1452f0c7614ce8329b27e13cf5e0ed3550450` · repo `AlkasimDus/First-repo` · branch `arena/7c78580b-first-repo`
+
+### ✅ Authoritative result — GitHub Actions (owner option (b) executed)
+
+| Gate element | Result | Evidence |
+|---|---|---|
+| Workflow run | ✅ **SUCCESS** — all 15 steps green on first attempt (2026-12-20) | [actions/runs/50588425736](https://github.com/AlkasimDus/First-repo/actions/runs/50588425736) |
+| Source commit tested | `6df1452f0c7614ce8329b27e13cf5e0ed3550450` — pinned checkout + in-run SHA assertion passed | `.github/workflows/arc-build-gate.yml` |
+| CI head commit at run time | `31137bce83db870192b561b09affb179696dabce` (workflow v7); the branch has since advanced with **documentation-only** commits (`4f9a60b`, `5480da7`, …) — `git diff 6df1452..HEAD` touches only `docs/`, `.github/workflows/`, and the `gradlew` mode bit: **no application-source content changes** | `git diff --name-status` re-verified |
+| Compile task | ✅ PASS — `./gradlew :app:compileDebugUnitTestKotlin` **exit 0, first attempt** | run annotations + evidence artifact |
+| Unit tests | ✅ **275 passed · 0 failed · 0 errors · 0 skipped** across **36** test files | run annotations: `files=36 total=275 passed=275 failed=0 errors=0 skipped=0` |
+| Toolchain | Temurin **21.0.13.1** · Gradle **9.9.4** · AGP **9.5.3** · Kotlin **2.4.21** · Android SDK **android-37.2** | toolchain snapshot in artifact |
+| Evidence artifact | `arc-gate-6df1452-evidence` (retention 30 days): full logs, 36 `TEST-*.xml`, exit-code files, toolchain/env snapshots | GitHub Actions artifacts |
+
+### 📜 Historical record — local attempt (superseded; preserved as evidence)
+
+The first verification attempt in this sandbox was environment-blocked (not a source defect). Kept verbatim for the record:
 
 | Check | Result | Evidence |
 |---|---|---|
@@ -84,13 +100,13 @@ Consolidation detail (per-report quote checks, self-label defects, collision res
 | Tests executed / passed / failed / skipped | **0 / 0 / 0 / 0** | no `TEST-*.xml` / `test-results` artifacts exist in repo |
 | Static test discovery (NOT a substitute for execution) | **275 `@Test` occurrences across 36 test classes** (16 with Robolectric `@RunWith`); documented baseline: 142 tests / 23 classes | `grep` inventory of `app/src/test` at `6df1452` |
 
-**Defects found — no source changed; authorization requested:**
-- **D1:** `gradlew` is committed **non-executable** (git mode `100644`) → `./gradlew` fails EXIT 126; worked around with `sh gradlew`. Proposed fix: `git update-index --chmod=+x gradlew` (mode-only, no content change) — **awaiting owner authorization.**
-- **D2:** verification sandbox lacks the documented toolchain (environment gap, not a source defect).
+**Defects:**
+- **D1 — ✅ RESOLVED:** `gradlew` non-executable bit fixed mode-only at `63cdae2` (`git update-index --chmod=+x gradlew`; blob `249efbb032ce46a80c687c0723eb172e85f6a136`, git mode `100644` → **`100755`**, re-verified via `git ls-files -s gradlew`) — no content change; before the fix the local attempt used `sh gradlew`.
+- **D2:** verification sandbox lacks the documented toolchain (environment gap, not a source defect) — bypassed by running the gate on GitHub Actions.
 
 **Integrity:** zero source modifications · no database queries · no migrations · no production data touched. Raw logs: `google_drive/verify-logs/` (local, gitignored).
 
-**Gate status: NOT PASSED — blocked by the verification environment, not by any observed source defect.** Owner options: **(a)** run the two documented commands in the original build environment and share the outputs; **(b)** authorize a GitHub Actions workflow file (a new file in the published tree) so CI runs the gate against `6df1452`; **(c)** grant this sandbox access to `services.gradle.org`, `repo.maven.apache.org`, `dl.google.com`.
+**Original outcome (historical): GATE NOT PASSED — blocked by the verification environment, not by any observed source defect.** Owner options issued at the time: **(a)** run locally in the original build environment; **(b)** authorize a GitHub Actions workflow; **(c)** grant sandbox access to artifact hosts. **Option (b) was authorized and executed — the successful CI run in the ✅ section above is the authoritative gate result.** Local attempt logs remain in `google_drive/verify-logs/` (raw evidence, gitignored).
 
 ## Security follow-up (Task 3 — tracked)
 
@@ -115,8 +131,8 @@ Consolidation detail (per-report quote checks, self-label defects, collision res
 1. **B1 — Arc source tree missing (`app/src/`)** — ✅ **RESOLVED 2026-12-19**: source imported from `Arc-source (2)-2.zip` (113 files) and published at `6df1452`; dev passwords redacted from `LoginViewModelTest.kt`.
 2. **B2 — Team access verification COMPLETE (6/6) — ✅ RESOLVED 2026-12-20** — Agents 01–04 and 06 published evidence on their branches; Agent 05 (Maryam) published on `arena/eccb62ea-first-repo` @ `6d4c23c46678a68dcfd3bb1e519d3abf66c6e773`. MD fetched, inspected, and independently verified every report against `6df1452` (consolidated in `phase-6-evidence/TEAM-ACCESS-VERIFICATION.md`; the five earlier reports self-labeled "Agent 01" — attribution via owner-confirmed mapping). Access verification closed on evidence; Phase 6 start remains an owner decision.
 3. **B3 — PR #17 unmerged** — `master` intentionally unchanged; merge requires explicit project-owner approval (explicitly **not** approved as of 2026-12-20).
-4. **B4 — Build/test gate NOT PASSED** — environment-blocked (Task 1): no JDK/SDK/Gradle and artifact hosts unreachable; 0 tasks, 0 tests executed. P6-A1/P6-A2 stay on hold until the gate passes via owner option (a), (b) or (c).
-5. **D1 — `gradlew` non-executable in the published tree** (git mode `100644`) — fix proposed (`git update-index --chmod=+x gradlew`), **awaiting authorization; not applied**.
+4. **B4 — Build/test gate PASSED — ✅ RESOLVED 2026-12-20** — GitHub Actions run [`50588425736`](https://github.com/AlkasimDus/First-repo/actions/runs/50588425736) **SUCCESS** at source commit `6df1452…`: compile exit 0 (first attempt) and **275 passed / 0 failed / 0 errors / 0 skipped** (36 files) on CI head `31137bc`; evidence artifact `arc-gate-6df1452-evidence` (30 days). Owner option (b) executed; the earlier local environment-blocked attempt is preserved as historical evidence in Task 1. P6-A1/P6-A2 remain gated by the owner’s Phase 6 start decision (not started).
+5. **D1 — `gradlew` executable mode — ✅ RESOLVED** — mode-only fix applied at `63cdae2` (`git update-index --chmod=+x gradlew`; blob `249efbb032ce46a80c687c0723eb172e85f6a136`, git mode `100644` → `100755`, re-verified); no content change; CI invokes `./gradlew` directly.
 
 ## MD supervision log
 
@@ -128,9 +144,10 @@ Consolidation detail (per-report quote checks, self-label defects, collision res
 | 2026-12-19 | Stage 3: GitHub-side access evidence (public visibility, anonymous HTTP 200 on Phase 6 docs, tree = 63 paths, collaborators = owner only) | agent confirmations PENDING owner activation |
 | 2026-12-19 | Stage 4: progress tracker updated with publication status, verification table, missing files, blockers B1–B3 | awaiting owner approval of management report before P6-A1/P6-A2 |
 | 2026-12-19 | Source recovery: imported `Arc-source (2)-2.zip` → `app/src/` (113 files: 77 main + 36 test); diffed 48 overlaps — only intentional deltas (google_drive ignore, password redaction, tracker updates) preserved; dev password redacted from `LoginViewModelTest.kt`; secret sweep clean | B1 RESOLVED (pending build/test gate); committed to publication branch |
-| 2026-12-20 | Task 1: build/test gate attempted on clean isolated checkout @ `6df1452` — documented compile + test commands both EXIT=1 (no JDK); artifact hosts unreachable (HTTP 000; GitHub release assets SSL-blocked); static inventory 275 `@Test` / 36 classes; 0 Gradle tasks, 0 tests executed; zero source changes, zero DB touches | **GATE NOT PASSED (environment-blocked)**; defects D1/D2 logged; raw logs in `google_drive/verify-logs/` |
+| 2026-12-20 | Task 1: build/test gate attempted on clean isolated checkout @ `6df1452` — documented compile + test commands both EXIT=1 (no JDK); artifact hosts unreachable (HTTP 000; GitHub release assets SSL-blocked); static inventory 275 `@Test` / 36 classes; 0 Gradle tasks, 0 tests executed; zero source changes, zero DB touches | **GATE NOT PASSED (environment-blocked) — superseded by CI run `50588425736` → GATE PASSED (see Task 1)**; defects D1/D2 logged; raw logs in `google_drive/verify-logs/` |
 | 2026-12-20 | Task 2: activation of Agents 01–06 formally requested from owner; per-agent evidence spec updated to SHA `6df1452` (Kotlin-source quote required); proxy verification prohibited | all agents PENDING |
 | 2026-12-20 | Task 3: dev-credential rotation recommended + tracked; git history verified clean; residual exposure = shared archives | PENDING OWNER ACTION |
 | 2026-12-20 | Task 4: management report submitted — PR #17 NOT merged, P6-A1/A2 NOT started per stopping conditions; awaiting owner decision on B4 options + agent activation | awaiting owner |
 | 2026-12-20 | Task 5: consolidated agent access verification — fetched all 7 remote branches + PR/issues/Gmail/Drive/Linear/Notion; located 5 evidence commits; inspected every report at its own SHA; all quotations/blob SHAs/heading re-derived against `6df1452` (consistent); copied reports byte-identical (hash-verified) to unique per-agent filenames on publication branch; originals untouched; "Agent 01" self-label defect + filename collisions documented; Maryam publication requested via docs | **5/6 independently verified PASS; 05 Maryam PENDING** — awaiting owner review |
 | 2026-12-20 | Task 5 (cont.): Agent 05 evidence received and independently inspected — `arena/eccb62ea-first-repo` @ `6d4c23c` adds only `access-verification-agent05-maryam.md` (blob `dbc891b…`, copy hash-verified byte-identical); quotes/heading/both branch-tip claims consistent with `6df1452`; TEAM file updated to 6/6 | **Team access VERIFIED 6/6** — B2 RESOLVED; awaiting owner review |
+| 2026-12-20 | Task 1 reconciliation (owner correction): tracker synced to CI evidence — run `50588425736` SUCCESS @ `6df1452` (compile exit 0 first attempt; 275/275 tests; CI head `31137bc`; docs-only commits since); B4 + D1 marked resolved; local attempt preserved as historical record | **GATE PASSED** — awaiting owner review |
