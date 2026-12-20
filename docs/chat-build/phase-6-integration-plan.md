@@ -5,6 +5,12 @@ send queue in `ChatThreadViewModel` (`sendQueue`, its single-consumer worker,
 `transmitNow`, and the `retry` enqueue path) is **not modified** by this plan
 and must **not be modified until the interface freeze in §4 is signed off**
 (MD review, with owner decisions where marked).
+**Review update 2026-12-20 (Agent 06 — Aslam):** §0 below supersedes the
+§2/§4 assessments where they conflict. It reconciles Balkisu's C1 branch
+(`arena/af14acb5-first-repo` @ `2dacbf5…`) and Mary's C2 branch
+(`arena/eccb62ea-first-repo` @ `6765ea9…`) at their actual tips. Review only —
+no integration, queue, or application-source change is made or authorised by
+this update; Agent 07's explicit freeze decision is still required.
 **Prepared for:** P6-C3 message integration (blocked on C1+C2 interfaces) and
 as input to P6-D1 end-to-end integration verification.
 **Inputs:** `phase-6-design.md` v1.2 (owner-approved), `phase-6-plan.md`,
@@ -21,6 +27,339 @@ inspection of the fetched tree. This session's working branch is based on
 `master` and does not contain the Arc tree in its working copy; citations
 were taken from the fetched source objects, exactly as in the earlier
 access-verification report.
+
+---
+
+## 0. Review update — 2026-12-20 (Agent 06, Aslam): C1/C2 reconciliation
+
+Management/technical review only. **No application source, queue, database,
+bucket, or production configuration was changed by this review.** Proposed
+APIs are labelled proposal-only wherever they do not exist in source
+(verified by symbol search over both branch trees).
+
+### 0.1 Latest branch tips and commits inspected
+
+| Branch | Tip inspected | Role / lineage |
+|---|---|---|
+| `arena/af14acb5-first-repo` (Balkisu, C1) | `2dacbf50d85df0da0a4b43200cfb1a448608bec8` "Clarify C1 C2 duplicate and insertion guarantees" | Based directly on shared tip `1e09959` (merge-base = `1e09959…`). C1 work: `f55ab78` voice mapping, `40b391f` test fix, `c893931` slices 2–3 evidence, `14c2492`/`0ff1e1a`/`2dacbf5` contract-proposal docs. |
+| `arena/eccb62ea-first-repo` (Maryam, C2) | `6765ea9a68189a7416b20750b93e273c83eb104f` "Review C2 contract and prepare recording UI" | **Diverged earlier:** merge-base with the shared branch is `31137bce83db870192b561b09affb179696dabce` — *before* design v1.2 (`90153dd`), C1 slice 1 (`ce17931`), and the progress updates at `1e09959`. Her tree therefore contains **no** `phase-6-design.md`, `VoiceDomain.kt`, `VoiceSendFlow.kt`, or `VoiceStorageGateway`. C2 work: `c9adfdb`, `2f1f2de`, CI commits `d59eb98`/`75ef06f`, `9af6154` logout cleanup + contract request, `6765ea9` contract review. |
+| `arena/7c78580b-first-repo` (shared publication) | `1e099596906308c0fc32c17f5d7e7b2661c78f2f` | Unchanged since the original plan. **Not** the latest implementation — superseded for C1 by `af14acb5` and for C2 by `eccb62ea`. |
+| `arena/4e5e1f03-first-repo` (this session) | starting `2385064fbbe1dda42c4c619fe1bab3b4c07c4325` | Only this plan document is updated here. |
+
+C1–C2 merge-base is `dfe61e8…` (an early access-evidence commit). **The two
+implementations have never been combined or tested together.** Any statement
+below about "compatibility" is a static contract comparison, not a merged-tree
+test result. Static test inventories (grep `@Test`, this review): shared
+293/38 files; C1 tip 301/39; C2 tip 301/43 (275-base + 26). Recorded (not
+re-executed here) gates: C1 run `50629865935` SUCCESS at `40b391f`,
+`files=39 total=301 passed=301` (`P6-C1-slices-2-3.md`; later C1 commits are
+docs-only); C2 run `50632376024` at `9af6154` reported "final recovery rerun
+298 passed" (`P6-C2-contract-review-agent05.md`) — **no recorded gate at the
+C2 tip `6765ea9`** in the repository. No live-Supabase or physical-device
+verification is recorded on either branch, and none is claimed here.
+
+### 0.2 Current source implementation inventory (actual vs proposal)
+
+**Implemented in source on Balkisu's C1 branch** (diff vs `1e09959`, reviewed):
+nullable persisted `Message.body` (`domain/ChatDomain.kt:39`); realtime voice
+mapping with XOR/key/duration/peaks validation and poison-skip
+(`data/RealtimeChatSource.kt:315-325`); `MessageRow` audio columns + explicit
+`MESSAGE_COLUMN_NAMES` selection for history/backfill/retry-by-id
+(`data/SupabaseChatRepository.kt:62-64,358-362`); duration-less voice inbox
+preview (`ChatDomain.kt:220`, `ChatModels.kt:55`, `ChatInboxContent.kt:170,180`,
+`strings.xml:116`); text-retry null-body guard (`ChatThreadViewModel.kt:264`);
+singleton Hilt providers for `VoiceStorageGateway` + `VoiceSendFlow`
+(`data/ChatDataModule.kt:29,34`). **Not** implemented there: any voice send
+path, `insertVoiceMessage`, bubble voice mapping (`toBubbleUi` still
+`voice = null`, `ChatDomain.kt:306`), or any change to `VoiceSendFlow`
+(byte-identical to the shared branch).
+
+**Implemented in source on Mary's C2 branch** (diff vs `31137bc`, reviewed):
+`RECORD_AUDIO` manifest entry (`AndroidManifest.xml:4`); `voice/` package —
+`MediaRecorderVoiceEngine` (MPEG_4/AAC, 60 s `setMaxDuration`, `voice/MediaRecorderVoiceEngine.kt`),
+`RecorderController` state machine (`voice/RecorderController.kt:36,56,73`),
+`WaveformSampler` (120×0.5 s buckets, 0..1000), microphone permission
+decision + Compose gate (`voice/MicrophonePermission.kt`,
+`voice/MicrophonePermissionGate.kt:27`), `AudioPlaybackController` +
+`MediaPlayerAudioEngine` (focus/noisy handling, async prepare),
+`VoiceDraftStore` (`save`/`restore`/`clear`/`clearForLogout`,
+`voice/VoiceDraftStore.kt:22,52,59,75,82`); UI touches: `recordingPeaks`
+state field (`ChatModels.kt:93`), real waveform peaks in `RecordingStrip`
+(`ChatThreadContent.kt:630`), play button wired to a new
+`ToggleVoicePlayback` intent (`ChatModels.kt:125`, `ChatThreadContent.kt:126`);
+logout-time best-effort cleanup (`AuthGateViewModel.signOut`,
+`AuthGateViewModel.kt:30-35`).
+**Written but unwired** on C2 (defined, never called from production code —
+verified by usage search): `RecorderController`, both engines,
+`WaveformSampler`/`sampleRecordingAmplitude`, `AudioPlaybackController`,
+`rememberMicrophonePermissionRequest`, `VoiceDraftStore.save/restore/clear`
+(only `clearForLogout` is called, via a fresh `VoiceDraftStore(context)` in
+`AuthGateViewModel.kt:35`). `ToggleVoicePlayback` is handled as `Unit`
+(`ChatThreadViewModel.kt:145`, same stub group as the recording intents);
+`recordingPeaks` is never populated, so the strip waveform renders empty.
+
+**Proposal-only — do not exist in source on either branch** (symbol search
+`enqueueVoiceDraft|voiceSendStates|RecordedVoiceDraft|VoiceMessageInsert|
+insertVoiceMessage|ChatSendCommand|VoiceSendState` → no hits in `app/src`):
+`enqueueVoiceDraft(draft): Boolean`, `voiceSendStates:
+StateFlow<Map<String, VoiceSendState>>`, sealed `ChatSendCommand`
+queue type, `RecordedVoiceDraft`, `VoiceMessageInsert` /
+`insertVoiceMessage`, and C2's proposed `VoicePlaybackCache`
+(`resolve`/`evictAccount`/LRU) and lifecycle-coordinator/lease barrier.
+These appear only in `P6-C1-slices-2-3.md` (Balkisu, "Revised C2/C3 contract
+proposal") and `P6-C2-contract-review-agent05.md` (Maryam). Balkisu's own
+evidence states the position correctly: "`enqueueVoiceDraft` does not exist
+yet… no voice-row insert API exists today".
+
+#### Explicit verification of the mandated contract points
+
+- **Stable message ID:** *Absent.* C2's `CapturedRecording(file, durationMs: Long)`
+  (`RecorderController.kt:6`) and `LocalVoiceDraft(file, durationMs: Long, peaks)`
+  (`VoiceDraftStore.kt:22`) carry no messageId/conversationId; nothing allocates,
+  persists, or binds an ID at capture start or finalisation. Mary's review
+  agrees ("not satisfied"). Without it, object key `{conv}/{id}.m4a` and
+  idempotent retry have no identity to retain. **Unresolved.**
+- **`enqueueVoiceDraft(draft): Boolean`:** *Proposal only* (above). Proposed
+  semantics (C1 evidence): queue-acceptance only; atomic reservation of
+  `messageId` across queued+active work; `false` + enqueue nothing if already
+  reserved; release at terminal result; outcome reported separately via
+  `voiceSendStates[messageId]`. None of this exists.
+- **`voiceSendStates` vs C2 UI state:** *Proposal only.* C2 instead has three
+  disconnected state holders — `RecorderController.state` (plain `var`, not a
+  `Flow`), `AudioPlaybackController.state` (plain `var`), and
+  `ChatThreadUiState.isRecording/recordSeconds/recordingPeaks` (ints/lists,
+  never updated by the recorder). No mapping between them, the proposed
+  keyed `StateFlow`, or the existing `MessageStatus` optimistic-bubble model
+  is defined in source. **Unresolved** — freeze must name the single source
+  of truth (proposed: VM-owned `voiceSendStates` overlay + optimistic
+  `Message` rows, fed by C2 controller transitions).
+- **Draft ownership / metadata / recovery:** *Partially implemented (C2
+  store), contract-incompatible with C1's proposal.* Actual: one draft per
+  (account, conversation), DataStore key Base64(account)+conversation
+  (`VoiceDraftStore.kt:36`), JSON metadata `{file, duration, peaks}` (never
+  bytes — good), `save` validates file/duration/peaks/media-duration before
+  writing, `restore` re-validates and deletes corrupt *metadata* (not
+  arbitrary paths), `clear()` removes metadata only (**not the file** —
+  orphan-file leak). No production caller of `save`/`restore`; recovery is
+  never invoked on thread open. C1's proposal instead defines
+  `RecordedVoiceDraft(conversationId, messageId, localFile, durationMs: Int,
+  startedAtMs, peaks)` at `voice-drafts/{conversationId}/{messageId}.m4a`.
+  **Unresolved** (see conflicts, §0.6).
+- **Playback retrieval via `VoiceStorageGateway.download(path)`:** Gateway
+  side exists on C1 (`download` → authenticated `downloadAuthenticated`);
+  C2 playback accepts only a pre-supplied local `File`
+  (`AudioPlaybackController.kt:30`). **No download caller exists.** Proposal
+  only on both sides for the integration.
+- **Playback cache:** *Does not exist.* C1 evidence assigns the wrapper to
+  C2 at `cacheDir/chat-audio/{conversationId}/{messageId}.m4a`; Mary's review
+  proposes account-scoped `resolve(accountId, objectKey)` / `evictAccount` /
+  bounded LRU with encoded segments, temp-file + atomic rename, and
+  single-flight per key. These two path/API proposals differ (no account
+  segment vs account-scoped). No eviction, cap, or account isolation is
+  implemented; only `clearForLogout` deletes a `chat-audio` tree that
+  nothing populates yet.
+- **Logout coordination:** *Best-effort only.* Implemented: `signOut` clears
+  drafts + both voice cache trees (symlink-guarded) *before* `signOut()`,
+  logs failure, and still signs out (`AuthGateViewModel.kt:35`). Absent:
+  quiescing/stopping active capture/playback/writers, admission leases,
+  cancellation+join of outstanding writers, timeouts, a persistent
+  cleanup-needed marker, startup cleanup retry, and session-expiry coverage
+  (only the explicit button path). Maryam's coordinator design in her review
+  is proposal-only. A writer racing `clearForLogout` can recreate files.
+- **Confirmed insertion before draft deletion:** *Correctly specified,
+  not implemented.* C1 proposal: only the insert callback's
+  `AppResult.Success` authorises C2 to delete the local draft; upload,
+  reuse, queue acceptance, optimistic UI, or realtime echo do not. In
+  source there is no voice insert, so no deletion is (or can be) linked to
+  it. C2's `cancel()` deleting the current file is the pre-send user-cancel
+  path, a different event.
+- **Duplicate enqueue/retry:** *Not implemented for voice.* Existing text
+  defences (FAILED-only `retry()` guard, serial FIFO, flow single-flight
+  over the upload phase, server-PK 409→fetch) remain. The proposal's
+  reservation map + `false`-on-duplicate does not exist; C1's slices 2–3
+  deliberately left the FIFO untouched (text-only queue at
+  `ChatThreadViewModel.kt` unchanged apart from the retry null-guard).
+
+### 0.3 Updated F1–F9 freeze checklist
+
+| Item | Status | Evidence (actual source) | Remaining decision / dependency | Responsible |
+|---|---|---|---|---|
+| F1 Domain nullability | **Partially resolved** | `Message.body: String?` implemented (C1 `ChatDomain.kt:39`); `MessageDraft.body` deliberately stays `String` (`:56`) under the revised separate-draft proposal; `MessageDraft.audio` (slice 1) currently unused by any code path | Ratify `Message` nullability (design §6-conformant) **and** decide the fate of `MessageDraft.audio` vs proposed `RecordedVoiceDraft` — one canonical draft model must be chosen | Agent 07 (ratify); Balkisu (model cleanup) |
+| F2 Staged-bytes / draft ownership | **Unresolved** | Two incompatible artefacts: C1 *proposal* `RecordedVoiceDraft` + per-message path vs C2 *actual* `VoiceDraftStore`/`LocalVoiceDraft` (one-per-account+conversation, direct-child file, no messageId — `VoiceDraftStore.kt:22,32,36,52`) | Freeze one store API: identity fields, keying, path layout, `clear` file+metadata semantics, conversion `Long→Int` duration; then amend the losing side. Bytes handoff (File→`ByteArray` at transmit) also undefined | Agent 07 (decide); Maryam (store amendment); Balkisu (proposal alignment) |
+| F3 Retry reconstruction | **Partially resolved** | Text guard implemented (C1 `ChatThreadViewModel.kt:264`); voice retry intentionally returns early — the "audio send path" it defers to does not exist | Voice retry semantics under the frozen queue design (same ID/key/file; interaction with `RetrySend` intent vs re-enqueue) | Agent 07 (design); Aslam/C3 (implement post-freeze) |
+| F4 Outcome mapping + flow amendments | **Unresolved** | `VoiceSendFlow` byte-identical to shared branch — FA1 (single-flight across insert, `VoiceSendFlow.kt:86-114`) **not** adopted; no repository voice branch, no `insertVoiceMessage`; gateway has no progress | Decide: upload-progress (D1), FA1 vs queue-reservation-only (D2), outcome→`AppResult`/`voiceSendStates` mapping incl. `ContentMismatch`/`InFlight` (D3/D4) | Agent 07 (decide); Balkisu (flow/insert implementation) |
+| F5 Wire mapping | **Partially resolved** | Implemented C1: realtime strict mapping + poison-skip (`RealtimeChatSource.kt:315-325`), explicit columns (`SupabaseChatRepository.kt:358-362`), 8 tests, recorded gate 301 green. Inconsistencies: history mapper `requireNotNull` (`:351-352`) fails the *whole page* on one incomplete voice row instead of poison-skipping; validation logic duplicated (realtime `validateVoice(duration, 0L, …)` vs row mapper throwing); voice-insert null-encoding untested (no insert API yet) | Ratify poison policy per path (skip vs fail-page) and unify the mapper; probe insert encoding when the insert API lands | Agent 07 (ratify); Balkisu (harmonise) |
+| F6 UI/mapper contracts | **Partially resolved** | Inbox duration-less preview **implemented** (C1, §0.2). Bubble mapping **not** implemented on either branch (`voice = null`, C1 `ChatDomain.kt:306`); C2 play button emits intent handled as `Unit`; no playback-state overlay defined | `toBubbleUi` voice mapping + who owns live playback progress overlay; `copyMessage` voice guard (still unguarded — C1 did not touch it) | Balkisu (mapper); Maryam (playback overlay) |
+| F7 Intent & identity | **Unresolved** | No ID allocation/persistence anywhere (§0.2); `SendRecording`/`StartRecording`/… still `Unit` stubs on both branches; C2 added `ToggleVoicePlayback` intent + button wiring, still `Unit` in VM | Allocate `messageId` at capture start (Maryam review's own proposal), persist through store metadata, freeze intent payloads (object vs data-carrying) and `StartRecording` guards | Maryam (allocation/store); Agent 07 (freeze); Aslam/C3 (VM wiring) |
+| F8 Strings / errors | **Partially resolved** | `chat_voice_message` plain string added (C1 `strings.xml:116`); C2 permission strings added but composable never called (`MicrophonePermissionGate.kt:27` has zero call sites) | Error-string reuse vs new copy for mismatch/failed-draft states (with D3); wire or remove dead permission UI | Maryam (permission wiring); Agent 07 (copy decisions) |
+| F9 Hilt / lifetimes | **Partially resolved** | C1: singleton gateway + flow providers landed (`ChatDataModule.kt:29,34`), but **nothing injects them** (repository/VM unchanged). C2: no voice DI bindings; `VoiceDraftStore(context)` constructed ad-hoc in `AuthGateViewModel.kt:35`; engines/controllers unbound | Bind store/engines/controller as singletons (or VM-scoped with stated lifetime) in one module; prove single-instance semantics for in-flight set + draft store | Balkisu + Maryam (bindings on their files); Agent 07 (lifetime ruling) |
+
+### 0.4 Updated D1–D7 decisions
+
+Classification key: **Owner** = approved in `phase-6-design.md` v1.2 (§12/§5,
+repo-verifiable). **Agent-07-in-principle** = recorded only as reported in
+Balkisu's evidence ("approved in principle by Agent 07… still proposal-only")
+and echoed in Mary's review ("management decisions received") — these are
+*reports* of management direction, not independently verifiable owner
+approvals in the repository. **Recommendation** = this plan's earlier
+proposal. Nothing below marked Agent-07-in-principle or Recommendation may
+be treated as frozen until Agent 07 issues the explicit freeze decision.
+
+| # | Decision | Classification | Current state |
+|---|---|---|---|
+| D1 | Upload progress in V1 | Recommendation (defer) + Agent-07-in-principle state shape with optional unknown counters | Gateway unchanged, no progress anywhere. **Unresolved.** |
+| D2 | FA1 single-flight spans insert | Recommendation, **not adopted** (flow unchanged) | Queue-reservation proposal would mitigate at VM level only; flow window (`VoiceSendFlow.kt:86-114`) remains. **Unresolved — Agent 07.** |
+| D3 | `ContentMismatch` UX / discard affordance | Proposal adds `Failed(reason, retryable)` shape only | No decision recorded. **Unresolved — owner/MD.** |
+| D4 | `InFlight` mapping | Superseded in part by enqueue-reservation/`false` proposal | Flow-level `InFlight` outcome mapping still undefined. **Unresolved — Agent 07.** |
+| D5 | Per-message staged path | Agent-07-in-principle (C1 proposal) vs C2 actual store (direct-child, per-conversation) | Direct conflict (§0.6 #3). **Unresolved until store amended.** |
+| D6 | `body: String?` | **Owner** (design §6) + implemented C1 for `Message` | Resolved for persisted model; draft-model deviation (F1) needs ratification. |
+| D7 | Inbox plain "Voice message" | Recommendation, **implemented** by Balkisu | Resolved in C1 source + tests; pending Agent 07 slice ratification only. |
+
+Unchanged owner decisions (design §12): Q1 no-deletion retention, Q2 1 MB cap,
+Q3 M4A/AAC, Q4 duration-less inbox label/no RPC migration, plus the v1.2 §5
+corrections (no upsert, 409 re-check, SHA-256 proof, single-flight intent).
+
+### 0.5 C1/C2 compatibility matrix
+
+| Area | Balkisu C1 (`af14acb5`) | Maryam C2 (`eccb62ea`) | Compatible? |
+|---|---|---|---|
+| Base / design version | Shared `1e09959`, design v1.2 present | Base `31137bc`, **no design v1.2 / slice-1 code in tree** | ⚠️ Divergent bases; merge + conflict resolution required (both touch `ChatModels.kt`, `ChatThreadViewModel.kt`, `strings.xml`, `phase-6-progress.md`, head-gate workflow) |
+| Persisted model | `Message.body?` + `VoiceAudio` key/duration/peaks | Old model (no audio field), `ChatVoiceUi` only | ⚠️ C2 code compiles only because it never touches `Message.audio` |
+| Draft model | Proposal: `RecordedVoiceDraft` (doc only); slice-1 `MessageDraft.audio` unused | Actual: `CapturedRecording` + `LocalVoiceDraft(file, durationMs: Long, peaks)` | ❌ Three draft shapes, no conversion defined |
+| Draft store | Proposal: by messageId, per-message file | Actual: by (account, conversation), JSON metadata, direct-child file validation | ❌ Keying/path/identity conflict (F2) |
+| Identity | Proposal: ID retained in draft + key derivation | Actual: **no ID anywhere** | ❌ Blocking |
+| Queue | Proposal: sealed `ChatSendCommand`, `enqueueVoiceDraft`, reservation | Actual: text queue untouched; voice intents `Unit` | ❌ Proposal only; also supersedes §3 Option A of the original plan |
+| Send state | Proposal: `voiceSendStates` keyed flow | Actual: `RecorderState`/`PlaybackState` vars + stale UI fields | ❌ No shared state contract |
+| Insert | Proposal: `insertVoiceMessage` (callback-confirmed) | Absent (correctly deferred) | ❌ API does not exist |
+| Upload flow | `VoiceSendFlow` unchanged, Hilt-bound, unused | Absent from tree | ⚠️ Available after merge; FA1 window intact |
+| Realtime/history | Implemented + tested (recorded 301) | Old strict-body parser (voice rows dropped) | ⚠️ C1 version must win on merge |
+| Inbox | Implemented (plain voice label + tests) | Old duration-only rendering | ⚠️ C1 version must win |
+| Bubble/playback UI | `voice = null` (no mapping) | Play button → intent → `Unit`; `recordingPeaks` wired but never fed | ❌ End-to-end playback impossible until mapping + cache + overlay land |
+| Playback cache | Proposal assigned to C2 (conv/msg path) | Proposal: account-scoped `resolve/evictAccount/LRU` | ❌ Path/API proposals differ; neither implemented |
+| Recorder/permission | Not C1 scope | Engines + permission UI implemented, **unwired** (zero call sites) | ⚠️ Usable after VM/screen wiring (C2) |
+| Logout | Proposal: quiesce-then-clean (C2 owner) | Actual: best-effort pre-sign-out clear, no barrier/marker | ❌ Proposal ≠ implementation |
+| Hilt | Gateway/flow singletons bound | Store constructed ad-hoc; engines unbound | ⚠️ Inconsistent lifetimes |
+
+### 0.6 Contract conflicts and integration risks
+
+1. **Queue ownership conflict (decision-critical).** Original plan §3
+   recommended keeping `Channel<MessageDraft>` and branching in the
+   repository. The Agent-07/C1 revised proposal instead changes the queue
+   element to a sealed `ChatSendCommand`, adds reservation + `voiceSendStates`,
+   and has C3 orchestrate `VoiceSendFlow.send(key, bytes) { insertVoiceMessage }`.
+   These are materially different: who reads the staged `File` into bytes,
+   who calls the flow, and how failures surface. **Agent 07 must pick one
+   authoritatively**; implementing both readings is impossible.
+2. **Triple draft models** (`MessageDraft.audio` unused, `RecordedVoiceDraft`
+   proposal, `LocalVoiceDraft`/`CapturedRecording` actual) with no conversion
+   contract — the exact seam where ID/key/file identity can be lost.
+3. **Store path conflict:** C1 proposal
+   `voice-drafts/{conversationId}/{messageId}.m4a` is *rejected* by C2's
+   `valid()` parent-equality check (`VoiceDraftStore.kt:43-50` requires the
+   file directly under `voice-drafts/`), and C2's one-draft-per-conversation
+   keying cannot represent two queued drafts. One side must amend.
+4. **FA1 window:** flow single-flight ends before `insert()` runs
+   (`VoiceSendFlow.kt:114` vs `:88`). Queue reservation (if adopted) closes
+   it for queue-driven sends only; direct flow callers remain exposed.
+   Server PK idempotency bounds the damage (duplicate insert → 409 → fetch).
+5. **History poison inconsistency:** one incomplete voice row fails an entire
+   history page via `requireNotNull` (C1 `SupabaseChatRepository.kt:351-352`,
+   caught as page-level `Failure`), while realtime poison-skips the row.
+   Freeze must ratify one policy.
+6. **Recorder 60 s boundary:** `MediaRecorderVoiceEngine.stop()` returns
+   *elapsed wall time*; `RecorderController.stop()` deletes the file if that
+   exceeds 60 000 ms (`RecorderController.kt:56-68`). A recording stopped by
+   the native limit callback can measure slightly over 60 s and be silently
+   discarded instead of becoming a draft. Needs media-duration-based
+   finalisation (the store already does this check) — flag for C2.
+7. **Store clean-up asymmetry:** `clear()` removes metadata only, leaving the
+   file; `cancel()` deletes the file only, leaving metadata. Until wired
+   together, either path orphans one half. `restore()` removes corrupt
+   metadata without deleting the (possibly valid) file.
+8. **Logout race + lifetime:** `AuthGateViewModel` builds a *new*
+   `VoiceDraftStore(context)` per sign-out; no barrier stops a recorder or
+   writer mid-clear, and failure is logged-and-continued with no marker or
+   startup retry. Session expiry bypasses the button path entirely.
+9. **FIFO/text risk (if proposal adopted):** changing the channel element
+   type touches the consumer loop and `retry()` — precisely the regression
+   surface §7 of the original plan exists to protect. Mitigation is the
+   Phase-2 diff checklist + text tests, not avoidance.
+10. **Branch reconciliation risk:** C2 must be rebased/merged onto the C1
+    base (or vice versa) before any combined gate means anything; shared-file
+    conflicts (`ChatModels`, `ChatThreadViewModel`, `strings.xml`,
+    `phase-6-progress.md`, `.github/workflows/phase6-head-gate.yml` — C2
+    carries its own edited copy) need owner-by-owner resolution, and the
+    combined test tally (≈301 + 26 by static count, *predicted*, unverified)
+    must be earned by an actual merged-tree gate run.
+
+### 0.7 Remaining blockers (responsible agent)
+
+| # | Blocker | Responsible | Blocks |
+|---|---|---|---|
+| B1 | Authoritative freeze decision (queue architecture §0.6#1, FA1, D1/D3/D4, F1 draft fate, poison policy) | **Agent 07** (owner where marked) | All integration |
+| B2 | Stable ID allocation at capture start + persistence through store metadata; `CapturedRecording`/`LocalVoiceDraft` schema + `Long→Int` duration | Maryam (C2) | F2/F7, key derivation, retry |
+| B3 | Store amendment: messageId keying, per-message path, `clear` = file+metadata, save/restore callers wired | Maryam (+Balkisu contract check) | Draft lifecycle, recovery |
+| B4 | `insertVoiceMessage` + flow orchestration ownership + outcome mapping (incl. FA1 if decided) | Balkisu (API), Agent 07 (ownership ruling) | C3 queue wiring |
+| B5 | `enqueueVoiceDraft` + reservation + `voiceSendStates` + optimistic/retry VM integration | Aslam (C3, post-freeze only) | End-to-end send |
+| B6 | Bubble voice mapping (`toBubbleUi`) + playback-state overlay definition | Balkisu (mapper) + Maryam (overlay) | Visible/playable voice rows |
+| B7 | Playback cache (account-scoped API/path decision, LRU, single-flight download, atomic rename) + controller resume/position state | Maryam | Playback retrieval |
+| B8 | Logout barrier/coordinator: leases, writer quiesce, marker, startup retry, session-expiry path | Maryam | Logout safety |
+| B9 | Recorder/permission/sampler wiring into thread VM/screen (currently zero call sites) | Maryam | Any real recording |
+| B10 | Branch reconciliation (C2 onto C1 base) + combined-tree gate | Maryam/Balkisu per MD direction; MD ruling on target branch | Any combined claim |
+| B11 | Live payload probe (A1 O2) + device checks | Stage D/E owners, post-integration | Live/device claims (currently none) |
+
+### 0.8 Recommended sequence after freeze (no step starts before B1)
+
+0. **Freeze issuance (Agent 07):** record decisions for §0.6#1, F1–F9, D1–D7
+   in the design/progress record; mark superseded parts of original §3/§4.
+1. **Branch reconciliation:** C2 onto C1 base; resolve shared-file conflicts
+   owner-by-owner; gate the merged tree (predicted ≈327 static tests —
+   actual count from the run annotation only). *Text paths re-verified here
+   first, before any new wiring.*
+2. **Identity + store schema (Maryam):** ID at capture start, store
+   keying/path/clear semantics per freeze; unit tests incl. save→restore
+   ID round-trip and clear-removes-both-halves.
+3. **Recorder wiring (Maryam):** permission composable call site, sampler
+   job lifecycle, `save` on finalise (never enqueue on persistence failure),
+   restore-on-open, 60 s media-duration finalisation fix (§0.6#6).
+4. **Insert + flow (Balkisu):** `insertVoiceMessage`, FA1 if decided,
+   outcome mapping tests (validation-before-network, mismatch, 409, 429).
+5. **Queue integration (Aslam/C3):** per frozen architecture only; text
+   diff checklist (original §7) applies unchanged; duplicate/reservation
+   and retry tests (same ID/key/immutable file).
+6. **Playback (Maryam):** cache + `download(path)` retrieval, resume/seek/
+   position, logout barrier (B8) — parallelisable with 5 after its API freeze.
+7. **Gate + Stage D input:** head-gate at integration head (actual counts),
+   regression markers for text/realtime/pagination, defects filed — live
+   probe and device checks only as separately authorised Stage D/E work.
+
+Required regression tests (in addition to each branch's existing suites):
+merged-tree full gate; text send/retry/reconnect-sweep unchanged;
+realtime text+voice payloads; history with a poison voice row (policy per
+freeze); ID/key/file identity across retry after failed insert;
+duplicate-enqueue rejection; confirmed-insert-before-delete ordering
+(fault injection at insert); store save/restore/clear round-trips;
+logout during active recording/download (barrier + marker + startup retry);
+cache account-isolation + eviction; 60 s boundary finalisation.
+
+### 0.9 Text-messaging protection — explicit confirmation
+
+Existing text messaging remains protected **on each branch separately**,
+by diff inspection in this review: C1 changed the text insert not at all
+(`MessageInsert` untouched, still `body: String`), kept the text realtime
+test passing with an added `audio == null` assertion, limited its VM diff
+to the null-body retry guard, and recorded a 301/301 gate including all
+pre-existing text tests. C2 changed the VM only by adding `ToggleVoicePlayback`
+to the existing `Unit` stub group, left all text intents/queue behaviour
+untouched, and its recorded 298-run at `9af6154` covered the 275-base text
+suite. **No combined-tree claim is made**: text protection for the merged
+tree must be re-earned at reconciliation step 1 above, and the original
+§7 diff checklist remains mandatory for the queue-touching step.
+**This review changed no application code, no queue code, no database or
+bucket configuration, and made no live/device claim.** Tests executed in
+this review: **none** (no Gradle build was run); checks were git
+fetch/log/diff, tree archival, symbol/usage search, and static `@Test`
+counts, with recorded CI runs cited as reported evidence only (§0.1).
 
 ---
 
