@@ -1,7 +1,7 @@
 # Phase 6 — Voice Messaging Technical Design (P6-B1)
 
 **Author:** Agent 07 (MD), on the P6-B1 assignment · **Date:** 2026-12-19
-**Status:** REVISED v1.1 (owner technical review 2026-12-19 — upsert/RLS correction applied) — **STOP: Stage C requires separate owner approval**
+**Status:** REVISED v1.2 (owner final §5 correction 2026-12-19 — concurrent-retry/409, SHA-256 integrity, single-flight applied) — **STOP: Stage C requires separate owner approval**
 **Inputs:** `phase-6-plan.md`, `phase-6-assignments.md`, A1 evidence (`phase-6-evidence/P6-A1.md`), A2 evidence (`phase-6-evidence/P6-A2.md`), docs/04 SCR-23, docs/05 §6, docs/09, docs/11.
 **Baseline:** `e0c922044f1d83a460f359ce4769c44eb8ef3d0e` · tests baseline **275 / 36 classes / 0 failures**.
 **Traceability rule:** every element below cites an A-evidence fact (A1/A2) or an owner doc. No invented APIs.
@@ -55,13 +55,28 @@ DRAFT ──send──► UPLOADING(progress) ──ok──► (message row) �
 row will use (idempotent by construction).
 
 **Send order (decided): UPLOAD → INSERT**
-1. validate (§8) → 2. **authenticated existence check** `exists(path)` / `info(path)`
-   (`BucketApi.kt:292/:283`, pinned 3.9.0 — served by the existing `chat_audio_read_member` SELECT
-   policy): **absent →** `uploadAsFlow` (progress → UPLOADING) with default `upsert = false` —
-   **`x-upsert` is never sent**; **present →** skip upload and reuse the object at the same
-   deterministic key (the recorded draft file is immutable after stop, so a reused object is
-   byte-identical by construction; `info()` size is compared defensively — any mismatch escalates
-   as a defect and is never overwritten, which would require an UPDATE policy we do not have)
+1. validate (§8) → **single-flight guard on `messageId`** (in-flight set in the thread VM — a
+   second send/retry for an id already transmitting is **ignored**, not queued twice; the FIFO
+   worker loop remains the only executor, `ChatThreadViewModel.kt:96`, and retries re-enter only
+   from FAILED, `:261`) →
+2. **authenticated existence check** `exists(path)` / `info(path)` (`BucketApi.kt:292/:283`, pinned
+   3.9.0 — served by the existing `chat_audio_read_member` SELECT policy):
+   - **absent →** `uploadAsFlow` (progress → UPLOADING) with default `upsert = false` — **`x-upsert`
+     is never sent**. **If the upload returns HTTP 409 “The resource already exists”** (ambiguous
+     timeout: the server committed an earlier attempt whose response the client never received —
+     docs standard-uploads §2) it is **not an unconditional failure**: **re-run the existence
+     check** — **present ⇒ treat as a concurrent successful upload** and continue to integrity
+     verification below; **still absent ⇒ genuine failure** → FAILED (retryable).
+   - **present → content-integrity verification (size alone is NOT proof — owner correction):**
+     `downloadAuthenticated(path)` (`BucketApi.kt:228`, existing SELECT policy) the stored bytes and
+     compare **SHA-256** (`java.security.MessageDigest`, platform — no new dependency) against the
+     SHA-256 of the immutable local draft file. **Match ⇒ reuse** the object (the downloaded bytes
+     are written to the local play-cache as a by-product; insert proceeds). **Mismatch ⇒ reject:**
+     FAILED + content-mismatch defect signal — never overwrite (would require an UPDATE policy we
+     do not have) and never insert a row pointing at unverified bytes. `info().size` may be logged
+     only as a fast-fail hint, never as identity proof: pinned `FileObjectV2` exposes
+     `size`/`etag`/`metadata` but **no content hash** (`FileObject.kt:56–74`, tag 3.9.0 — the etag
+     algorithm is server-defined and not comparable to a locally computed SHA-256).
    → 3. insert row with `audio_url = key`, `audio_duration_ms`, `audio_peaks`, `body = NULL`
    → 4. clear draft.
 - Why not insert-first: no UPDATE policy on `messages` exists to repair a row whose upload later
@@ -156,7 +171,7 @@ data class VoiceAudio(val url: String, val durationMs: Int, val peaks: List<Int>
 |---|---|---|---|
 | 1 | record 1–60 s | `voice recording produces file duration and peaks` · `auto stop fires at 60 seconds` · `recording under 1000 ms discarded silently` — `VoiceRecorderViewModelTest` (C2, fake engine) | record 5 s + record 65 s → auto-stop |
 | 2 | cancel discards | `cancel deletes draft file and emits no send` — `VoiceRecorderViewModelTest` (C2) | cancel → no bubble, no object (`storage.objects` count) |
-| 3 | secure upload | **required by owner review:** `first upload posts object when path is absent` · `retry after successful upload reuses existing object without re-uploading` · `retry after failed insert reuses existing object and inserts exactly once` — plus `upload failure leaves path absent so retry re-uploads` and `no request ever sets upsert/x-upsert` — all `VoiceSendFlowTest` (C1, fake storage) | SQL: object at `{conv}/{msg}.m4a`, bucket private (A1 §2) |
+| 3 | secure upload | **required by owner review:** `first upload posts object when path is absent` · `retry after successful upload reuses existing object without re-uploading` · `retry after failed insert reuses existing object and inserts exactly once` — plus `upload failure leaves path absent so retry re-uploads`, `no request ever sets upsert/x-upsert` — **owner final review:** `upload 409 after absent check re-checks and treats present as concurrent success` · `matching SHA-256 reuses object and inserts once` · `mismatched SHA-256 rejects reuse and fails without overwrite` · `second retry for an in-flight message id is ignored (single-flight)` — all `VoiceSendFlowTest` (C1, fake storage) | SQL: object at `{conv}/{msg}.m4a`, bucket private (A1 §2) |
 | 4 | recipient sees it | `voice message maps into recipient ui state with duration label` — `ChatThreadViewModelTest` (C3) | alice→bob scripted: bubble + `Voice message` preview |
 | 5 | realtime continues | `all existing tests stay green` (tally ≥275) + `voice insert payload maps through insertToMessage` — `RealtimeChatSourceTest` (C3) | run suite; live probe (A1 O2) |
 | 6 | playback | `play pause seek completion single active no autoplay pause on dispose` — `AudioPlaybackControllerTest` (C2, fake player) | device: play/pause/seek, switch bubbles |
