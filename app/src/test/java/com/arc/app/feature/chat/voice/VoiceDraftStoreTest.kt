@@ -34,7 +34,7 @@ class VoiceDraftStoreTest {
         val preferences = PreferenceDataStoreFactory.create(scope = scope, produceFile = { storeFile })
         val dir = File(context.cacheDir, "voice-drafts-test-${System.nanoTime()}").apply { mkdirs() }
         val file = recording(dir)
-        val store = VoiceDraftStore(preferences, dir) { 1_500L }
+        val store = VoiceDraftStore(preferences, dir, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
         try {
             store.save(metadata(file))
             assertEquals(file.canonicalFile, store.restore(user, thread)?.localPath?.canonicalFile)
@@ -51,7 +51,7 @@ class VoiceDraftStoreTest {
         val preferences = PreferenceDataStoreFactory.create(scope = scope, produceFile = { storeFile })
         val dir = File(context.cacheDir, "voice-drafts-test-${System.nanoTime()}").apply { mkdirs() }
         val outside = File.createTempFile("outside", ".m4a", context.cacheDir).apply { writeText("x") }
-        val store = VoiceDraftStore(preferences, dir) { 1_500L }
+        val store = VoiceDraftStore(preferences, dir, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
         try {
             try { store.save(metadata(outside)); fail("expected rejection") }
             catch (_: IllegalArgumentException) { }
@@ -69,7 +69,7 @@ class VoiceDraftStoreTest {
         val audio = File(root, "chat-audio/thread").apply { mkdirs() }
         File(audio, "message.m4a").writeText("cached")
         val unrelated = File(root, "unrelated").apply { writeText("keep") }
-        val store = VoiceDraftStore(preferences, drafts) { 1_500L }
+        val store = VoiceDraftStore(preferences, drafts, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
         try {
             store.save(metadata(recording))
             store.clearForLogout()
@@ -87,7 +87,7 @@ class VoiceDraftStoreTest {
         val preferences = PreferenceDataStoreFactory.create(scope = scope, produceFile = { storeFile })
         val dir = File(context.cacheDir, "voice-drafts-test-${System.nanoTime()}").apply { mkdirs() }
         val file = recording(dir)
-        val store = VoiceDraftStore(preferences, dir) { 1_500L }
+        val store = VoiceDraftStore(preferences, dir, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
         try {
             val initial = metadata(file)
             store.save(initial)
@@ -106,7 +106,7 @@ class VoiceDraftStoreTest {
         val preferences = PreferenceDataStoreFactory.create(scope = scope, produceFile = { storeFile })
         val dir = File(context.cacheDir, "voice-drafts-test-${System.nanoTime()}").apply { mkdirs() }
         val file = recording(dir)
-        val store = VoiceDraftStore(preferences, dir) { 1_500L }
+        val store = VoiceDraftStore(preferences, dir, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
         try {
             try { store.save(metadata(file).copy(messageId = "bad")); fail("expected rejection") }
             catch (_: IllegalArgumentException) { }

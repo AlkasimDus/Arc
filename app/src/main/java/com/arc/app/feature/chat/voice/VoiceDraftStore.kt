@@ -42,11 +42,13 @@ data class VoiceDraftMetadata(
 class VoiceDraftStore internal constructor(
     private val preferences: DataStore<Preferences>,
     private val draftDirectory: File,
+    private val keyValidator: VoiceKeyValidator,
     private val measureDuration: (File) -> Long?,
 ) {
-    @Inject constructor(@ApplicationContext context: Context) : this(
+    @Inject constructor(@ApplicationContext context: Context, keyValidator: VoiceKeyValidator) : this(
         context.applicationContext.voiceDraftPreferences,
         File(context.applicationContext.cacheDir, "voice-drafts"),
+        keyValidator,
         ::mediaDuration,
     )
 
@@ -66,6 +68,7 @@ class VoiceDraftStore internal constructor(
         val file = draft.localPath.canonicalFile
         draft.schemaVersion == 1 && canonicalUuid(draft.accountId) &&
             canonicalUuid(draft.conversationId) && canonicalUuid(draft.messageId) &&
+            keyValidator.isValid("${draft.conversationId}/${draft.messageId}.m4a") &&
             // No path segment may redirect out of the expected private tree.
             expected.canonicalFile == expected && file == expected &&
             file.isFile && file.length() in 1L..1_048_576L && draft.startedAtMs > 0 &&
