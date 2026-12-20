@@ -27,6 +27,8 @@ The following is a proposal only; it is **not frozen or implemented**. It keeps 
 ### 1. Local recorded-draft representation
 
 ```kotlin
+import java.io.File
+
 data class RecordedVoiceDraft(
     val conversationId: String,
     val messageId: String,
@@ -39,9 +41,9 @@ data class RecordedVoiceDraft(
 
 `localFile` is the staged file at the design location `cacheDir/voice-drafts/{conversationId}.m4a`; the DataStore metadata retains path, duration, start time, and message ID. This type is not `VoiceAudio`: `VoiceAudio.url` is the persisted private-bucket object key, whereas `RecordedVoiceDraft.localFile` is local input bytes.
 
-### 2. FIFO submission method
+### 2. FIFO submission method and proposed queue integration
 
-Proposed shared queue item and entry point (C3/Agent 07 to approve before implementation):
+The current implementation is `Channel<MessageDraft>(Channel.UNLIMITED)` with one `for (draft in sendQueue) transmitNow(draft)` consumer. Proposed replacement, pending Agent 07 agreement:
 
 ```kotlin
 sealed interface ChatSendCommand {
@@ -49,16 +51,49 @@ sealed interface ChatSendCommand {
     data class Voice(val draft: RecordedVoiceDraft) : ChatSendCommand
 }
 
-fun enqueueVoiceDraft(draft: RecordedVoiceDraft): Boolean
+private val sendQueue = Channel<ChatSendCommand>(Channel.UNLIMITED)
+
+fun enqueueVoiceDraft(draft: RecordedVoiceDraft): Boolean =
+    sendQueue.trySend(ChatSendCommand.Voice(draft)).isSuccess
 ```
 
-The method submits `ChatSendCommand.Voice(draft)` to the same single-consumer FIFO; `false` means the queue rejected the submission. Keep the current text channel semantics and one transmit worker. Generate/retain `messageId` before enqueue so the storage key and DB row share it.
+The current text enqueue becomes `sendQueue.trySend(ChatSendCommand.Text(draft))`. Keep one consumer and dispatch the sealed command there:
+
+```kotlin
+for (command in sendQueue) {
+    when (command) {
+        is ChatSendCommand.Text -> transmitNow(command.draft)
+        is ChatSendCommand.Voice -> transmitVoiceNow(command.draft)
+    }
+}
+```
+
+For the voice branch, preserve the existing local `messageId`, derive `key = "${draft.conversationId}/${draft.messageId}.m4a"`, validate the local file, then call `VoiceSendFlow.send(key, draft.localFile.readBytes())`. Its insert callback should call the *separate persisted insert API* below only after upload/reuse verification. Retry resubmits the same immutable local draft and ID; the existing single-flight guard continues to suppress a duplicate in-flight ID. This queue conversion and its call sites are proposals only—not implemented.
+
+Proposed repository boundary, also pending Agent 07 approval:
+
+```kotlin
+data class VoiceMessageInsert(
+    val id: String,
+    val conversationId: String,
+    val senderId: String,
+    val audio: VoiceAudio,
+)
+
+suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message>
+```
+
+This is intentionally distinct from `RecordedVoiceDraft`: the local file is input to upload; `VoiceAudio` contains the persisted object key and server metadata. The insert API must only be invoked from the verified-upload callback, send `body = NULL`, and map the returned row. It must not itself upload or bypass the single-flight/SHA checks.
 
 ### 3. Progress, success, and failure contract
 
 Proposed per-message UI state:
 
 ```kotlin
+enum class VoiceSendFailure {
+    VALIDATION, UPLOAD, CONTENT_MISMATCH, INSERT, DOWNLOAD,
+}
+
 sealed interface VoiceSendState {
     data object Queued : VoiceSendState
     data class Uploading(val bytesSent: Long?, val totalBytes: Long?) : VoiceSendState
@@ -69,7 +104,7 @@ sealed interface VoiceSendState {
 }
 ```
 
-The present `VoiceSendFlow` outcomes are `Uploaded`, `Reused(verifiedBytes)`, `ContentMismatch`, and `InFlight`; exceptions represent upload/download/insert failure at the caller. `VoiceStorageGateway.upload` currently has no progress callback, so byte counters are unavailable and should remain null/indeterminate until Agent 07 approves a progress-capable gateway change. A retry must reuse the same message ID/key and local draft.
+The present `VoiceSendFlow` outcomes are `Uploaded`, `Reused(verifiedBytes)`, `ContentMismatch`, and `InFlight`; exceptions represent upload/download/insert failure at the caller. `VoiceStorageGateway.upload` currently has no progress callback, so byte counters are unavailable and should remain null/indeterminate until Agent 07 approves a progress-capable gateway change. A retry must reuse the same message ID/key and local draft. This UI state contract is a proposal, not implemented.
 
 ### 4. Authenticated audio retrieval
 
