@@ -62,6 +62,7 @@ jobs:
             exit 1
           fi
           echo "Verified: HEAD == $ACTUAL (exact required SHA)"
+          echo "::notice title=SHA verified::$ACTUAL checked out and verified byte-for-byte"
           echo "Gate commit: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
           {
             echo "### Gate commit"
@@ -103,12 +104,13 @@ jobs:
           {
             echo "### Toolchain"
             echo "- JDK: \`$(java -version 2>&1 | head -1)\`"
-            echo "- Gradle: \`$(grep -m1E 'Gradle [0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt)\`"
+            echo "- Gradle: \`$(grep -m1E 'Gradle [0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt | head -1 || grep -m1E '[0-9]+\.[0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt | head -1 || echo unknown)\`"
             echo "- AGP: \`$(cat arc-build-evidence/agp-version.txt)\`"
             echo "- Kotlin: \`$(cat arc-build-evidence/kotlin-version.txt)\`"
             echo "- SDK platforms:"; sed -n 's/^  *//p' arc-build-evidence/gradle-version.txt | grep -i '^ *platform' || true
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=Toolchain::JDK=$(java -version 2>&1 | head -1) | Gradle=$(grep -m1E 'Gradle [0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt) | AGP=$(cat arc-build-evidence/agp-version.txt) | Kotlin=$(cat arc-build-evidence/kotlin-version.txt)"
+          GRADLE_VER="$(grep -m1E 'Gradle [0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt | head -1 || grep -m1E '[0-9]+\.[0-9]+\.[0-9]+' arc-build-evidence/gradle-version.txt | head -1 || echo unknown)"
+          echo "::notice title=Toolchain::JDK=$(java -version 2>&1 | head -1) | Gradle=$GRADLE_VER | AGP=$(cat arc-build-evidence/agp-version.txt) | Kotlin=$(cat arc-build-evidence/kotlin-version.txt)"
 
       - name: Capture environment snapshot
         shell: bash
@@ -124,18 +126,19 @@ jobs:
         shell: bash
         run: |
           set +e
-          mkdir -p /var/tmp/earena-build
+          mkdir -p /var/tmp/earena-build arc-build-evidence
           ./gradlew :app:compileDebugUnitTestKotlin --no-daemon --stacktrace --console=plain \
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
             | tee arc-build-evidence/gradle-compile.txt
           rc=${PIPESTATUS[0]}
-          echo "compile_exit=$rc" >> "$GITHUB_STEP_OUTPUT"
+          printf '%s\n' "$rc" > arc-build-evidence/compile-exit.txt
           echo "Compile step exit code: $rc"
           if [ "$rc" -ne 0 ]; then
-            echo "::error title=compileDebugUnitTestKotlin FAILED::exit code $rc — see tail in annotations"
-            tail -c 1200 arc-build-evidence/gradle-compile.txt | sed 's/^/  /' >> "$GITHUB_STEP_SUMMARY" || true
+            TAIL="$(tail -c 700 arc-build-evidence/gradle-compile.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=compileDebugUnitTestKotlin FAILED (exit $rc)::$TAIL"
+            { echo "### compileDebugUnitTestKotlin failure tail"; echo '```'; tail -c 1500 arc-build-evidence/gradle-compile.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
           fi
           exit "$rc"
 
@@ -145,18 +148,19 @@ jobs:
         shell: bash
         run: |
           set +e
-          mkdir -p /var/tmp/earena-build
+          mkdir -p /var/tmp/earena-build arc-build-evidence
           ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --console=plain \
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
             | tee arc-build-evidence/gradle-test.txt
           rc=${PIPESTATUS[0]}
-          echo "test_exit=$rc" >> "$GITHUB_STEP_OUTPUT"
+          printf '%s\n' "$rc" > arc-build-evidence/test-exit.txt
           echo "Test step exit code: $rc"
           if [ "$rc" -ne 0 ]; then
-            echo "::error title=testDebugUnitTest FAILED::exit code $rc — see tail in annotations"
-            tail -c 900 arc-build-evidence/gradle-test.txt | sed 's/^/  /' >> "$GITHUB_STEP_SUMMARY" || true
+            TAIL="$(tail -c 700 arc-build-evidence/gradle-test.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=testDebugUnitTest FAILED (exit $rc)::$TAIL"
+            { echo "### testDebugUnitTest failure tail"; echo '```'; tail -c 1500 arc-build-evidence/gradle-test.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
           fi
           exit "$rc"
 
@@ -165,8 +169,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          compile_exit="${{ steps.compile.outputs.compile_exit }}"
-          test_exit="${{ steps.test.outputs.test_exit }}"
+          compile_exit="$(cat arc-build-evidence/compile-exit.txt 2>/dev/null || true)"
+          test_exit="$(cat arc-build-evidence/test-exit.txt 2>/dev/null || true)"
           [ -z "$compile_exit" ] && compile_exit="not-run"
           [ -z "$test_exit" ] && test_exit="not-run"
           mkdir -p arc-build-evidence
@@ -228,6 +232,7 @@ jobs:
           else
             echo "No JUnit XML report files found"
             echo "No JUnit XML report files found" | tee arc-build-evidence/test-results.txt
+            echo "::warning title=no JUnit XML reports::testDebugUnitTest produced no XML files — compilation or setup likely blocked test execution; see failure tails"
           fi
 
       - name: Publish final gate verdict
@@ -235,8 +240,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          compile_exit="${{ steps.compile.outputs.compile_exit }}"
-          test_exit="${{ steps.test.outputs.test_exit }}"
+          compile_exit="$(cat arc-build-evidence/compile-exit.txt 2>/dev/null || true)"
+          test_exit="$(cat arc-build-evidence/test-exit.txt 2>/dev/null || true)"
+          [ -z "$compile_exit" ] && compile_exit="not-run"
+          [ -z "$test_exit" ] && test_exit="not-run"
           if [ "$compile_exit" = "0" ] && [ "$test_exit" = "0" ]; then
             {
               echo "## Gate verdict: PASS"
