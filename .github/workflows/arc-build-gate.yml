@@ -121,6 +121,31 @@ jobs:
           ls -la . > arc-build-evidence/workspace-root.txt || true
           ls -la app > arc-build-evidence/app-dir.txt || true
 
+      - name: Hydrate Robolectric offline jar cache (environment setup)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # app/build.gradle.kts forces robolectric.offline=true with
+          # robolectric.dependency.dir=/var/tmp/robolectric-deps (sandbox path).
+          # All 16 Robolectric test classes pin @Config(sdk = [34]); ENV-SETUP.md
+          # documents the required jar. Fetch it from Maven Central (CI-only
+          # environment hydration — no repo files are modified).
+          mkdir -p /var/tmp/robolectric-deps
+          JAR="android-all-instrumented-14-robolectric-10818077-i7.jar"
+          VER="14-robolectric-10818077-i7"
+          DEST="/var/tmp/robolectric-deps/${JAR}"
+          if [ ! -s "$DEST" ]; then
+            curl -fsSL --retry 3 --retry-delay 2 -o "$DEST" \
+              "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${VER}/${JAR}" \
+            || curl -fsSL --retry 3 --retry-delay 2 -o "$DEST" \
+              "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${VER}/${JAR}" \
+            || { echo "::warning title=robolectric hydration failed::could not download ${JAR} — Robolectric tests will fail until the cache is present"; rm -f "$DEST"; }
+          fi
+          ls -la /var/tmp/robolectric-deps/ | tee arc-build-evidence/robolectric-cache.txt
+          if [ -s "$DEST" ]; then
+            echo "::notice title=robolectric cache hydrated::${JAR} ($(wc -c < "$DEST") bytes) present in /var/tmp/robolectric-deps"
+          fi
+
       - name: gradle compileDebugUnitTestKotlin
         id: compile
         shell: bash
@@ -163,6 +188,103 @@ jobs:
             { echo "### testDebugUnitTest failure tail"; echo '```'; tail -c 1500 arc-build-evidence/gradle-test.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
           fi
           exit "$rc"
+
+      - name: Recover environment gaps and re-run failed commands (exact same commands)
+        id: recover
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p arc-build-evidence
+          REFRESHED=""
+
+          # (1) Discover ANY still-missing Robolectric jars from run-1 failure
+          # messages and fetch them from Maven Central.
+          NEED=0
+          FAILDL=0
+          for jar in $(grep -rhoE '/var/tmp/robolectric-deps/[A-Za-z0-9._-]+\.jar' \
+              /var/tmp/earena-build/*/test-results app/build/test-results 2>/dev/null | sort -u || true); do
+            [ -e "$jar" ] && continue
+            NEED=1
+            fname="$(basename "$jar")"
+            case "$fname" in
+              android-all-instrumented-*.jar) ver="${fname#android-all-instrumented-}"; ver="${ver%.jar}"; mpath="android-all-instrumented/${ver}" ;;
+              android-all-*.jar)              ver="${fname#android-all-}";            ver="${ver%.jar}"; mpath="android-all/${ver}" ;;
+              *) echo "::warning title=unknown missing jar::${fname} (not an android-all artifact — full list in artifact)"; continue ;;
+            esac
+            echo "fetching missing jar: ${fname}"
+            curl -fsSL --retry 3 --retry-delay 2 -o "$jar" \
+              "https://repo1.maven.org/maven2/org/robolectric/${mpath}/${fname}" \
+            || curl -fsSL --retry 3 --retry-delay 2 -o "$jar" \
+              "https://repo.maven.apache.org/maven2/org/robolectric/${mpath}/${fname}" \
+            || { FAILDL=1; echo "::error title=jar download failed::${fname}"; }
+          done
+          echo "missing_jars=${NEED} download_failures=${FAILDL}" | tee arc-build-evidence/robolectric-recovery.txt
+
+          # (2) If the compile step failed, re-run the EXACT same command once.
+          compile_exit="$(cat arc-build-evidence/compile-exit.txt 2>/dev/null || echo not-run)"
+          if [ "$compile_exit" != "0" ] && [ "$compile_exit" != "not-run" ]; then
+            cp arc-build-evidence/compile-exit.txt arc-build-evidence/compile-exit-run1.txt
+            echo "re-running compileDebugUnitTestKotlin (first run exit=${compile_exit})"
+            ./gradlew :app:compileDebugUnitTestKotlin --no-daemon --stacktrace --console=plain \
+              --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+              --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+              -Dorg.gradle.workers.max=2 \
+              2>&1 | tee arc-build-evidence/gradle-compile-rerun.txt
+            rc=${PIPESTATUS[0]}
+            printf '%s\n' "$rc" > arc-build-evidence/compile-exit.txt
+            REFRESHED="${REFRESHED} compile-rerun=${rc}(was ${compile_exit})"
+          fi
+
+          # (3) If jars were missing AND all downloads succeeded, re-run the
+          # EXACT same test command once.
+          test_exit="$(cat arc-build-evidence/test-exit.txt 2>/dev/null || echo not-run)"
+          if [ "$NEED" = "1" ] && [ "$FAILDL" = "0" ]; then
+            cp arc-build-evidence/test-exit.txt arc-build-evidence/test-exit-run1.txt
+            echo "re-running testDebugUnitTest after robolectric recovery (first run exit=${test_exit})"
+            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --console=plain \
+              --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+              --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+              -Dorg.gradle.workers.max=2 \
+              2>&1 | tee arc-build-evidence/gradle-test-rerun.txt
+            rc=${PIPESTATUS[0]}
+            printf '%s\n' "$rc" > arc-build-evidence/test-exit.txt
+            REFRESHED="${REFRESHED} test-rerun=${rc}(was ${test_exit})"
+          fi
+
+          echo "recovery_refreshed:${REFRESHED:- none}" | tee -a arc-build-evidence/exit-codes.txt
+          echo "::notice title=recovery::${REFRESHED:- nothing to re-run}"
+          exit 0
+
+      - name: Surface exact gradle failure details as annotations
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p arc-build-evidence
+          enc() { sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g'; }
+          for f in gradle-compile gradle-test gradle-compile-rerun gradle-test-rerun; do
+            [ -f "arc-build-evidence/${f}.txt" ] || continue
+            {
+              echo "### ${f} — failure markers"
+              echo '```'
+              grep -nE "FAILURE:|What went wrong|Caused by:|OutOfMemory|Could not receive|Could not complete|Connection reset|disappeared|Killed|hs_err" "arc-build-evidence/${f}.txt" | head -20 || echo "(no standard failure markers found)"
+              echo '```'
+              echo '```'
+              awk '/What went wrong/{flag=1} flag{print; c++} c>25{exit}' "arc-build-evidence/${f}.txt" || true
+              echo '```'
+            } > "arc-build-evidence/${f}-failure-detail.txt"
+            BLOCK="$(grep -A8 -E "FAILURE:|What went wrong" "arc-build-evidence/${f}.txt" | head -40 || true)"
+            if [ -n "$BLOCK" ]; then
+              TAIL="$(printf '%s' "$BLOCK" | head -c 1400 | enc)"
+              echo "::error title=${f}: failure detail::${TAIL}"
+            else
+              MARK="$(grep -E "OutOfMemory|Could not receive|Connection reset|disappeared|Killed" "arc-build-evidence/${f}.txt" | head -5 | enc || true)"
+              if [ -n "$MARK" ]; then
+                echo "::error title=${f}: abnormal termination::${MARK}"
+              fi
+            fi
+          done
 
       - name: Record exit codes and actual test results
         if: always()
@@ -211,6 +333,23 @@ jobs:
               echo "JUnit XML files: \`arc-build-evidence/reports/\` (artifact \`arc-gate-6df1452-evidence\`)"
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::notice title=actual test results::$RESULT"
+
+            MSGS="$(python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob('/var/tmp/earena-build/*/test-results/**/*.xml', recursive=True) or glob.glob('app/build/test-results/**/*.xml', recursive=True)
+          seen = []
+          for fn in files:
+              for fail in ET.parse(fn).getroot().iter('failure'):
+                  m = (fail.get('message') or (fail.text or '')).strip().replace('\n', ' ')[:200]
+                  if m and m not in seen:
+                      seen.append(m)
+          for m in seen[:6]:
+              print('-', m)
+          print(f'unique_failure_messages={len(seen)}')
+          PY
+            )"
+            echo "$MSGS" | tee arc-build-evidence/failure-messages.txt
+            echo "::notice title=failure messages::$(echo "$MSGS" | tr '\n' ' ' | head -c 900)"
 
             NAMES="$(python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET, io
