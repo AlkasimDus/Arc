@@ -83,7 +83,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage D — Integration
 
 ### P6-D1 · Agent 01 (Aisha) — End-to-end integration verification
-- **Status:** ASSIGNED (blocked on C1–C3)
+- **Status:** PREP ISSUED — Activation 12 (C1 review front-load: foundation pre-review + completion delta checklist, read-only) runs NOW in parallel; full D1 stays blocked on C1–C3
 - **Objective:** Prove the whole feature coexists with everything else.
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-D1.md`: full suite run (≥275, XML path + class count); scripted alice↔bob flow notes (send voice, receive, preview, read state); regression proof for text/realtime/pagination markers (grep evidence); APK gate per ENV-SETUP d8 v2 (md5 + initializer gate output) **only if** a build is required at this stage; list of any integration defects filed back to C-owners with IDs.
 - **Dependencies:** C1–C3 COMPLETED (MD-verified).
@@ -93,14 +93,14 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage E — Quality assurance (independent; parallel)
 
 ### P6-E1 · Agent 02 (Khadija) — Automated QA suite
-- **Status:** ASSIGNED (blocked on D1)
+- **Status:** PREP ISSUED — Activation 13 (C2 review front-load: foundation pre-review + completion delta checklist, read-only) runs NOW in parallel; full E1 stays blocked on D1
 - **Objective:** Independent test authorship (not the implementer's own tests).
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-E1.md` + test files: recording state machine incl. auto-stop/floor; draft save/restore/discard; upload progress + failure retry (fake storage); playback controller (single-active, dispose, no autoplay); validator voice limits (1–60 s, size, XOR body/audio at domain level); content states (recorder sheet, draft preview, audio bubble) — names listed upfront against plan §4.
 - **Acceptance criteria:** suite ≥275 + all new E-tests green; zero flakiness in 2 consecutive runs (evidence: two XML tallies).
 - **Must not modify:** production code (file defects to MD instead).
 
 ### P6-E2 · Agent 03 (Khalifa) — Security/failure/retention matrix
-- **Status:** ASSIGNED (blocked on D1)
+- **Status:** PREP ISSUED — Activation 14 (Phase 7 prerequisite audit + Phase 8 RLS/abuse matrix v2 DRAFT, read-only) runs NOW in parallel; full E2 stays blocked on D1
 - **Objective:** Attack and fail the feature independently.
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-E2.md`: cross-conversation/cross-user audio read deny-test via connector (raw SQL/API transcripts); write-ownership test (`owner` enforcement); "clients cannot delete audio" verification; upload/download failure injection results; permission-denial path result; offline/airplane scripted checks; retention conformance vs approved policy (Q1) or explicit "pending owner decision"; test-count evidence for suite runs.
 - **Acceptance criteria:** every §10 security item (4,8,10) has raw evidence; no production data modified (read-only + throwaway test objects only, cleaned up).

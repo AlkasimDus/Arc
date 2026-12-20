@@ -162,3 +162,45 @@ ARC PHASE 6 — AGENT 06 — C3 INTEGRATION ACTIVATION — issue ONLY when the p
 4. HARD RULES: same governance as every Stage C task (no migration/bucket/RLS, never upsert/x-upsert, >=275 and >= the combined pre-merge counts, four evidence categories, stop-and-report). Integration merges are performed by the MD under review unless the owner says otherwise.
 5. PUBLISH: docs/chat-build/phase-6-evidence/P6-C3.md (tests, exact CI counts + run IDs, diff stats) + status rows; set status to REVIEW and stop — you do not mark COMPLETED.
 ```
+
+---
+
+## Activation 12 — Agent 01 (Aisha) — C1 REVIEW FRONT-LOAD (parallel prep)
+
+```
+ARC PHASE 6 — AGENT 01 — C1 INDEPENDENT REVIEW, FRONT-LOADED (issued 2026-12-19 by Agent 07 to parallelize the pipeline).
+
+1. You are activated for READ-ONLY review prep + foundation pre-review. Purpose: when Agent 04 publishes C1 completion, only the delta needs checking — you front-load the rest now. Modify nothing except your own evidence file on your own branch arena/2a27fa16-first-repo.
+2. Sources (read-only): docs/chat-build/phase-6-interface-freeze.md + phase-6-design.md v1.2 from the publication branch (git fetch origin arena/7c78580b-first-repo; git show origin/arena/7c78580b-first-repo:<path>); C1 branch arena/af14acb5-first-repo at its current tip (record the exact SHA you reviewed; tip as of issue = 0332451, foundations tested at 40b391f).
+3. PART A — foundation pre-review NOW: verify against the freeze (sections 1, 2, 6-C1, 7): realtime voice mapping + XOR + poison-skip (RealtimeChatSource), nullable Message.body + text-retry guard (ChatThreadViewModel), audio columns in history/backfill/retry-by-id (SupabaseChatRepository), duration-less inbox label, Hilt singletons, strengthened-key-validator presence/absence (expected: still TODO = completion scope), no MessageDraft.audio removal yet (expected: completion scope), governance (no migration/bucket/RLS/upsert files — verify by diff), CI citations from run annotations only (run 50629865935 = files=39 total=301 passed=301 at 40b391f).
+4. PART B — completion delta checklist: build the exact PASS/FAIL items you will re-run when docs/chat-build/phase-6-evidence/P6-C1-completion.md appears (insertVoiceMessage, OD-3 single-flight amendment + its test, MessageDraft.audio retirement, canonical UUID validator, toBubbleUi voice mapping, text-path untouched). Leave result cells empty — do NOT review work that is not published.
+5. Publish: docs/chat-build/phase-6-evidence/P6-review-c1-agent01.md on YOUR branch (Part A results with file:line + run IDs; Part B checklist ready). Hard rules: no fixes, no code changes, no writes to any other branch, no claims without cited evidence, four evidence categories separate. Append a status row to your copy of phase-6-progress.md. STOP when published; wait for MD verdict.
+```
+
+---
+
+## Activation 13 — Agent 02 (Khadija) — C2 REVIEW FRONT-LOAD (parallel prep)
+
+```
+ARC PHASE 6 — AGENT 02 — C2 INDEPENDENT REVIEW, FRONT-LOADED (issued 2026-12-19 by Agent 07 to parallelize the pipeline).
+
+1. You are activated for READ-ONLY review prep + foundation pre-review of Agent 05's C2 work. Modify nothing except your own evidence file on your own branch arena/81445875-first-repo.
+2. Sources (read-only): freeze record + design v1.2 via git show from origin/arena/7c78580b-first-repo; C2 branch arena/eccb62ea-first-repo at a RECORDED SHA (tip as of issue = 502fd83; her work advances as you read — always record the SHA you reviewed and re-verify tip at completion time).
+3. PART A — foundation pre-review NOW vs freeze sections 1, 2, 4, 6-C2, 7: recorder engine + RecorderController state machine, WaveformSampler bounds (120x0.5s, 0..1000), permission flow + gate, AudioPlaybackController + MediaPlayer engine, VoiceDraftStore versioned metadata + phases (7edfcc0), Hilt singleton + AuthGate ad-hoc removal, VoiceObjectReader seam, Amendment A1 VoiceKeyValidator seam + TEMP binding comment (section 8 — verify present if she has added it, else record as expected-remaining), manifest = RECORD_AUDIO only, gate workflow permissions contents:read + 0 secrets, governance (no DB/policy files), CI from run annotations only (50647213700 = files=43 total=303 passed=303 at 7edfcc0; 50650228461 = 303/303 at 502fd83).
+4. PART B — completion delta checklist: exact PASS/FAIL items for when P6-C2-completion.md appears (recorder wiring incl. <1s discard + auto-stop, messageId allocated at recording start and stable across retry, playback wiring real — no Unit stubs, peaks populated, cache + lifecycle coordinator per section 4, OD-8 fault-injection tests present and meaningful, OD-5 null counters never rendered). Leave result cells empty until her completion is published.
+5. Publish: docs/chat-build/phase-6-evidence/P6-review-c2-agent02.md on YOUR branch. Hard rules: no fixes, no code changes, no writes to other branches, cited evidence only, four categories separate. Append a status row to your copy of phase-6-progress.md. STOP when published; wait for MD verdict.
+```
+
+---
+
+## Activation 14 — Agent 03 (Khalifa) — PHASE 7/8 PRE-FLIGHT (parallel prep)
+
+```
+ARC PHASE 6 — AGENT 03 — PHASE 7 + PHASE 8 PRE-FLIGHT (issued 2026-12-19 by Agent 07 to parallelize the pipeline).
+
+1. You are activated for READ-ONLY pre-flight of the NEXT two phases so they start without lead time. Modify nothing except your two evidence files on your own branch arena/3d75d491-first-repo. No code, no database writes, no live changes; Supabase connector (if used) strictly read-only SELECT.
+2. PART 1 — Phase 7 (Push notifications/FCM) prerequisite audit → docs/chat-build/phase-6-evidence/P6-prep-phase7-agent03.md: (a) confirm google-services.json presence/absence in the repo (expected ABSENT — verified by MD 2026-12-19) and write the exact OWNER checklist: Firebase project creation, json commit-vs-gitignore decision (docs say PO decides), any Phase-1 device-token table status; (b) inventory notification surfaces from docs/04 SCR-17/20 and docs/09 (dedup per message id, sender-never-notified, foreground suppress, deep link chat/{conversationId} through ArcAppShell, lock-screen privacy per Phase 0 answer); (c) list the server-side send options Phase 7 must choose ONE of (database webhook / Edge Function / Supabase-native) with dedup + quiet-hours requirements quoted from the phase file — do NOT choose; (d) test matrix skeleton (the manual matrix the phase gate requires).
+3. PART 2 — Phase 8 (Security & privacy enforcement) RLS/abuse test-matrix v2 DRAFT → docs/chat-build/phase-6-evidence/P6-prep-phase8-agent03.md: every row from phase-8.md scope 1–5 as an executable checklist with: exact SQL/test to run later, expected result, evidence slot (empty), plus voice-specific rows from the freeze (folder1=conversation-id read rule, path-gated cross-conversation access, no UPDATE/DELETE ⇒ client cannot alter audio, OD-1 path). Draft only — execution happens in Phase 8 after Phase 7, with real output recorded then.
+4. Ground rules: every claim cites file:line or the phase/section it came from; distinguish FACT vs TODO; do not invent Firebase config, RPC names, or policy text; if a required input is missing, list it as an OWNER/BLOCKED item rather than guessing.
+5. STOP when both files are published on your branch; append a status row to your copy of phase-6-progress.md; wait for MD review. You are not authorized to start Phase 7 or Phase 8 implementation.
+```
