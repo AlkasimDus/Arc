@@ -2,6 +2,8 @@ package com.arc.app.feature.chat.data
 
 import com.arc.app.feature.chat.domain.Message
 import com.arc.app.feature.chat.domain.MessageStatus
+import com.arc.app.feature.chat.domain.VoiceAudio
+import com.arc.app.feature.chat.domain.validateVoice
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.PostgresAction
@@ -314,7 +316,20 @@ internal fun insertToMessage(record: JsonObject): Message? {
     val id = record.string("id") ?: return null
     val conversationId = record.string("conversation_id") ?: return null
     val senderId = record.string("sender_id") ?: return null
-    val body = record.string("body") ?: return null
+    val body = record.string("body")
+    val audioUrl = record.string("audio_url")
+    val audio = if (audioUrl != null) {
+        val durationMs = record.string("audio_duration_ms")?.toIntOrNull() ?: return null
+        val peaks = record.intList("audio_peaks") ?: return null
+        if (audioUrl != "$conversationId/$id.m4a") return null
+        if (validateVoice(durationMs, 0L, peaks, audioUrl) != null) return null
+        VoiceAudio(url = audioUrl, durationMs = durationMs, peaks = peaks)
+    } else {
+        null
+    }
+    // Preserve XOR semantics: text rows need a body; voice rows have NULL body
+    // plus complete audio metadata. Malformed/ambiguous rows remain poison-skipped.
+    if ((body == null) == (audio == null)) return null
     val createdAt = record.string("created_at")?.let(::parseIso8601) ?: return null
     return Message(
         id = id,
@@ -323,7 +338,15 @@ internal fun insertToMessage(record: JsonObject): Message? {
         body = body,
         createdAt = createdAt,
         status = MessageStatus.SENT,
+        audio = audio,
     )
+}
+
+private fun JsonObject.intList(key: String): List<Int>? {
+    val elements = this[key] as? kotlinx.serialization.json.JsonArray ?: return null
+    return elements.map { element ->
+        runCatching { element.jsonPrimitive.content.toInt() }.getOrNull() ?: return null
+    }
 }
 
 private fun JsonObject.string(key: String): String? {

@@ -7,11 +7,13 @@ import com.arc.app.feature.chat.domain.Conversation
 import com.arc.app.feature.chat.domain.Message
 import com.arc.app.feature.chat.domain.MessageDraft
 import com.arc.app.feature.chat.domain.MessageStatus
+import com.arc.app.feature.chat.domain.VoiceAudio
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.CancellationException
@@ -53,12 +55,15 @@ private data class ConversationInsert(
 )
 
 @Serializable
-private data class MessageRow(
+internal data class MessageRow(
     @SerialName("id") val id: String,
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("sender_id") val senderId: String,
-    @SerialName("body") val body: String,
+    @SerialName("body") val body: String?,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("audio_url") val audioUrl: String? = null,
+    @SerialName("audio_duration_ms") val audioDurationMs: Int? = null,
+    @SerialName("audio_peaks") val audioPeaks: List<Int>? = null,
 )
 
 /** Insert payload — `created_at` comes from the server default (docs/09 §4). */
@@ -136,7 +141,7 @@ class SupabaseChatRepository @Inject constructor(
         afterCreatedAt: Long?,
         limit: Int,
     ): AppResult<List<Message>> = try {
-        val rows = supabase.from("messages").select {
+        val rows = supabase.from("messages").select(columns = MESSAGE_COLUMNS) {
             filter {
                 eq("conversation_id", conversationId)
                 if (beforeCreatedAt != null) {
@@ -265,7 +270,7 @@ class SupabaseChatRepository @Inject constructor(
 
     private suspend fun fetchMessageById(id: String): AppResult<Message> = try {
         val row = supabase.from("messages")
-            .select { filter { eq("id", id) } }
+            .select(columns = MESSAGE_COLUMNS) { filter { eq("id", id) } }
             .decodeSingleOrNull<MessageRow>()
         if (row != null) AppResult.Success(row.toDomain())
         else AppResult.Failure(AppError.Unknown)
@@ -331,15 +336,30 @@ class SupabaseChatRepository @Inject constructor(
         unreadCount = unreadCount.toInt(),
     )
 
-    private fun MessageRow.toDomain(): Message = Message(
-        id = id,
-        conversationId = conversationId,
-        senderId = senderId,
-        body = body,
-        createdAt = parseIso8601(createdAt) ?: 0L,
-        status = MessageStatus.SENT, // row exists → delivered; READ derived in mapper
-    )
 }
+
+internal fun MessageRow.toDomain(): Message = Message(
+    id = id,
+    conversationId = conversationId,
+    senderId = senderId,
+    body = body,
+    createdAt = parseIso8601(createdAt) ?: 0L,
+    status = MessageStatus.SENT, // row exists → delivered; READ derived in mapper
+    audio = audioUrl?.let { key ->
+        VoiceAudio(
+            url = key,
+            durationMs = requireNotNull(audioDurationMs) { "voice row missing audio_duration_ms" },
+            peaks = requireNotNull(audioPeaks) { "voice row missing audio_peaks" },
+        )
+    },
+)
+
+/** Explicit selection for history/backfill and retry-by-id; includes all voice columns. */
+internal val MESSAGE_COLUMN_NAMES = listOf(
+    "id", "conversation_id", "sender_id", "body", "created_at",
+    "audio_url", "audio_duration_ms", "audio_peaks",
+)
+private val MESSAGE_COLUMNS = Columns.list(*MESSAGE_COLUMN_NAMES.toTypedArray())
 
 /** ISO-8601 with zone — tolerant of sub-second precision (pure, tested). */
 internal fun parseIso8601(raw: String): Long? {

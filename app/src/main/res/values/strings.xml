@@ -113,6 +113,7 @@
     <string name="chat_search_clear">Clear search</string>
     <string name="chat_time_yesterday">Yesterday</string>
     <string name="chat_voice_preview">Voice message (%1$s)</string>
+    <string name="chat_voice_message">Voice message</string>
     <string name="chat_conversation_open">Open conversation with %1$s</string>
     <string name="chat_unread_count">%1$d unread messages</string>
     <string name="chat_thread_hint">Message</string>

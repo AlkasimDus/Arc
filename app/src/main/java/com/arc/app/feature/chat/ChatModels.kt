@@ -51,6 +51,8 @@ data class ChatConversationUi(
     val previewGlyph: StatusGlyph = StatusGlyph.NONE,
     /** Non-null → preview renders mic icon + `Voice message (m:ss)`. */
     val voiceDurationLabel: String? = null,
+    /** True when chat_inbox() has a timestamp but NULL preview (voice, no RPC change). */
+    val isVoicePreview: Boolean = false,
     val timeLabel: String,
     val unreadCount: Int = 0,
 )
