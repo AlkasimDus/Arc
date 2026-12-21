@@ -28,6 +28,8 @@ jobs:
     name: Assemble and verify debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      APK_PATH: /var/tmp/earena-build/app/outputs/apk/debug/app-debug.apk
 
     steps:
       - name: Checkout triggering head
@@ -95,7 +97,7 @@ jobs:
           BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
         run: |
           set -euo pipefail
-          apk='app/build/outputs/apk/debug/app-debug.apk'
+          apk="$APK_PATH"
           if [[ ! -s "$apk" ]]; then
             echo "::error title=APK file missing::Expected a non-empty $apk after assembleDebug."
             exit 1
@@ -122,7 +124,7 @@ jobs:
           BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
         run: |
           set -euo pipefail
-          apk='app/build/outputs/apk/debug/app-debug.apk'
+          apk="$APK_PATH"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-signature.txt
           if ! grep -Fq 'CN=Android Debug' /tmp/apk-signature.txt; then
             echo "APK signature is valid but is not the Android debug certificate."
@@ -142,13 +144,16 @@ jobs:
           SIGNER_SHA256: ${{ steps.signature.outputs.signer_sha256 }}
         run: |
           set -euo pipefail
-          apk='app/build/outputs/apk/debug/app-debug.apk'
+          apk="$APK_PATH"
           source_sha="$(git rev-parse HEAD)"
           test "$source_sha" = "$GITHUB_SHA"
-          sha="$(sha256sum "$apk" | cut -d' ' -f1)"
-          size="$(stat -c%s "$apk")"
+          staged_apk='Arc-0.1.0-debug.apk'
+          staged_info='Arc-0.1.0-debug-build-info.txt'
+          cp "$apk" "$staged_apk"
+          sha="$(sha256sum "$staged_apk" | cut -d' ' -f1)"
+          size="$(stat -c%s "$staged_apk")"
           printf '%s\n' \
-            "APK: app-debug.apk" \
+            "APK: $staged_apk" \
             "Source commit: $source_sha" \
             "Package: com.arc.app" \
             "Signature: verified Android debug certificate" \
@@ -157,7 +162,7 @@ jobs:
             "APK size (bytes): $size" \
             "APK SHA-256: $sha" \
             "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            > app/build/outputs/apk/debug/apk-build-info.txt
+            > "$staged_info"
 
           {
             echo "### APK verification"
@@ -167,7 +172,7 @@ jobs:
             echo "- Signer certificate SHA-256: $SIGNER_SHA256"
             echo "- Size: ${size} bytes"
             echo "- APK SHA-256: $sha"
-            echo "- File: app-debug.apk"
+            echo "- File: $staged_apk"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload installable APK
@@ -175,7 +180,7 @@ jobs:
         with:
           name: eArena-debug-apk
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/debug/apk-build-info.txt
+            Arc-0.1.0-debug.apk
+            Arc-0.1.0-debug-build-info.txt
           if-no-files-found: error
           retention-days: 30
