@@ -61,13 +61,13 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Evidence:** `docs/chat-build/phase-6-evidence/P6-C1.md` (test names, tally, diff stats).
 
 ### P6-C2 · Agent 05 (Maryam) — Capture & playback UI
-- **Status:** FOUNDATIONS MD-REVIEWED PASS (2026-12-19) — **COMPLETION ISSUED: Activation 8** per `phase-6-interface-freeze.md` §6 (work delivered on `eccb62ea`)
+- **Status:** COMPLETED — C2 implementation and evidence verified at head `631569b805e4d50901bc45992dfddaf395a70e7e` (head-gate run `50809065757`); C3 remains behind its separate owner gate. See `phase-6-evidence/P6-C2-completion.md`.
 - **Objective:** Recorder + player client features per design + docs/04 SCR-23 + docs/05 §6.
 - **Deliverables (commits):** RECORD_AUDIO manifest + runtime permission flow (rationale + Settings deep link); recorder sheet state machine (start/cancel/lock/send, timer, live amplitude, 60 s auto-stop, <1 s discard); draft persistence; `AudioBubble` (play/pause, scrubber, duration, waveform from peaks, single-concurrent playback, pause-on-dispose, no autoplay); playback controller behind an interface with a fake for tests; VM tests + content state tests.
 - **Dependencies:** B1 approved; C1 model fields (or B1-defined contract).
 - **Acceptance criteria:** suite ≥275 incl. new VM/content tests; no UI redesign outside spec'd components; strings via `stringResource`; icons = existing custom glyphs (no new icon deps).
 - **Must not modify:** repository/DB files, existing bubble/input-bar layouts beyond the spec'd mic↔voice states, docs.
-- **Evidence:** `docs/chat-build/phase-6-evidence/P6-C2.md`.
+- **Evidence:** `docs/chat-build/phase-6-evidence/P6-C2-completion.md`.
 
 ### P6-C3 · Agent 06 (Aslam) — Message integration
 - **Status:** ASSIGNED — interfaces FROZEN 2026-12-19 (`phase-6-interface-freeze.md`); **execution requires separate OWNER AUTHORIZATION** (Activation 11 staged, do not issue yet)
@@ -125,8 +125,8 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 | P6-A2 | 02 Khadija | A | COMPLETE (MD-reviewed 2026-12-19) | `phase-6-evidence/P6-A2.md` |
 | P6-B1 | 03 Khalifa | B | REVIEW — awaiting owner approval (STOP) | `phase-6-design.md` |
 | P6-C1 | 04 Balkisu | C | ASSIGNED (blocked: B1 approval) | — |
-| P6-C2 | 05 Maryam | C | ASSIGNED (blocked: B1 approval) | — |
-| P6-C3 | 06 Aslam | C | ASSIGNED (blocked: C1+C2) | — |
+| P6-C2 | 05 Maryam | C | COMPLETED (C2 implementation + evidence; C3/Phase 6 gates separate) | `phase-6-evidence/P6-C2-completion.md` |
+| P6-C3 | 06 Aslam | C | ASSIGNED — execution blocked on explicit owner `execute` or `skip`; no C3 work authorized | `phase-6-interface-freeze.md` §6 |
 | P6-D1 | 01 Aisha | D | ASSIGNED (blocked: C1–C3) | — |
 | P6-E1 | 02 Khadija | E | ASSIGNED (blocked: D1) | — |
 | P6-E2 | 03 Khalifa | E | ASSIGNED (blocked: D1) | — |
