@@ -105,7 +105,7 @@ class FileVoicePlaybackCache internal constructor(
         val admission = lifecycle.acquireWriter(accountId, worker)
         val writerLease = (admission as? VoiceLeaseResult.Granted)?.lease
             ?: return VoiceCacheResult.Failed(VoiceCacheFailure.SESSION_CLOSED)
-        try {
+        return try {
             val admittedSession = lifecycle.state.value as? VoiceSessionState.Open
                 ?: return VoiceCacheResult.Failed(VoiceCacheFailure.SESSION_CLOSED)
             if (admittedSession.accountId != accountId || accountProvider.currentAccountId() != accountId) {
