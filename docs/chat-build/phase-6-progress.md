@@ -131,3 +131,5 @@
 | 2026-12-20 | Agent 01 independent C1 foundation pre-review at `0332451ad5b05bac9fbcfcd764b17208bf5e0864`; freeze/design read at publication `f8099615e07963f98449332c1a9de968b8e253c0`; CI annotation run `50629865935` at `40b391f` | PRE-REVIEW published: `phase-6-evidence/P6-review-c1-agent01.md`; expected completion gaps and delta checklist recorded; no completion verdict; awaiting MD |
 
 | 2026-12-20 | ALK-16 Part A | 01 Aisha | AUDIT REPORTED; Part B STAGED | Read-only Stage-1 C1-side merge audit | `phase-6-evidence/P6-review-c1-agent01.md` | `1d72a1a`, CI 50682879784 / 50682879752 | C1 completion awaits MD publication confirmation | no fixes or independent tests | MD decision | Part B pending |
+
+| 2026-12-20 | ALK-16 Part B | 01 Aisha | REVIEW REPORTED | Independent C1 completion delta review | `phase-6-evidence/P6-review-c1-agent01.md` | `ce14594`, CI 50696659770 303/303 | frozen RecordedVoiceDraft allocation discrepancy; MD verdict pending | no fixes or independent tests | MD | review verdict |

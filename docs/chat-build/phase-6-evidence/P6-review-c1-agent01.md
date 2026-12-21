@@ -82,3 +82,35 @@ When `docs/chat-build/phase-6-evidence/P6-C1-completion.md` is published, fetch 
 **NOT RUN:** no device/emulator verification or functional playback/recording claim.
 
 **Part A conclusion:** examined preservation checks pass with the CI rerun and governance limitations above. **Part B remains staged:** C1 branch still at `0332451` at this audit; no completion report or completion verdict is asserted. Await MD confirmation of publication before executing the existing delta checklist.
+
+## ALK-16 Part B — C1 completion independent delta review
+
+**Review snapshots:** C1 base `0332451ad5b05bac9fbcfcd764b17208bf5e0864`, implementation `f5b600eda16172ec852d78640a3a483bbda83b78`, fixture fixes `fd2ec4f551eb08f342343ba6272b53ab6fcafbbc` and `a3a3c836789d51ba242e1d1badf15e9618e34f5e`, report/head `ce145943251242433eeec5dd6036b468434c21e8`. Diff `0332451..ce14594`: 11 files, +180/−43. File:line citations below refer to `ce14594` unless explicitly marked. Compared against publication freeze `origin/arena/7c78580b-first-repo:docs/chat-build/phase-6-interface-freeze.md` (fetched snapshot); all review is static except separately cited CI.
+
+### 1. Static source and diff evidence
+
+| Item | Verdict | Evidence and limitation |
+|---|---|---|
+| Voice insert | **PASS (static)** | `app/src/main/java/com/arc/app/feature/chat/data/ChatRepository.kt:14–19,54–55`; `SupabaseChatRepository.kt:78–86,282–300,302–307`: identity + audio columns, null body, selected row mapped, 409 refetch by ID; cancellation rethrown. This checks the requested shape/control flow, not a live database transaction or identity verification of a conflicting row. No dedicated voice-insert/409 test was identified in this delta. |
+| OD-3 single flight | **PASS (specified behavior, static)** | `data/VoiceSendFlow.kt:81–107`: reservation covers ensure/upload and callback and releases in finally; `test/.../data/VoiceSendFlowTest.kt:208–229` holds first insert open and asserts second is `InFlight` without calling its insert. Test does not exercise cancellation while release is contended; `release` acquires a suspending mutex in a cancelled context (`VoiceSendFlow.kt:91–92,106–107`), so cancellation under lock contention merits follow-up; not established as an observed failure. |
+| OD-2 draft field | **PASS for requested retirement; contract conflict flagged** | `domain/ChatDomain.kt:35–56` retains `Message.audio`, removes `MessageDraft.audio`; `test/.../domain/VoiceDomainTest.kt:87–96` updates domain test. **Open contract discrepancy:** freeze §2 lines 32–40 explicitly labels `RecordedVoiceDraft` “C1 completion defines it”, but `git grep 'RecordedVoiceDraft' ce14594 -- app/src` returns no matches; freeze §6 line 120 and Activation 7 scope enumerate completion work without that type. MD must adjudicate the conflicting allocation and ensure the handoff type exists before C3; no change made here. |
+| Key validator | **PASS for C1 implementation / integration binding pending** | `domain/VoiceDomain.kt:53–65,68–84` enforces one slash, `.m4a`, fixed-format UUID segments (case-insensitive) and uses validator in `validateVoice`; `data/RealtimeChatSource.kt:315–325` reuses validation. `test/.../domain/VoiceDomainTest.kt:49–57` covers valid and malformed keys. This does not establish C2's later integration binding (freeze §8). |
+| Voice bubble | **PASS (static and test presence)** | `domain/ChatDomain.kt:296–310` maps audio to `ChatVoiceUi`, duration and clamped normalized peaks; `test/.../domain/VoiceDomainTest.kt:60–70` checks `0:06` and `[0,0.5,1]`. No playback or device claim. |
+| Text insert path | **PASS (diff)** | `git diff 0332451..ce14594 -- app/src/main/java/com/arc/app/feature/chat/data/SupabaseChatRepository.kt` shows separate added voice row and method, with no edits to `MessageInsert` at `:69–76` or `sendMessage` at `:254–280`. This is not proof of all text UI behavior at runtime. |
+| Governance | **PASS for inspected delta, bounded** | `git diff --name-status 0332451..ce14594` has 10 Kotlin source/test files and one evidence document; no migration, bucket, RLS or policy file. Inspection of added production lines found no upsert/x-upsert call. No server-state or live-policy verification claimed. |
+
+**Finding for MD:** the frozen §2 assigns the queue-handoff `RecordedVoiceDraft` definition to C1, but it is absent at the reviewed head and omitted from the §6/Activation 7 list. This is an unresolved contract/scope discrepancy, not permission for the reviewer to implement it. The single-flight cancellation concern above is a static risk requiring confirmation, not a reproduced defect.
+
+### 2. Automated test evidence
+
+GitHub Actions [run 50696659770](https://github.com/AlkasimDus/First-repo/actions/runs/50696659770), job/check `156435942614`, reports checkout `a3a3c836789d51ba242e1d1badf15e9618e34f5e`, **files=39 total=303 passed=303 failed=0 errors=0 skipped=0**, `compile=0 test=0`, nothing to re-run, per check annotations. The reviewed head `ce14594` adds the completion report after this tested code head (`git diff --name-status a3a3c83 ce14594` is documentation only). Reviewer did not run tests independently; counts describe the CI aggregate rather than proof of live behavior.
+
+### 3. Live/scripted backend evidence
+
+**NOT RUN** — no live insert/409, storage, RLS or backend checks; no backend modifications.
+
+### 4. Physical-device evidence
+
+**NOT RUN** — no device/emulator recording, rendering or playback verification.
+
+**Disposition:** checklist items pass within their stated static limits, but the `RecordedVoiceDraft` allocation discrepancy is escalated to MD; no independent end-to-end C1 acceptance or integration verdict claimed. Stop and await MD verdict.
