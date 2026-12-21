@@ -1,0 +1,106 @@
+# Build an installable, debug-signed APK for the active Phase 6 branch.
+# This is separate from the test gates: no deployment or backend work occurs.
+name: Debug APK build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'arena/7c78580b-first-repo'
+    paths:
+      - '.github/workflows/apk-debug-build.yml'
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debug-apk-arena-7c78580b-first-repo
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Assemble and verify debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout triggering head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Verify checked-out SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='${{ github.sha }}'
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$expected"
+          echo "Verified exact build head: $actual"
+          echo "### Build head: $actual" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --list_installed
+
+      - name: Assemble debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug \
+            --no-daemon --no-watch-fs --max-workers=2 \
+            --stacktrace --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+
+      - name: Verify package, signature, and checksum
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk='app/build/outputs/apk/debug/app-debug.apk'
+          test -s "$apk"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
+          grep -q "package: name='com.arc.app'" /tmp/apk-badging.txt
+          grep -q "application-label:'Arc'" /tmp/apk-badging.txt
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-signature.txt
+          sha256sum "$apk" | tee /tmp/apk-sha256.txt
+          size="$(stat -c%s "$apk")"
+          sha="$(cut -d' ' -f1 /tmp/apk-sha256.txt)"
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "### APK verification"
+            echo "- Package: com.arc.app"
+            echo "- Label: Arc"
+            echo "- Signature: debug signature verified"
+            echo "- Size: ${size} bytes"
+            echo "- SHA-256: ${sha}"
+            echo "- File: app-debug.apk"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: eArena-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
