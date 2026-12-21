@@ -277,7 +277,7 @@ class DefaultVoiceLifecycleCoordinator @Inject internal constructor(
         }
 
         var leaseGranted = false
-        try {
+        return try {
             if (!admitted.await()) return VoiceLeaseResult.SessionClosed
             leaseGranted = true
             VoiceLeaseResult.Granted(object : VoiceWriterLease {
