@@ -179,7 +179,10 @@ class VoiceLifecycleCoordinatorTest {
     }
 
     @Test fun `caller identity mismatch cannot open another account`() = runTest {
-        val fixture = fixture(ApplicationProvider.getApplicationContext()) { account }
+        val fixture = fixture(
+            ApplicationProvider.getApplicationContext(),
+            currentAccount = { account },
+        )
         try {
             assertFalse(fixture.coordinator.openSession(otherAccount))
             assertEquals(VoiceSessionState.Closed, fixture.coordinator.state.value)
