@@ -1,8 +1,8 @@
 # P6-C2 Completion Evidence — Capture, Playback, Drafts & Lifecycle
 
-**Task:** P6-C2 · Capture and playback UI, draft persistence, and voice-session lifecycle  
-**Implementation:** C2 changes integrated on `arena/7c78580b-first-repo`  
-**Validated source head:** `631569b805e4d50901bc45992dfddaf395a70e7e`  
+**Task:** P6-C2 · Capture and playback UI, draft persistence, and voice-session lifecycle
+**Implementation:** C2 changes integrated on `arena/7c78580b-first-repo`
+**Validated source head:** `631569b805e4d50901bc45992dfddaf395a70e7e`
 **Evidence status:** **C2 implementation and automated-test gate passed.** This is not whole-Phase-6 acceptance and does not authorize C3 or Phase 7.
 
 ## 1. Scope and implementation evidence
