@@ -11,7 +11,7 @@ data class ChatVoiceUi(
     val durationLabel: String,
     /** Normalised waveform peaks 0..1 (from `messages.audio_peaks`). */
     val peaks: List<Float>,
-    /** Playback progress 0..1. */
+    /** Playback playhead 0..1; this is not upload-byte progress. */
     val progress: Float = 0f,
     val isPlaying: Boolean = false,
 )

@@ -1,6 +1,9 @@
 package com.arc.app.feature.chat
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -229,6 +232,49 @@ class ChatThreadContentTest {
         assertTrue(captured.any { it is ChatThreadIntent.ToggleVoicePlayback })
         compose.onNodeWithText("0:06").assertExists()
         compose.onNodeWithText("14:19").assertExists()
+    }
+
+    @Test
+    fun voiceAndRecordingUiNeverRenderUploadByteCounters() {
+        setContent(
+            state(
+                isRecording = true,
+                recordSeconds = 5,
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "v1",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = listOf(0.2f, 0.5f, 0.9f),
+                                    progress = 0.75f,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("0:06").assertExists()
+        compose.onNodeWithText("0:05").assertExists()
+        val byteCounter = Regex(
+            """(?:\d+(?:[.,]\d+)?\s*/\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:bytes?|[kmgt]?b)\b)""",
+            RegexOption.IGNORE_CASE,
+        )
+        val byteCounterText = SemanticsMatcher("text exposes upload byte progress") { node ->
+            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }
+                .any { byteCounter.containsMatchIn(it.text) }
+        }
+        assertTrue(
+            "Voice and recording UI must not expose upload byte counters",
+            compose.onAllNodes(byteCounterText, useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty(),
+        )
     }
 
     @Test
