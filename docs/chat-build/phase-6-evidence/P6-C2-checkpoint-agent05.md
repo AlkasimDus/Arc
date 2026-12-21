@@ -1,0 +1,11 @@
+# Agent 05 — ALK-6 interruption checkpoint
+
+- **Status:** In Progress; completion and review have not been claimed.
+- **Branch:** `arena/eccb62ea-first-repo`; last verified pushed commit `f74af15cb4bcb3fba96b6a8489812e03f92de3bb`.
+- **Completed:** Existing barrier primitives and fail-closed handoff were previously committed. CI run `50779067584` reported recovery 50 files, 326 passed, 0 failed; the initial test attempt failed.
+- **Uncommitted progress:** `VoiceLifecycleCoordinator.kt` and `VoiceLifecycleOrchestratorTest.kt` contain an incomplete, unbound coordinator draft and tests. Drain was moved outside the state mutex, startup cleanup retries were adjusted, and a helper-scope admission test was added. None of this draft is verified or safe to rely on for logout.
+- **Workspace recovery:** The checkout appeared at the base commit with persisted workspace changes. A temporary-index comparison showed the workspace, excluding the two draft files, exactly matched the pushed commit tree; HEAD and index were restored to that commit without discarding files.
+- **Checks:** `./gradlew --offline :app:testDebugUnitTest --tests 'com.arc.app.feature.chat.voice.VoiceLifecycleOrchestratorTest'` failed before running because Java/JAVA_HOME is unavailable. No coordinator tests or build have passed in this workspace. Earlier Git diff whitespace checks produced no diagnostics; they are not build verification.
+- **Remaining:** Finish and verify the coordinator and its app-scoped wiring, including real draft and playback cleanup, startup reconciliation, cancellation and marker ordering. Then implement the five voice intents, playback cache, the two OD-8 tests, evidence and handoff in ALK-6 order. Do not alter the closed barrier primitives or claim device/live verification.
+- **Blockers/risks:** Local Android/JVM testing is unavailable in the current environment. The coordinator draft has unresolved lifecycle/cleanup and cancellation correctness and is deliberately not wired into auth.
+- **Exact next action:** Review the frozen coordinator semantics and the uncommitted implementation against existing journal/store and playback cleanup requirements, resolve the remaining ordering and wiring gaps, then run the focused tests in an environment with a JDK and Android dependencies or via the authorized push CI gate when the coordinator is ready.
