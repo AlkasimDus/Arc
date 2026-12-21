@@ -6,7 +6,7 @@ import org.junit.Test
 
 class VoiceKeyValidatorTest {
     private val validator = VoiceKeyValidatorModule.provideVoiceKeyValidator()
-    private val conversation = "11111111-1111-4111-8111-111111111111"
+    private val conversation = "a1111111-1111-4111-8111-111111111111"
     private val message = "22222222-2222-4222-8222-222222222222"
 
     @Test fun `accepts conversation and message UUID object key`() {

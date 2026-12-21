@@ -2,7 +2,6 @@ package com.arc.app.feature.chat.voice
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
-import android.system.Os
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -231,8 +230,9 @@ class FileVoicePlaybackCache internal constructor(
             return VoiceCacheResult.Failed(VoiceCacheFailure.SESSION_CLOSED)
         }
         return try {
-            // temp and target share a directory/filesystem; rename is atomic.
-            Os.rename(temp.absolutePath, target.absolutePath)
+            // temp and target share a directory/filesystem; the underlying
+            // same-filesystem rename publishes the completed file atomically.
+            if (!temp.renameTo(target)) throw IOException("Could not publish voice cache file")
             if (!target.isFile || target.length() != sizeBytes) {
                 target.delete()
                 VoiceCacheResult.Failed(VoiceCacheFailure.STORAGE_FAILURE)
