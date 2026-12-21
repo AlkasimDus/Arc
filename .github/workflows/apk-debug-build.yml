@@ -154,6 +154,7 @@ jobs:
             "APK SHA-256: $sha" \
             "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             > "$staged_info"
+          echo "::notice file=.github/workflows/apk-debug-build.yml,line=1,title=Verified APK metadata::source_sha=$source_sha; package=com.arc.app; signature=apksigner-verified-debug; size_bytes=$size; sha256=$sha; file=$staged_apk"
 
           {
             echo "### APK verification"
