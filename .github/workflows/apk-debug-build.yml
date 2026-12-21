@@ -125,14 +125,23 @@ jobs:
         run: |
           set -euo pipefail
           apk="$APK_PATH"
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-signature.txt
-          if ! grep -Fq 'CN=Android Debug' /tmp/apk-signature.txt; then
-            echo "APK signature is valid but is not the Android debug certificate."
+          if ! "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" > /tmp/apk-signature.txt 2>&1; then
+            details="$(tr '\n' ' ' < /tmp/apk-signature.txt)"
+            echo "::error title=apksigner verification failed::$details"
+            cat /tmp/apk-signature.txt
             exit 1
           fi
-          signer_dn="$(sed -n 's/^Signer #1 certificate DN: //p' /tmp/apk-signature.txt | head -n 1)"
-          signer_sha256="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/apk-signature.txt | head -n 1)"
-          test -n "$signer_sha256"
+          cat /tmp/apk-signature.txt
+          signer_dn="$(awk -F': ' '/^Signer #1 certificate DN:/ { print $2; exit }' /tmp/apk-signature.txt)"
+          signer_sha256="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ { print $2; exit }' /tmp/apk-signature.txt)"
+          if [[ "$signer_dn" != *'CN=Android Debug'* ]]; then
+            echo "::error title=Debug signer mismatch::Expected Android debug certificate; found '$signer_dn'."
+            exit 1
+          fi
+          if [[ -z "$signer_sha256" ]]; then
+            echo "::error title=Signer digest missing::Could not extract the certificate SHA-256 digest from apksigner output."
+            exit 1
+          fi
           echo "Verified Android debug signer: $signer_dn"
           echo "signer_dn=$signer_dn" >> "$GITHUB_OUTPUT"
           echo "signer_sha256=$signer_sha256" >> "$GITHUB_OUTPUT"
