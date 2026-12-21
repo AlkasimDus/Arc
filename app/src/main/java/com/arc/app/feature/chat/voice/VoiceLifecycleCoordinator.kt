@@ -5,6 +5,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.withLock
 
+/** Sentinel for fail-closed startup when an unreadable journal hides the real account set. */
+private const val UNKNOWN_ACCOUNT = "unknown"
+
 /** A generation identifies one opening, not merely one account. */
 sealed interface VoiceSessionState {
     data object Closed : VoiceSessionState
@@ -48,14 +51,18 @@ interface VoiceLifecycleCoordinator {
 }
 
 /**
- * Testable orchestration core. It is not bound into the app until cleanup covers
- * both draft and playback trees and startup identity reconciliation is wired.
+ * Testable orchestration core over the existing journal, writer admission, and
+ * media registry primitives. It adds no admission or drain rules of its own:
+ * marker-before-drain ordering lives in [VoiceLogoutBarrier], and every failure
+ * path leaves admission closed with the marker retained until a retry succeeds.
  */
 internal class VoiceLifecycleOrchestrator(
     private val pendingAccounts: suspend () -> Set<String>,
     private val markPending: suspend (String) -> Unit,
     private val clearPending: suspend (String) -> Unit,
     private val cleanAccount: suspend (String) -> Unit,
+    private val currentAccountId: () -> String?,
+    private val clearAll: suspend () -> Unit,
 ) : VoiceLifecycleCoordinator {
     private val operation = kotlinx.coroutines.sync.Mutex()
     private val logoutOperation = kotlinx.coroutines.sync.Mutex()
@@ -75,7 +82,15 @@ internal class VoiceLifecycleOrchestrator(
             mutableState.value !is VoiceSessionState.CleanupPending)) return@withLock VoiceStartupResult.CleanupPending
         startupReady = false
         val pending = try { pendingAccounts() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { return@withLock VoiceStartupResult.JournalUnavailable }
+        catch (_: Exception) {
+            // OD-8 corrupt journal: the pending set is unknowable, so conservatively
+            // remove all local voice data and stay fail closed until a retry can
+            // read the journal again. Never treat an unreadable journal as empty.
+            try { clearAll() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { /* the journal failure already fails closed */ }
+            mutableState.value = VoiceSessionState.CleanupPending(UNKNOWN_ACCOUNT)
+            return@withLock VoiceStartupResult.JournalUnavailable
+        }
         for (account in pending) {
             mutableState.value = VoiceSessionState.CleanupPending(account)
             try { cleanAccount(account); clearPending(account) }
@@ -89,7 +104,10 @@ internal class VoiceLifecycleOrchestrator(
     }
 
     override suspend fun openSession(accountId: String): Boolean = operation.withLock {
-        if (!startupReady || mutableState.value != VoiceSessionState.Closed || accountId.isBlank()) return@withLock false
+        // Identity reconciliation: a caller-supplied account is never sufficient
+        // authorization; it must match the authenticated account of record.
+        if (!startupReady || mutableState.value != VoiceSessionState.Closed || accountId.isBlank() ||
+            currentAccountId() != accountId) return@withLock false
         if (!writers.open(accountId) || !media.open(accountId)) return@withLock false
         generation += 1
         barrier = VoiceLogoutBarrier(accountId, writers, media, markPending)
