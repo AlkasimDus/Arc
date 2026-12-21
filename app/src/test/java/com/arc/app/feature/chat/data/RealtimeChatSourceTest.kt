@@ -131,12 +131,15 @@ class RealtimeChatSourceTest {
 
     @Test
     fun `null body voice insert maps audio metadata`() {
+        val conversationId = "11111111-1111-4111-8111-111111111111"
+        val messageId = "22222222-2222-4222-8222-222222222222"
+        val audioKey = "$conversationId/$messageId.m4a"
         val record = buildJsonObject {
-            put("id", "voice-1")
-            put("conversation_id", "c-42")
+            put("id", messageId)
+            put("conversation_id", conversationId)
             put("sender_id", "peer-1")
             put("body", JsonNull)
-            put("audio_url", "c-42/voice-1.m4a")
+            put("audio_url", audioKey)
             put("audio_duration_ms", 2_400)
             put("audio_peaks", buildJsonArray {
                 add(kotlinx.serialization.json.JsonPrimitive(0))
@@ -148,7 +151,7 @@ class RealtimeChatSourceTest {
 
         val message = insertToMessage(record)!!
         assertNull(message.body)
-        assertEquals("c-42/voice-1.m4a", message.audio?.url)
+        assertEquals(audioKey, message.audio?.url)
         assertEquals(2_400, message.audio?.durationMs)
         assertEquals(listOf(0, 300, 900), message.audio?.peaks)
         assertEquals(MessageStatus.SENT, message.status)
