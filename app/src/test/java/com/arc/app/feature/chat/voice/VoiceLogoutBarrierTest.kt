@@ -86,4 +86,17 @@ class VoiceLogoutBarrierTest {
         assertFalse(writers.open(account)); assertFalse(media.open(account))
         assertEquals(VoiceDrainResult.SAFE_TO_CLEAN, barrier.closeAndDrain(1_000))
     }
+    @Test fun `invalid admission state remains fail closed across retries`() = runTest {
+        val writers = VoiceWriterAdmission(); val media = VoiceMediaRegistry()
+        assertTrue(writers.open(account)); assertTrue(media.open(account))
+        // Simulate another owner closing both admissions before this barrier.
+        assertTrue(writers.closeAdmission(account)); assertTrue(media.closeAdmission(account))
+        var markers = 0
+        val barrier = VoiceLogoutBarrier(account, writers, media) { markers++ }
+        assertEquals(VoiceDrainResult.INVALID_STATE, barrier.closeAndDrain(1_000))
+        assertEquals(VoiceDrainResult.INVALID_STATE, barrier.closeAndDrain(1_000))
+        assertEquals(1, markers)
+        assertFalse(writers.open(account)); assertFalse(media.open(account))
+    }
+
 }

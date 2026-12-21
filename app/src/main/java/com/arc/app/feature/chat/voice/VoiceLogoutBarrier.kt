@@ -26,6 +26,7 @@ internal class VoiceLogoutBarrier(
     private val operation = Mutex()
     private var admissionClosed = false
     private var markerWritten = false
+    private var invalidAdmissionState = false
 
     suspend fun closeAndDrain(timeoutMs: Long): VoiceDrainResult = operation.withLock {
         if (!admissionClosed) {
@@ -34,7 +35,7 @@ internal class VoiceLogoutBarrier(
             val writersClosed = writers.closeAdmission(accountId)
             val mediaClosed = media.closeAdmission(accountId)
             admissionClosed = true
-            if (!writersClosed || !mediaClosed) return@withLock VoiceDrainResult.INVALID_STATE
+            invalidAdmissionState = !writersClosed || !mediaClosed
         }
         if (!markerWritten) {
             try {
@@ -47,6 +48,9 @@ internal class VoiceLogoutBarrier(
         }
         // Honour cancellation only after the marker attempt; never begin cleanup.
         currentCoroutineContext().ensureActive()
+        // A partially closed or externally closed session is not proof of ownership.
+        // Never convert that failure into permission to clean on a later retry.
+        if (invalidAdmissionState) return@withLock VoiceDrainResult.INVALID_STATE
         try {
             val drained = withTimeoutOrNull(timeoutMs) {
                 writers.cancelAndDrain(accountId, timeoutMs) && media.stopAndDrain(accountId, timeoutMs)
