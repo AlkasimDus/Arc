@@ -61,7 +61,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Evidence:** `docs/chat-build/phase-6-evidence/P6-C1.md` (test names, tally, diff stats).
 
 ### P6-C2 · Agent 05 (Maryam) — Capture & playback UI
-- **Status:** COMPLETED — C2 implementation and evidence verified at head `631569b805e4d50901bc45992dfddaf395a70e7e` (head-gate run `50809065757`); C3 remains behind its separate owner gate. See `phase-6-evidence/P6-C2-completion.md`.
+- **Status:** COMPLETED — C2 implementation and evidence verified at head `191b2e5c1d6b98312d9e5674a40d7cb2f8472dd0` (head-gate run `50810445527`; final test count 378/378 after documented Robolectric recovery); C3 remains behind its separate owner gate. See `phase-6-evidence/P6-C2-completion.md`.
 - **Objective:** Recorder + player client features per design + docs/04 SCR-23 + docs/05 §6.
 - **Deliverables (commits):** RECORD_AUDIO manifest + runtime permission flow (rationale + Settings deep link); recorder sheet state machine (start/cancel/lock/send, timer, live amplitude, 60 s auto-stop, <1 s discard); draft persistence; `AudioBubble` (play/pause, scrubber, duration, waveform from peaks, single-concurrent playback, pause-on-dispose, no autoplay); playback controller behind an interface with a fake for tests; VM tests + content state tests.
 - **Dependencies:** B1 approved; C1 model fields (or B1-defined contract).

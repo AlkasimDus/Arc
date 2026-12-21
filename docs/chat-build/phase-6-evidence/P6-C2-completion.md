@@ -2,7 +2,7 @@
 
 **Task:** P6-C2 · Capture and playback UI, draft persistence, and voice-session lifecycle
 **Implementation:** C2 changes integrated on `arena/7c78580b-first-repo`
-**Validated source head:** `631569b805e4d50901bc45992dfddaf395a70e7e`
+**Validated application-source head:** `191b2e5c1d6b98312d9e5674a40d7cb2f8472dd0`
 **Evidence status:** **C2 implementation and automated-test gate passed.** This is not whole-Phase-6 acceptance and does not authorize C3 or Phase 7.
 
 ## 1. Scope and implementation evidence
@@ -25,9 +25,10 @@ The implementation follows `docs/chat-build/phase-6-interface-freeze.md` and its
 
 The authoritative current-source validation is the pushed-head workflow, not the separate pinned baseline workflow:
 
-- **Run:** [50809065757 — Phase 6 head build & test gate](https://github.com/AlkasimDus/First-repo/actions/runs/50809065757)
-- **Verified head:** `631569b805e4d50901bc45992dfddaf395a70e7e` (workflow SHA annotation confirms exact checkout)
-- **Result:** `compile=0`, `test=0`; `files=56 total=378 passed=378 failed=0 errors=0 skipped=0`; `unique_failure_messages=0`.
+- **Run:** [50810445527 — Phase 6 head build & test gate](https://github.com/AlkasimDus/First-repo/actions/runs/50810445527)
+- **Verified head:** `191b2e5c1d6b98312d9e5674a40d7cb2f8472dd0` (workflow SHA annotation confirms exact checkout)
+- **Final result:** `compile=0`, `test=0`; `files=56 total=378 passed=378 failed=0 errors=0 skipped=0`; `unique_failure_messages=0`.
+- **Recovery detail:** the first test invocation exited 1. The approved recovery step detected missing Robolectric jar(s), downloaded them, and re-ran the exact same test task; GitHub annotates `test-rerun=0(was 1)`. The rerun exited 0 and the final XML tally is 378/378. This is a recovered pass, not a claim that the first invocation passed.
 - This is above the frozen 275-test baseline.
 
 ### OD-5 direct UI regression
@@ -63,7 +64,7 @@ The failed attempt on `ff28f51` exposed one stale realtime voice fixture using n
 | Physical-device verification | **Not performed.** Microphone permission UI, OEM MediaRecorder behavior, audio routing, and real-device playback remain unverified. |
 | APK/release gate | **Not performed.** The cited workflow is the compile plus unit-test gate, not an APK/device release gate. |
 
-No database migration, bucket setting, storage policy, or RLS change was made as part of C2. The CI artifact ZIP was not downloadable from this sandbox (the artifact endpoint returned EOF); the run's GitHub annotations and summary were retrieved directly and provide the exact aggregate counts and SHA verification above.
+No database migration, bucket setting, storage policy, or RLS change was made as part of C2. The CI artifact ZIP was not downloadable from this sandbox (the artifact endpoint returned EOF); the run's GitHub annotations and summary were retrieved directly and provide the exact aggregate counts and SHA verification above. Because the artifact was unavailable, the first invocation's specific failing test name could not be independently recovered; this report claims only the gate's final successful rerun and aggregate XML results.
 
 ## 5. Completion boundary
 
