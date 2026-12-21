@@ -35,7 +35,15 @@ internal class VoiceMediaRegistry {
         handles.add(handle)
     }
 
-    fun unregister(handle: VoiceMediaHandle) = synchronized(lock) { handles.remove(handle); Unit }
+    /**
+     * The caller must have stopped and joined the handle before unregistering.
+     * Once closure starts, only a successful barrier stop may remove it: an
+     * unregister racing an interrupted stop must not make a retry look drained.
+     */
+    fun unregister(handle: VoiceMediaHandle) = synchronized(lock) {
+        if (accepting) handles.remove(handle)
+        Unit
+    }
 
     fun closeAdmission(accountId: String): Boolean = synchronized(lock) {
         if (!accepting || account != accountId) return@synchronized false
