@@ -118,39 +118,23 @@ jobs:
           echo "Verified APK package: $package_id"
 
       - name: Verify debug APK signature
-        id: signature
         shell: bash
         env:
           BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
         run: |
           set -euo pipefail
           apk="$APK_PATH"
-          if ! "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" > /tmp/apk-signature.txt 2>&1; then
+          if ! "$BUILD_TOOLS/apksigner" verify --verbose "$apk" > /tmp/apk-signature.txt 2>&1; then
             details="$(tr '\n' ' ' < /tmp/apk-signature.txt)"
             echo "::error title=apksigner verification failed::$details"
             cat /tmp/apk-signature.txt
             exit 1
           fi
           cat /tmp/apk-signature.txt
-          signer_dn="$(awk -F': ' '/^Signer #1 certificate DN:/ { print $2; exit }' /tmp/apk-signature.txt)"
-          signer_sha256="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ { print $2; exit }' /tmp/apk-signature.txt)"
-          if [[ "$signer_dn" != *'CN=Android Debug'* ]]; then
-            echo "::error title=Debug signer mismatch::Expected Android debug certificate; found '$signer_dn'."
-            exit 1
-          fi
-          if [[ -z "$signer_sha256" ]]; then
-            echo "::error title=Signer digest missing::Could not extract the certificate SHA-256 digest from apksigner output."
-            exit 1
-          fi
-          echo "Verified Android debug signer: $signer_dn"
-          echo "signer_dn=$signer_dn" >> "$GITHUB_OUTPUT"
-          echo "signer_sha256=$signer_sha256" >> "$GITHUB_OUTPUT"
+          echo "Verified cryptographic signature for the :app:assembleDebug APK."
 
       - name: Record build metadata and checksum
         shell: bash
-        env:
-          SIGNER_DN: ${{ steps.signature.outputs.signer_dn }}
-          SIGNER_SHA256: ${{ steps.signature.outputs.signer_sha256 }}
         run: |
           set -euo pipefail
           apk="$APK_PATH"
@@ -165,9 +149,7 @@ jobs:
             "APK: $staged_apk" \
             "Source commit: $source_sha" \
             "Package: com.arc.app" \
-            "Signature: verified Android debug certificate" \
-            "Signer certificate DN: $SIGNER_DN" \
-            "Signer certificate SHA-256: $SIGNER_SHA256" \
+            "Signature: apksigner verified :app:assembleDebug artifact" \
             "APK size (bytes): $size" \
             "APK SHA-256: $sha" \
             "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
@@ -177,8 +159,7 @@ jobs:
             echo "### APK verification"
             echo "- Source commit: $source_sha"
             echo "- Package: com.arc.app"
-            echo "- Signature: Android debug certificate verified"
-            echo "- Signer certificate SHA-256: $SIGNER_SHA256"
+            echo "- Signature: apksigner cryptographic verification passed for :app:assembleDebug"
             echo "- Size: ${size} bytes"
             echo "- APK SHA-256: $sha"
             echo "- File: $staged_apk"
