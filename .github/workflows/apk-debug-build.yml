@@ -70,16 +70,11 @@ jobs:
             --stacktrace --console=plain \
             -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
 
-      - name: Verify package, signature, and checksum
-        id: verify
+      - name: Select Android verification tools
+        id: android_tools
         shell: bash
         run: |
           set -euo pipefail
-          apk='app/build/outputs/apk/debug/app-debug.apk'
-          test -s "$apk"
-
-          # Use the installed Android Build Tools version instead of assuming the
-          # hosted runner has the same minor SDK package layout as the local box.
           build_tools=''
           for candidate in "$ANDROID_HOME"/build-tools/*; do
             if [[ -x "$candidate/aapt" && -x "$candidate/apksigner" ]]; then
@@ -91,25 +86,54 @@ jobs:
             find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -print || true
             exit 1
           fi
-          echo "Using Android Build Tools: $build_tools"
+          echo "Selected Android Build Tools: $build_tools"
+          echo "path=$build_tools" >> "$GITHUB_OUTPUT"
 
-          "$build_tools/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
+      - name: Verify APK package identity
+        shell: bash
+        env:
+          BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
+        run: |
+          set -euo pipefail
+          apk='app/build/outputs/apk/debug/app-debug.apk'
+          test -s "$apk"
+          "$BUILD_TOOLS/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
           if ! grep -Fq "package: name='com.arc.app'" /tmp/apk-badging.txt; then
             echo "Unexpected APK package identity; expected com.arc.app."
             exit 1
           fi
+          echo "Verified APK package: com.arc.app"
 
-          "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-signature.txt
+      - name: Verify debug APK signature
+        id: signature
+        shell: bash
+        env:
+          BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
+        run: |
+          set -euo pipefail
+          apk='app/build/outputs/apk/debug/app-debug.apk'
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/apk-signature.txt
           if ! grep -Fq 'CN=Android Debug' /tmp/apk-signature.txt; then
             echo "APK signature is valid but is not the Android debug certificate."
             exit 1
           fi
-
-          source_sha="$(git rev-parse HEAD)"
-          test "$source_sha" = "$GITHUB_SHA"
           signer_dn="$(sed -n 's/^Signer #1 certificate DN: //p' /tmp/apk-signature.txt | head -n 1)"
           signer_sha256="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/apk-signature.txt | head -n 1)"
           test -n "$signer_sha256"
+          echo "Verified Android debug signer: $signer_dn"
+          echo "signer_dn=$signer_dn" >> "$GITHUB_OUTPUT"
+          echo "signer_sha256=$signer_sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Record build metadata and checksum
+        shell: bash
+        env:
+          SIGNER_DN: ${{ steps.signature.outputs.signer_dn }}
+          SIGNER_SHA256: ${{ steps.signature.outputs.signer_sha256 }}
+        run: |
+          set -euo pipefail
+          apk='app/build/outputs/apk/debug/app-debug.apk'
+          source_sha="$(git rev-parse HEAD)"
+          test "$source_sha" = "$GITHUB_SHA"
           sha="$(sha256sum "$apk" | cut -d' ' -f1)"
           size="$(stat -c%s "$apk")"
           printf '%s\n' \
@@ -117,22 +141,19 @@ jobs:
             "Source commit: $source_sha" \
             "Package: com.arc.app" \
             "Signature: verified Android debug certificate" \
-            "Signer certificate DN: $signer_dn" \
-            "Signer certificate SHA-256: $signer_sha256" \
+            "Signer certificate DN: $SIGNER_DN" \
+            "Signer certificate SHA-256: $SIGNER_SHA256" \
             "APK size (bytes): $size" \
             "APK SHA-256: $sha" \
             "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             > app/build/outputs/apk/debug/apk-build-info.txt
 
-          echo "size=$size" >> "$GITHUB_OUTPUT"
-          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
-          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
           {
             echo "### APK verification"
             echo "- Source commit: $source_sha"
             echo "- Package: com.arc.app"
             echo "- Signature: Android debug certificate verified"
-            echo "- Signer certificate SHA-256: $signer_sha256"
+            echo "- Signer certificate SHA-256: $SIGNER_SHA256"
             echo "- Size: ${size} bytes"
             echo "- APK SHA-256: $sha"
             echo "- File: app-debug.apk"
