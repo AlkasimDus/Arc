@@ -95,6 +95,15 @@ class MediaPlayerAudioEngine(context: Context) : AudioPlayerEngine {
         abandonFocus()
     }
 
+    @Suppress("DEPRECATION")
+    override fun resume() {
+        val result = if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(checkNotNull(focusRequest))
+        else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        check(result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { "Audio focus denied" }
+        focusHeld = true
+        if (prepared) player?.start() else pausedWhilePreparing = false
+    }
+
     override fun seekTo(positionMs: Int) {
         if (prepared) player?.seekTo(positionMs) else pendingSeek = positionMs
     }

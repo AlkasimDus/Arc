@@ -68,10 +68,36 @@ class RecorderControllerTest {
         start(controller, file()); engine.onLimit(); engine.onLimit()
         assertEquals(1, engine.stops); assertTrue(controller.state is RecorderState.Draft)
     }
+    @Test fun `late limit callback from cancelled capture cannot stop a new capture`() {
+        val engine = FakeEngine(); val controller = RecorderController(engine)
+        start(controller, file()); val oldLimit = engine.onLimit
+        controller.cancel(); start(controller, file())
+        oldLimit()
+        assertTrue(controller.state is RecorderState.Recording)
+        assertEquals(0, engine.stops)
+        engine.onLimit()
+        assertEquals(1, engine.stops)
+        assertTrue(controller.state is RecorderState.Draft)
+    }
+    @Test fun `late limit callback from finished capture cannot stop a new capture`() {
+        val engine = FakeEngine(); val controller = RecorderController(engine)
+        start(controller, file()); val oldLimit = engine.onLimit
+        controller.stop(); controller.cancel(); start(controller, file())
+        oldLimit()
+        assertTrue(controller.state is RecorderState.Recording)
+        assertEquals(1, engine.stops)
+    }
     @Test fun `cancel recording calls engine and reset`() {
         val engine = FakeEngine(); val controller = RecorderController(engine)
         start(controller, file()); controller.cancel()
         assertEquals(1, engine.cancels); assertEquals(RecorderState.Idle, controller.state)
+    }
+    @Test fun `take draft transfers file without deleting it`() {
+        val engine = FakeEngine(); val controller = RecorderController(engine)
+        val f = file(); start(controller, f); controller.stop()
+        assertEquals(f, controller.takeDraft()?.file)
+        assertTrue(f.exists())
+        assertEquals(RecorderState.Idle, controller.state)
     }
     @Test fun `cancel draft deletes file`() {
         val engine = FakeEngine(); val controller = RecorderController(engine)

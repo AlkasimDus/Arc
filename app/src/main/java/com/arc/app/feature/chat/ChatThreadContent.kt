@@ -628,7 +628,7 @@ private fun RecordingStrip(state: ChatThreadUiState, onIntent: (ChatThreadIntent
         )
         VoiceWaveform(
             peaks = recordingWaveformPeaks(state.recordingPeaks),
-            progress = 1f,
+            progress = 0f,
             modifier = Modifier
                 .weight(1f)
                 .height(32.dp),

@@ -155,6 +155,8 @@
     <string name="chat_today">Today</string>
     <string name="chat_thread_empty">Send the first message.</string>
     <string name="chat_send_failed">Message not sent. Tap the message to retry.</string>
+    <string name="chat_voice_saved_pending">Voice draft saved locally; send handoff is pending.</string>
+    <string name="chat_voice_queued">Voice message queued for sending.</string>
     <string name="chat_rate_limited">You are sending messages too quickly. Take a break.</string>
     <string name="chat_too_long">Messages are limited to 1000 characters.</string>
     <string name="chat_reported">Report submitted. Thanks for helping keep Arc safe.</string>

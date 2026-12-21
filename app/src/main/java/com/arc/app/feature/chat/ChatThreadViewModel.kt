@@ -1,8 +1,11 @@
 package com.arc.app.feature.chat
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,11 +27,43 @@ import com.arc.app.feature.chat.domain.mergeMessages
 import com.arc.app.feature.chat.domain.newMessageDraft
 import com.arc.app.feature.chat.domain.prepareDraft
 import com.arc.app.feature.chat.domain.upsertMessage
+import com.arc.app.feature.chat.voice.AudioPlaybackController
+import com.arc.app.feature.chat.voice.CapturedRecording
+import com.arc.app.feature.chat.voice.PlaybackFileLease
+import com.arc.app.feature.chat.voice.RetainablePlaybackFileLease
+import com.arc.app.feature.chat.voice.PlaybackState
+import com.arc.app.feature.chat.voice.RecorderController
+import com.arc.app.feature.chat.voice.RecorderState
+import com.arc.app.feature.chat.voice.VoiceApplicationScope
+import com.arc.app.feature.chat.voice.VoiceCacheFailure
+import com.arc.app.feature.chat.voice.VoiceCacheResult
+import com.arc.app.feature.chat.voice.VoiceDraftHandoff
+import com.arc.app.feature.chat.voice.VoiceDraftMetadata
+import com.arc.app.feature.chat.voice.VoiceDraftPhase
+import com.arc.app.feature.chat.voice.VoiceDraftRepository
+import com.arc.app.feature.chat.voice.VoiceRecordingFinalizer
+import com.arc.app.feature.chat.voice.VoiceDraftFinalizationResult
+import com.arc.app.feature.chat.voice.VoiceLifecycleCoordinator
+import com.arc.app.feature.chat.voice.VoiceMediaHandle
+import com.arc.app.feature.chat.voice.VoicePlaybackCache
+import com.arc.app.feature.chat.voice.VoiceRecorderEngine
+import com.arc.app.feature.chat.voice.VoiceLeaseResult
+import com.arc.app.feature.chat.voice.VoiceWriterLease
+import com.arc.app.feature.chat.voice.WaveformSampler
+import com.arc.app.feature.chat.voice.sampleRecordingAmplitude
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,7 +71,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /**
@@ -51,6 +88,14 @@ class ChatThreadViewModel @Inject constructor(
     private val realtimeSource: ChatRealtimeSource,
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
+    private val draftRepository: VoiceDraftRepository,
+    private val draftHandoff: VoiceDraftHandoff,
+    private val voiceLifecycle: VoiceLifecycleCoordinator,
+    private val voicePlaybackCache: VoicePlaybackCache,
+    private val recorderController: RecorderController,
+    private val recorderEngine: VoiceRecorderEngine,
+    private val playbackController: AudioPlaybackController,
+    private val voiceApplicationScope: VoiceApplicationScope,
 ) : ViewModel() {
 
     private val conversationId: String =
@@ -59,6 +104,44 @@ class ChatThreadViewModel @Inject constructor(
     private var me: String = ""
     private var peerLastReadAt: Long? = null // seed from row (Step 6) + live broadcast
     private val messages = mutableListOf<Message>()
+
+    private sealed interface CaptureCommand {
+        data object Cancel : CaptureCommand
+        data class Finalize(
+            val draft: VoiceDraftMetadata,
+            val result: kotlinx.coroutines.CompletableDeferred<FinalizeOutcome>,
+        ) : CaptureCommand
+    }
+
+    private sealed interface FinalizeOutcome {
+        data object Offered : FinalizeOutcome
+        data object PendingHandoff : FinalizeOutcome
+        data class Failed(val cause: Exception) : FinalizeOutcome
+    }
+
+    private class CaptureRun(
+        val accountId: String,
+        val conversationId: String,
+        val messageId: String,
+        val startedAtMs: Long,
+        val file: File,
+    ) {
+        val startedAtElapsedMs: Long = SystemClock.elapsedRealtime()
+        val sampler = WaveformSampler()
+        val commands = Channel<CaptureCommand>(capacity = 1)
+        lateinit var workerJob: Job
+        var writerLease: VoiceWriterLease? = null
+        var amplitudeJob: Job? = null
+        var timerJob: Job? = null
+        var handle: RecordingMediaHandle? = null
+        var finalizing: Boolean = false
+    }
+
+    private val voiceDraftFinalizer = VoiceRecordingFinalizer(draftRepository, draftHandoff)
+    private var activeCapture: CaptureRun? = null
+    private var captureStarting = false
+    private var activePlayback: PlaybackMediaHandle? = null
+    private var playbackResolveJob: Job? = null
 
     /** Phase 5 Step 2: live channel state (docs/09 §5) — UI-ready, no redesign. */
     private val _syncState = MutableStateFlow(ChatSyncState.CONNECTING)
@@ -90,6 +173,19 @@ class ChatThreadViewModel @Inject constructor(
     val events: SharedFlow<ScreenEvent> = _events.asSharedFlow()
 
     init {
+        viewModelScope.launch {
+            playbackController.stateFlow.collect { playbackState ->
+                _uiState.update { it.withMappedMessages() }
+                val handle = activePlayback
+                if (handle != null && handle.shouldReleaseFor(playbackState)) {
+                    voiceApplicationScope.scope.launch {
+                        if (activePlayback === handle) activePlayback = null
+                        handle.stopAndJoin()
+                        voiceLifecycle.unregisterMedia(handle)
+                    }
+                }
+            }
+        }
         load()
         // Single consumer = strict send ordering (scope 4).
         viewModelScope.launch {
@@ -142,13 +238,496 @@ class ChatThreadViewModel @Inject constructor(
             ChatThreadIntent.ConfirmBlock -> confirmBlock()
 
             // Voice — Phase 6
-            is ChatThreadIntent.ToggleVoicePlayback,
-            ChatThreadIntent.StartRecording,
-            ChatThreadIntent.CancelRecording,
-            ChatThreadIntent.LockRecording,
-            ChatThreadIntent.SendRecording,
-            -> Unit
+            is ChatThreadIntent.ToggleVoicePlayback -> toggleVoicePlayback(intent.id)
+            ChatThreadIntent.StartRecording -> startVoiceRecording()
+            ChatThreadIntent.CancelRecording -> cancelVoiceRecording()
+            ChatThreadIntent.LockRecording -> lockVoiceRecording()
+            ChatThreadIntent.SendRecording -> sendVoiceRecording()
         }
+    }
+
+    // ── Voice capture, draft handoff and playback ────────────────────────────
+
+    private fun startVoiceRecording() {
+        if (activeCapture != null || captureStarting) return
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            showVoiceMessage(R.string.chat_microphone_permission_body)
+            return
+        }
+        captureStarting = true
+        viewModelScope.launch {
+            var run: CaptureRun? = null
+            var handle: RecordingMediaHandle? = null
+            try {
+                val accountId = repository.currentUserId().orEmpty()
+                if (conversationId.isBlank() || !voiceLifecycle.openSession(accountId)) {
+                    showVoiceMessage(R.string.chat_action_failed)
+                    return@launch
+                }
+                val messageId = UUID.randomUUID().toString()
+                val file = draftRepository.createRecordingFile(accountId, conversationId, messageId)
+                val currentRun = CaptureRun(accountId, conversationId, messageId, System.currentTimeMillis(), file)
+                run = currentRun
+                startCaptureWorker(currentRun)
+                currentRun.workerJob.start()
+                val writer = voiceLifecycle.acquireWriter(accountId, currentRun.workerJob) as? VoiceLeaseResult.Granted
+                if (writer == null) {
+                    discardPartialCapture(currentRun, null)
+                    showVoiceMessage(R.string.chat_action_failed)
+                    return@launch
+                }
+                currentRun.writerLease = writer.lease
+                val currentHandle = RecordingMediaHandle(currentRun)
+                handle = currentHandle
+                currentRun.handle = currentHandle
+                activeCapture = currentRun
+                if (!voiceLifecycle.registerMedia(accountId, currentHandle)) {
+                    discardPartialCapture(currentRun, currentHandle)
+                    showVoiceMessage(R.string.chat_action_failed)
+                    return@launch
+                }
+                if (!currentHandle.beginCapture()) {
+                    discardPartialCapture(currentRun, currentHandle)
+                    showVoiceMessage(R.string.chat_action_failed)
+                    return@launch
+                }
+
+                val captureScope = CoroutineScope(viewModelScope.coroutineContext + currentRun.workerJob)
+                currentRun.amplitudeJob = sampleRecordingAmplitude(
+                    scope = captureScope,
+                    engine = recorderEngine,
+                    elapsedMs = { (SystemClock.elapsedRealtime() - currentRun.startedAtElapsedMs).coerceAtLeast(0L) },
+                    sampler = currentRun.sampler,
+                    onFailure = { requestCaptureDiscard(currentRun, R.string.chat_action_failed) },
+                )
+                currentRun.timerJob = captureScope.launch { monitorCapture(currentRun) }
+                _uiState.update { it.copy(isRecording = true, recordSeconds = 0, recordingPeaks = emptyList()) }
+            } catch (cancelled: CancellationException) {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { discardPartialCapture(run, handle) }
+                }
+                throw cancelled
+            } catch (_: Exception) {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { discardPartialCapture(run, handle) }
+                }
+                showVoiceMessage(R.string.chat_action_failed)
+            } finally {
+                captureStarting = false
+            }
+        }
+    }
+
+    private suspend fun discardPartialCapture(run: CaptureRun?, handle: RecordingMediaHandle?) {
+        if (handle != null) {
+            try {
+                handle.discardAndJoin()
+            } finally {
+                voiceLifecycle.unregisterMedia(handle)
+            }
+        } else if (run != null) {
+            run.workerJob.cancelAndJoin()
+            run.file.delete()
+        }
+        if (run != null && activeCapture === run) activeCapture = null
+        _uiState.update { it.copy(isRecording = false, recordSeconds = 0, recordingPeaks = emptyList()) }
+    }
+
+    private fun startCaptureWorker(run: CaptureRun) {
+        run.workerJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            var pendingFinalize: CaptureCommand.Finalize? = null
+            try {
+                when (val command = run.commands.receive()) {
+                    CaptureCommand.Cancel -> Unit
+                    is CaptureCommand.Finalize -> {
+                        pendingFinalize = command
+                        command.result.complete(
+                            when (voiceDraftFinalizer.finalize(command.draft)) {
+                                VoiceDraftFinalizationResult.Offered -> FinalizeOutcome.Offered
+                                VoiceDraftFinalizationResult.PendingHandoff -> FinalizeOutcome.PendingHandoff
+                            },
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                pendingFinalize?.result?.cancel(cancelled)
+                throw cancelled
+            } catch (error: Exception) {
+                pendingFinalize?.result?.complete(FinalizeOutcome.Failed(error))
+            } finally {
+                run.writerLease?.close()
+                run.commands.close()
+            }
+        }
+    }
+
+    private suspend fun monitorCapture(run: CaptureRun) {
+        while (!run.finalizing && activeCapture === run) {
+            val elapsedMs = (SystemClock.elapsedRealtime() - run.startedAtElapsedMs).coerceAtLeast(0L)
+            if (elapsedMs >= MAX_RECORDING_MS && recorderController.state is RecorderState.Recording) {
+                recorderController.stop()
+            }
+            when (val current = recorderController.state) {
+                is RecorderState.Recording -> _uiState.update {
+                    it.copy(
+                        isRecording = true,
+                        recordSeconds = (elapsedMs / 1_000L).toInt().coerceAtMost(60),
+                        recordingPeaks = run.sampler.peaks(),
+                    )
+                }
+                is RecorderState.Draft -> {
+                    _uiState.update {
+                        it.copy(
+                            isRecording = true,
+                            recordSeconds = (current.recording.durationMs / 1_000L).toInt(),
+                            recordingPeaks = run.sampler.peaks().ifEmpty { listOf(0) },
+                        )
+                    }
+                    return
+                }
+                is RecorderState.Failed -> {
+                    requestCaptureDiscard(run, R.string.chat_action_failed)
+                    return
+                }
+                RecorderState.Idle -> {
+                    requestCaptureDiscard(run, null)
+                    return
+                }
+                RecorderState.AwaitingPermission, RecorderState.PermissionDenied -> {
+                    requestCaptureDiscard(run, R.string.chat_action_failed)
+                    return
+                }
+            }
+            delay(100L)
+        }
+    }
+
+    private fun requestCaptureDiscard(run: CaptureRun, messageRes: Int?) {
+        if (activeCapture !== run || run.finalizing) return
+        run.finalizing = true
+        viewModelScope.launch {
+            val handle = run.handle
+            if (handle != null) {
+                handle.discardAndJoin()
+                voiceLifecycle.unregisterMedia(handle)
+            } else {
+                run.file.delete()
+                run.commands.trySend(CaptureCommand.Cancel)
+                run.workerJob.join()
+            }
+            if (activeCapture === run) activeCapture = null
+            _uiState.update { it.copy(isRecording = false, recordSeconds = 0, recordingPeaks = emptyList()) }
+            if (messageRes != null) showVoiceMessage(messageRes)
+        }
+    }
+
+    private fun cancelVoiceRecording() {
+        val run = activeCapture ?: return
+        if (run.finalizing) return
+        run.finalizing = true
+        viewModelScope.launch {
+            val handle = run.handle
+            if (handle != null) {
+                handle.discardAndJoin()
+                voiceLifecycle.unregisterMedia(handle)
+            } else {
+                run.file.delete()
+                run.commands.trySend(CaptureCommand.Cancel)
+                run.workerJob.join()
+            }
+            if (activeCapture === run) activeCapture = null
+            _uiState.update { it.copy(isRecording = false, recordSeconds = 0, recordingPeaks = emptyList()) }
+        }
+    }
+
+    private fun lockVoiceRecording() {
+        if (activeCapture?.finalizing == true) return
+        recorderController.lock()
+    }
+
+    private fun sendVoiceRecording() {
+        val run = activeCapture ?: return
+        if (run.finalizing) return
+        val handle = run.handle ?: return
+        val recording = handle.stopForSend()
+        if (recording == null) {
+            requestCaptureDiscard(run, R.string.chat_action_failed)
+            return
+        }
+        run.finalizing = true
+        val peaks = run.sampler.peaks().ifEmpty { listOf(0) }.take(120)
+        val metadata = VoiceDraftMetadata(
+            accountId = run.accountId,
+            conversationId = run.conversationId,
+            messageId = run.messageId,
+            localPath = recording.file,
+            startedAtMs = run.startedAtMs,
+            durationMs = recording.durationMs.toInt(),
+            peaks = peaks,
+            phase = VoiceDraftPhase.FINALIZED,
+        )
+        val result = CompletableDeferred<FinalizeOutcome>(run.workerJob)
+        if (!run.commands.trySend(CaptureCommand.Finalize(metadata, result)).isSuccess) {
+            run.finalizing = false
+            requestCaptureDiscard(run, R.string.chat_action_failed)
+            return
+        }
+        _uiState.update { it.copy(isRecording = false) }
+        viewModelScope.launch {
+            val outcome = try {
+                result.await()
+            } catch (_: CancellationException) {
+                null
+            }
+            run.workerJob.join()
+            if (outcome != null) handle.markRetained()
+            voiceLifecycle.unregisterMedia(handle)
+            if (activeCapture === run) activeCapture = null
+            _uiState.update { it.copy(isRecording = false, recordSeconds = 0, recordingPeaks = emptyList()) }
+            when (outcome) {
+                FinalizeOutcome.Offered -> showVoiceMessage(R.string.chat_voice_queued)
+                FinalizeOutcome.PendingHandoff -> showVoiceMessage(R.string.chat_voice_saved_pending)
+                is FinalizeOutcome.Failed -> showVoiceMessage(R.string.chat_action_failed)
+                null -> Unit
+            }
+        }
+    }
+
+    private fun toggleVoicePlayback(messageId: String) {
+        when (val current = playbackController.state) {
+            is PlaybackState.Playing -> if (current.messageId == messageId) {
+                playbackController.pause()
+                _uiState.update { it.withMappedMessages() }
+                return
+            }
+            is PlaybackState.Paused -> if (current.messageId == messageId) {
+                playbackController.resume()
+                _uiState.update { it.withMappedMessages() }
+                return
+            }
+            else -> Unit
+        }
+        playbackResolveJob?.cancel()
+        playbackResolveJob = viewModelScope.launch {
+            stopActivePlayback()
+            val message = messages.firstOrNull { it.id == messageId } ?: return@launch
+            val audio = message.audio ?: return@launch
+            val accountId = repository.currentUserId().orEmpty()
+            if (!voiceLifecycle.openSession(accountId)) {
+                showVoiceMessage(R.string.chat_action_failed)
+                return@launch
+            }
+            when (val resolved = voicePlaybackCache.resolve(accountId, audio.url)) {
+                is VoiceCacheResult.Failed -> {
+                    showVoiceMessage(
+                        if (resolved.reason == VoiceCacheFailure.SESSION_CLOSED ||
+                            resolved.reason == VoiceCacheFailure.UNAUTHORIZED) R.string.chat_action_failed
+                        else R.string.chat_action_failed,
+                    )
+                }
+                is VoiceCacheResult.Ready -> {
+                    val handle = PlaybackMediaHandle(accountId, messageId, resolved.lease)
+                    var retainedForPlayback = false
+                    try {
+                        val transferableLease = resolved.lease as? RetainablePlaybackFileLease
+                        if (transferableLease != null && !transferableLease.retainForPlayback()) {
+                            showVoiceMessage(R.string.chat_action_failed)
+                            return@launch
+                        }
+                        if (!voiceLifecycle.registerMedia(accountId, handle)) {
+                            showVoiceMessage(R.string.chat_action_failed)
+                            return@launch
+                        }
+                        activePlayback = handle
+                        val started = withContext(Dispatchers.Main.immediate) {
+                            handle.start { endedMessageId -> onPlaybackEnded(handle, endedMessageId) }
+                        }
+                        if (started) {
+                            retainedForPlayback = true
+                        } else {
+                            if (activePlayback === handle) activePlayback = null
+                            showVoiceMessage(R.string.chat_action_failed)
+                        }
+                    } finally {
+                        if (!retainedForPlayback) {
+                            if (activePlayback === handle) activePlayback = null
+                            withContext(kotlinx.coroutines.NonCancellable) {
+                                handle.stopAndJoin()
+                                voiceLifecycle.unregisterMedia(handle)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun stopActivePlayback() {
+        val handle = activePlayback ?: return
+        activePlayback = null
+        handle.stopAndJoin()
+        voiceLifecycle.unregisterMedia(handle)
+    }
+
+    private fun onPlaybackEnded(handle: PlaybackMediaHandle, messageId: String) {
+        if (handle.messageId != messageId) return
+        voiceApplicationScope.scope.launch {
+            if (activePlayback === handle) activePlayback = null
+            handle.stopAndJoin()
+            voiceLifecycle.unregisterMedia(handle)
+        }
+    }
+
+    private fun showVoiceMessage(messageRes: Int) {
+        _events.tryEmit(ScreenEvent.ShowMessage(context.getString(messageRes)))
+    }
+
+    private inner class RecordingMediaHandle(private val run: CaptureRun) : VoiceMediaHandle {
+        private val guard = Any()
+        private val stopped = AtomicBoolean(false)
+        private val disposed = AtomicBoolean(false)
+        private var ownsRecorderState = false
+
+        fun beginCapture(): Boolean = synchronized(guard) {
+            if (stopped.get()) return@synchronized false
+            if (recorderController.state !is RecorderState.Idle &&
+                recorderController.state !is RecorderState.PermissionDenied) return@synchronized false
+            ownsRecorderState = true
+            recorderController.requestRecording()
+            recorderController.permissionResult(granted = true, file = run.file)
+            recorderController.state is RecorderState.Recording
+        }
+
+        fun stopForSend(): CapturedRecording? = synchronized(guard) {
+            if (!ownsRecorderState || !stopped.compareAndSet(false, true)) return@synchronized null
+            run.timerJob?.cancel()
+            run.amplitudeJob?.cancel()
+            if (recorderController.state is RecorderState.Recording) recorderController.stop()
+            val recording = recorderController.takeDraft()
+            if (recording != null || recorderController.state == RecorderState.Idle) ownsRecorderState = false
+            recording
+        }
+
+        suspend fun discardAndJoin() {
+            withContext(Dispatchers.Main.immediate) {
+                if (disposed.compareAndSet(false, true)) {
+                    stopped.set(true)
+                    run.timerJob?.cancel()
+                    run.amplitudeJob?.cancel()
+                    if (ownsRecorderState) recorderController.cancel()
+                    ownsRecorderState = false
+                    run.file.delete()
+                    run.commands.trySend(CaptureCommand.Cancel)
+                }
+            }
+            run.timerJob?.cancelAndJoin()
+            run.amplitudeJob?.cancelAndJoin()
+            run.workerJob.join()
+        }
+
+        suspend fun disposeOnViewModelClear(preserveIfSaved: Boolean) {
+            if (!preserveIfSaved) {
+                stopAndJoin()
+                return
+            }
+            stopped.set(true)
+            withContext(Dispatchers.Main.immediate) {
+                run.timerJob?.cancel()
+                run.amplitudeJob?.cancel()
+                if (ownsRecorderState) recorderController.cancel()
+                ownsRecorderState = false
+                run.commands.close()
+            }
+            run.timerJob?.cancelAndJoin()
+            run.amplitudeJob?.cancelAndJoin()
+            run.workerJob.cancelAndJoin()
+        }
+
+        fun markRetained() {
+            stopped.set(true)
+            disposed.set(true)
+        }
+
+        override suspend fun stopAndJoin() {
+            stopped.set(true)
+            withContext(Dispatchers.Main.immediate) {
+                run.timerJob?.cancel()
+                run.amplitudeJob?.cancel()
+                if (ownsRecorderState) recorderController.cancel()
+                ownsRecorderState = false
+                run.file.delete()
+                run.commands.close()
+            }
+            run.timerJob?.cancelAndJoin()
+            run.amplitudeJob?.cancelAndJoin()
+            run.workerJob.cancelAndJoin()
+        }
+    }
+
+    private inner class PlaybackMediaHandle(
+        val accountId: String,
+        val messageId: String,
+        private val lease: PlaybackFileLease,
+    ) : VoiceMediaHandle {
+        private val stopped = AtomicBoolean(false)
+        @Volatile private var controllerToken: Long? = null
+
+        fun start(onEnded: (String) -> Unit): Boolean {
+            if (stopped.get()) return false
+            controllerToken = playbackController.play(messageId, lease.file, onEnded)
+            if (stopped.get()) return false
+            return when (val current = playbackController.state) {
+                is PlaybackState.Playing -> current.messageId == messageId
+                is PlaybackState.Paused -> current.messageId == messageId
+                else -> false
+            }
+        }
+
+        fun shouldReleaseFor(state: PlaybackState): Boolean {
+            val token = controllerToken ?: return false
+            if (!playbackController.isCurrentToken(token)) return true
+            return when (state) {
+                is PlaybackState.Playing -> state.messageId != messageId
+                is PlaybackState.Paused -> state.messageId != messageId
+                is PlaybackState.Failed, PlaybackState.Idle -> true
+            }
+        }
+
+        override suspend fun stopAndJoin() {
+            if (stopped.get()) return
+            val token = controllerToken
+            withContext(Dispatchers.Main.immediate) {
+                if (token != null) playbackController.stop(expectedToken = token)
+            }
+            lease.close()
+            stopped.set(true)
+        }
+    }
+
+    override fun onCleared() {
+        val capture = activeCapture
+        activeCapture = null
+        val playback = activePlayback
+        activePlayback = null
+        capture?.let { run ->
+            voiceApplicationScope.scope.launch {
+                val handle = run.handle
+                if (handle != null) handle.disposeOnViewModelClear(preserveIfSaved = run.finalizing)
+                else run.workerJob.cancelAndJoin()
+                if (run.finalizing) {
+                    val restored = runCatching { draftRepository.restore(run.accountId, run.conversationId) }.getOrNull()
+                    if (restored?.messageId != run.messageId) run.file.delete()
+                }
+                if (handle != null) voiceLifecycle.unregisterMedia(handle)
+            }
+        }
+        playback?.let { handle ->
+            voiceApplicationScope.scope.launch {
+                handle.stopAndJoin()
+                voiceLifecycle.unregisterMedia(handle)
+            }
+        }
+        super.onCleared()
     }
 
     // ── Load (history newest-first + header; mark-read after success) ────────
@@ -157,6 +736,7 @@ class ChatThreadViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             me = repository.currentUserId().orEmpty()
+            if (me.isNotBlank()) voiceLifecycle.openSession(me)
             val conversation = repository.getConversation(conversationId)
             if (conversation is AppResult.Failure) {
                 _uiState.update { it.copy(isLoading = false, error = conversation.error) }
@@ -566,15 +1146,33 @@ class ChatThreadViewModel @Inject constructor(
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private fun ChatThreadUiState.withMappedMessages(): ChatThreadUiState =
-        copy(
-            dayGroups = mapThread(
-                me = me,
-                peerLastReadAt = peerLastReadAt,
-                messages = messages,
-                labels = timeLabels(),
-            ),
-        )
+    private fun ChatThreadUiState.withMappedMessages(): ChatThreadUiState {
+        val playback = playbackController.state
+        val mapped = mapThread(
+            me = me,
+            peerLastReadAt = peerLastReadAt,
+            messages = messages,
+            labels = timeLabels(),
+        ).map { group ->
+            group.copy(messages = group.messages.map { bubble ->
+                val audio = messages.firstOrNull { it.id == bubble.id }?.audio
+                if (audio == null) bubble else bubble.copy(
+                    voice = ChatVoiceUi(
+                        durationLabel = formatVoiceDuration(audio.durationMs),
+                        peaks = audio.peaks.map { (it / 1000f).coerceIn(0f, 1f) },
+                        progress = 0f,
+                        isPlaying = playback is PlaybackState.Playing && playback.messageId == bubble.id,
+                    ),
+                )
+            })
+        }
+        return copy(dayGroups = mapped)
+    }
+
+    private fun formatVoiceDuration(durationMs: Int): String {
+        val totalSeconds = ((durationMs.coerceAtLeast(0) + 999) / 1_000).coerceAtMost(60)
+        return "${totalSeconds / 60}:${(totalSeconds % 60).toString().padStart(2, '0')}"
+    }
 
     /** Display-only clock: bottom of the list until the server acks (§4). */
     private fun displayNow(): Long {
@@ -599,5 +1197,8 @@ class ChatThreadViewModel @Inject constructor(
 
         /** Step 6: hide the peer typing row this long after their last event. */
         const val PEER_TYPING_TIMEOUT_MS = 3_000L
+
+        /** Frozen voice capture ceiling; RecorderController enforces the same bound. */
+        const val MAX_RECORDING_MS = 60_000L
     }
 }

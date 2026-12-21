@@ -13,6 +13,30 @@ import com.arc.app.feature.chat.data.ChatRealtimeSource
 import com.arc.app.feature.chat.data.ChatRepository
 import com.arc.app.feature.chat.data.ChatSyncState
 import com.arc.app.feature.chat.domain.Conversation
+import com.arc.app.feature.chat.domain.VoiceAudio
+import com.arc.app.feature.chat.voice.AudioPlaybackController
+import com.arc.app.feature.chat.voice.AudioPlayerEngine
+import com.arc.app.feature.chat.voice.CapturedRecording
+import com.arc.app.feature.chat.voice.PlaybackFileLease
+import com.arc.app.feature.chat.voice.RecorderController
+import com.arc.app.feature.chat.voice.VoiceApplicationScope
+import com.arc.app.feature.chat.voice.VoiceCacheEvictionResult
+import com.arc.app.feature.chat.voice.VoiceCacheFailure
+import com.arc.app.feature.chat.voice.VoiceCacheResult
+import com.arc.app.feature.chat.voice.VoiceDraftHandoff
+import com.arc.app.feature.chat.voice.VoiceDraftMetadata
+import com.arc.app.feature.chat.voice.VoiceDraftRepository
+import com.arc.app.feature.chat.voice.VoiceLeaseResult
+import com.arc.app.feature.chat.voice.VoiceLifecycleCoordinator
+import com.arc.app.feature.chat.voice.VoiceLogoutBarrierResult
+import com.arc.app.feature.chat.voice.VoiceMediaHandle
+import com.arc.app.feature.chat.voice.VoicePlaybackCache
+import com.arc.app.feature.chat.voice.VoiceRecorderEngine
+import com.arc.app.feature.chat.voice.VoiceSessionState
+import com.arc.app.feature.chat.voice.VoiceWriterLease
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 import com.arc.app.feature.chat.domain.Message
 import com.arc.app.feature.chat.domain.MessageDraft
 import com.arc.app.feature.chat.domain.MessageStatus
@@ -197,20 +221,88 @@ class ChatThreadViewModelTest {
         override fun observeInboxUpdates(): Flow<Unit> = emptyFlow()
     }
 
+    private class FakeVoiceLifecycle : VoiceLifecycleCoordinator {
+        private val mutableState = MutableStateFlow<VoiceSessionState>(VoiceSessionState.Closed)
+        override val state = mutableState
+        override suspend fun prepareStartup() = com.arc.app.feature.chat.voice.VoiceStartupResult.Ready
+        override suspend fun openSession(accountId: String): Boolean {
+            mutableState.value = VoiceSessionState.Open(accountId, 1L)
+            return true
+        }
+        override suspend fun acquireWriter(accountId: String, worker: Job): VoiceLeaseResult =
+            if ((mutableState.value as? VoiceSessionState.Open)?.accountId == accountId) {
+                VoiceLeaseResult.Granted(object : VoiceWriterLease { override fun close() = Unit })
+            } else VoiceLeaseResult.SessionClosed
+        override suspend fun registerMedia(accountId: String, handle: VoiceMediaHandle): Boolean =
+            (mutableState.value as? VoiceSessionState.Open)?.accountId == accountId
+        override suspend fun unregisterMedia(handle: VoiceMediaHandle) = Unit
+        override suspend fun closeForLogout(accountId: String, timeoutMs: Long) = VoiceLogoutBarrierResult.SafeToClean
+        override suspend fun cleanupAndClose(accountId: String) = com.arc.app.feature.chat.voice.VoiceCleanupResult.Cleared
+    }
+
+    private class FakeDraftRepository(private val root: File) : VoiceDraftRepository {
+        override fun createRecordingFile(accountId: String, conversationId: String, messageId: String): File =
+            File(File(File(root, "voice-drafts"), accountId), "$conversationId/$messageId.m4a").apply {
+                parentFile?.mkdirs()
+            }
+        override suspend fun save(draft: VoiceDraftMetadata) = Unit
+        override suspend fun restore(accountId: String, conversationId: String): VoiceDraftMetadata? = null
+        override suspend fun clear(accountId: String, conversationId: String) = Unit
+    }
+
+    private class FakeRecorderEngine : VoiceRecorderEngine {
+        private var file: File? = null
+        override fun start(file: File, onLimit: () -> Unit) {
+            this.file = file
+            file.parentFile?.mkdirs()
+            file.writeBytes(byteArrayOf(1, 2, 3))
+        }
+        override fun stop(): CapturedRecording = CapturedRecording(checkNotNull(file), 1_000L)
+        override fun cancel() { file?.delete(); file = null }
+        override fun amplitude(): Int = 0
+    }
+
+    private class FakePlayer : AudioPlayerEngine {
+        override var onInterruption: (() -> Unit)? = null
+        override fun play(file: File, onComplete: () -> Unit, onError: () -> Unit) = Unit
+        override fun stop() = Unit
+        override fun pause() = Unit
+        override fun resume() = Unit
+        override fun seekTo(positionMs: Int) = Unit
+        override fun release() = Unit
+    }
+
+    private class FakeVoicePlaybackCache : VoicePlaybackCache {
+        override suspend fun resolve(accountId: String, objectKey: String) =
+            VoiceCacheResult.Failed(VoiceCacheFailure.SESSION_CLOSED)
+        override suspend fun evictAccount(accountId: String) = VoiceCacheEvictionResult.Cleared
+    }
+
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
     private fun viewModel(
         fake: FakeRepository,
         realtime: ChatRealtimeSource = FakeRealtime(),
-    ) = ChatThreadViewModel(
-        repository = fake,
-        realtimeSource = realtime,
-        savedStateHandle = SavedStateHandle(
-            mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
-        ),
-        context = context,
-    )
+    ): ChatThreadViewModel {
+        val recorderEngine = FakeRecorderEngine()
+        return ChatThreadViewModel(
+            repository = fake,
+            realtimeSource = realtime,
+            savedStateHandle = SavedStateHandle(
+                mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
+            ),
+            context = context,
+            draftRepository = FakeDraftRepository(context.cacheDir),
+            draftHandoff = VoiceDraftHandoff { false },
+            voiceLifecycle = FakeVoiceLifecycle(),
+            voicePlaybackCache = FakeVoicePlaybackCache(),
+            recorderController = RecorderController(recorderEngine),
+            recorderEngine = recorderEngine,
+            playbackController = AudioPlaybackController(FakePlayer()),
+            voiceApplicationScope = VoiceApplicationScope(),
+        )
+    }
 
     private fun serverMessage(
         id: String = "m1",
@@ -250,6 +342,25 @@ class ChatThreadViewModelTest {
         assertEquals(1, state.dayGroups.size)
         assertEquals("hello there", state.dayGroups[0].messages[0].body)
         assertTrue(fake.calls.contains("markRead:c1"))
+    }
+
+    @Test
+    fun `voice rows map persisted duration and peaks into the playback bubble`() = runTest {
+        val voiceMessage = serverMessage().copy(
+            body = null,
+            audio = VoiceAudio(
+                url = "33333333-3333-4333-8333-333333333333/44444444-4444-4444-8444-444444444444.m4a",
+                durationMs = 1_500,
+                peaks = listOf(0, 500, 1_000),
+            ),
+        )
+        val state = viewModel(FakeRepository().apply {
+            pageResult = AppResult.Success(listOf(voiceMessage))
+        }).uiState.value
+        val bubble = state.dayGroups.single().messages.single()
+        assertEquals("0:02", bubble.voice?.durationLabel)
+        assertEquals(listOf(0f, 0.5f, 1f), bubble.voice?.peaks)
+        assertFalse(bubble.voice?.isPlaying ?: true)
     }
 
     @Test
