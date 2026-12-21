@@ -1,5 +1,7 @@
 package com.arc.app.feature.chat.domain
 
+import java.util.UUID
+
 /**
  * Voice-note content model (Phase 6 design v1.2 §6).
  *
@@ -48,7 +50,7 @@ sealed interface VoiceError {
 /**
  * Validate a voice recording before upload (design §6 table). Pure and
  * unit-tested; `null` = sendable. [key] is checked structurally when given:
- * exactly one `/`, non-blank segments, `.m4a` suffix.
+ * exactly one `/`, canonical UUID segments, and a `.m4a` suffix.
  */
 fun validateVoice(
     durationMs: Int,
@@ -65,13 +67,23 @@ fun validateVoice(
     else -> null
 }
 
-/** `{conversationId}/{messageId}.m4a` — one slash, both parts non-blank, `.m4a`. */
+/** `{conversationId}/{messageId}.m4a` — one slash, canonical UUIDs, `.m4a`. */
 fun isValidVoiceKey(key: String): Boolean {
-    if (!key.endsWith(".m4a")) return false
+    val suffix = ".m4a"
+    if (!key.endsWith(suffix)) return false
     val slash = key.indexOf('/')
-    return slash > 0 &&
-        slash == key.lastIndexOf('/') &&
-        slash < key.length - ".m4a".length - 1
+    if (slash <= 0 || slash != key.lastIndexOf('/') || slash >= key.length - suffix.length - 1) {
+        return false
+    }
+    val conversationId = key.substring(0, slash)
+    val messageId = key.substring(slash + 1, key.length - suffix.length)
+    return isCanonicalUuid(conversationId) && isCanonicalUuid(messageId)
+}
+
+private fun isCanonicalUuid(value: String): Boolean = try {
+    UUID.fromString(value).toString() == value
+} catch (_: IllegalArgumentException) {
+    false
 }
 
 /**
