@@ -96,13 +96,24 @@ jobs:
         run: |
           set -euo pipefail
           apk='app/build/outputs/apk/debug/app-debug.apk'
-          test -s "$apk"
-          "$BUILD_TOOLS/aapt" dump badging "$apk" | tee /tmp/apk-badging.txt
-          if ! grep -Fq "package: name='com.arc.app'" /tmp/apk-badging.txt; then
-            echo "Unexpected APK package identity; expected com.arc.app."
+          if [[ ! -s "$apk" ]]; then
+            echo "::error title=APK file missing::Expected a non-empty $apk after assembleDebug."
             exit 1
           fi
-          echo "Verified APK package: com.arc.app"
+          if ! "$BUILD_TOOLS/aapt" dump badging "$apk" > /tmp/apk-badging.txt 2>&1; then
+            details="$(tr '\n' ' ' < /tmp/apk-badging.txt)"
+            echo "::error title=aapt failed::Could not inspect $apk: $details"
+            cat /tmp/apk-badging.txt
+            exit 1
+          fi
+          cat /tmp/apk-badging.txt
+          package_line="$(grep -m1 '^package:' /tmp/apk-badging.txt || true)"
+          package_id="$(awk -F"'" '/^package:/ { print $2; exit }' /tmp/apk-badging.txt)"
+          if [[ "$package_id" != 'com.arc.app' ]]; then
+            echo "::error title=APK package identity::Expected com.arc.app; extracted '$package_id' from: $package_line"
+            exit 1
+          fi
+          echo "Verified APK package: $package_id"
 
       - name: Verify debug APK signature
         id: signature
