@@ -18,7 +18,7 @@ object VoiceKeyValidatorModule {
         fun isUuid(value: String): Boolean = try {
             UUID.fromString(value).toString() == value
         } catch (_: IllegalArgumentException) { false }
-        segments.size == 2 && segments[1].endsWith(".m4a") &&
+        segments.size == 2 && key.count { it == '/' } == 1 && segments[1].endsWith(".m4a") &&
             isUuid(segments[0]) && isUuid(segments[1].removeSuffix(".m4a"))
     }
 }

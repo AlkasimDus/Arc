@@ -62,17 +62,20 @@ class VoicePlaybackCacheTest {
 
     private fun root(context: Context) = File(context.cacheDir, "cache-test-${System.nanoTime()}")
 
+    private fun expectReady(result: VoiceCacheResult): VoiceCacheResult.Ready =
+        result as? VoiceCacheResult.Ready ?: throw AssertionError("Expected Ready, got $result")
+
     @Test fun `authenticated miss writes complete private file and subsequent resolve is a hit`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val root = root(context)
         var downloads = 0
         val cache = cache(root, VoiceObjectReader { downloads++; byteArrayOf(1, 2, 3, 4) })
         try {
-            val first = cache.resolve(account, key) as VoiceCacheResult.Ready
+            val first = expectReady(cache.resolve(account, key))
             assertEquals(byteArrayOf(1, 2, 3, 4).toList(), first.lease.file.readBytes().toList())
             assertEquals("m4a", first.lease.file.extension)
             first.lease.close()
-            val second = cache.resolve(account, key) as VoiceCacheResult.Ready
+            val second = expectReady(cache.resolve(account, key))
             assertEquals(1, downloads)
             assertTrue(second.lease.file.isFile)
             second.lease.close()
@@ -141,7 +144,7 @@ class VoicePlaybackCacheTest {
             enoughStarted.await()
             assertEquals(FileVoicePlaybackCache.MAX_CONCURRENT_DOWNLOADS, active.get())
             release.complete(Unit)
-            jobs.awaitAll().forEach { result -> (result as VoiceCacheResult.Ready).lease.close() }
+            jobs.awaitAll().forEach { result -> expectReady(result).lease.close() }
             assertEquals(3, peak.get())
         } finally {
             release.complete(Unit)
@@ -155,7 +158,7 @@ class VoicePlaybackCacheTest {
         val lifecycle = FakeLifecycle(account)
         val cache = cache(root, VoiceObjectReader { byteArrayOf(1, 2, 3) }, lifecycle)
         try {
-            val lease = (cache.resolve(account, key) as VoiceCacheResult.Ready).lease
+            val lease = expectReady(cache.resolve(account, key)).lease
             assertEquals(VoiceCacheEvictionResult.Busy, cache.evictAccount(account))
             lease.close()
             lifecycle.mutableState.value = VoiceSessionState.Closing(account, 7L)
@@ -180,11 +183,11 @@ class VoicePlaybackCacheTest {
             nowMillis = { clock++ },
             validateAudio = { true },
         )
-        val first = cache.resolve(account, key) as VoiceCacheResult.Ready
+        val first = expectReady(cache.resolve(account, key))
         val firstFile = first.lease.file
         first.lease.close()
         val secondId = "44444444-4444-4444-8444-444444444444"
-        val second = cache.resolve(account, "$conversation/$secondId.m4a") as VoiceCacheResult.Ready
+        val second = expectReady(cache.resolve(account, "$conversation/$secondId.m4a"))
         try {
             assertFalse(firstFile.exists())
             assertTrue(second.lease.file.exists())
@@ -198,7 +201,7 @@ class VoicePlaybackCacheTest {
         val cache = cache(root, VoiceObjectReader { byteArrayOf(1, 2, 3) }, lifecycle)
         try {
             val resolved = async(Dispatchers.IO) {
-                cache.resolve(account, key) as VoiceCacheResult.Ready
+                expectReady(cache.resolve(account, key))
             }.await()
             lifecycle.mutableState.value = VoiceSessionState.Closing(account, 7L)
             assertEquals(VoiceCacheEvictionResult.Busy, cache.evictAccount(account))
@@ -215,7 +218,7 @@ class VoicePlaybackCacheTest {
         val resolved = CompletableDeferred<PlaybackFileLease>()
         try {
             val resolver = launch(Dispatchers.IO) {
-                val ready = cache.resolve(account, key) as VoiceCacheResult.Ready
+                val ready = expectReady(cache.resolve(account, key))
                 resolved.complete(ready.lease)
                 awaitCancellation()
             }
@@ -235,7 +238,7 @@ class VoicePlaybackCacheTest {
         val retained = CompletableDeferred<PlaybackFileLease>()
         try {
             val resolver = launch(Dispatchers.IO) {
-                val ready = cache.resolve(account, key) as VoiceCacheResult.Ready
+                val ready = expectReady(cache.resolve(account, key))
                 assertTrue((ready.lease as RetainablePlaybackFileLease).retainForPlayback())
                 retained.complete(ready.lease)
                 awaitCancellation()
