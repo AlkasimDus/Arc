@@ -1,6 +1,6 @@
 package com.arc.app.feature.chat.domain
 
-import com.arc.app.feature.chat.ChatVoiceUi
+import java.io.File
 import java.util.UUID
 
 /**
@@ -16,6 +16,18 @@ data class VoiceAudio(
     /** Object key `{conversationId}/{messageId}.m4a`. */
     val url: String,
     val durationMs: Int,
+    val peaks: List<Int>,
+)
+
+/** Local C1/C3 queue handoff. The persisted metadata superset remains C2-owned. */
+data class RecordedVoiceDraft(
+    val conversationId: String,
+    /** Allocated when recording starts; retries must retain this exact ID. */
+    val messageId: String,
+    /** Private local recording file; audio bytes are never persisted in metadata. */
+    val localFile: File,
+    val durationMs: Int,
+    val startedAtMs: Long,
     val peaks: List<Int>,
 )
 

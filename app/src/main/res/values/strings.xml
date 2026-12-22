@@ -144,12 +144,15 @@
     <string name="chat_cancel">Cancel</string>
     <string name="chat_typing">typing</string>
     <string name="chat_not_sent">Not sent. Tap to retry.</string>
+    <string name="chat_voice_send_failed">Message not sent.</string>
     <string name="chat_status_sent">Sent</string>
     <string name="chat_status_delivered">Delivered</string>
     <string name="chat_status_read">Read</string>
     <string name="chat_voice_too_short">Voice messages run from 1 to 60 seconds.</string>
     <string name="chat_loading_more">Loading earlier messages</string>
     <string name="chat_voice_play">Play voice message</string>
+    <string name="chat_voice_retry_playback">Retry voice playback</string>
+    <string name="chat_voice_playback_failed">Couldn\'t play this voice message. Tap play to retry.</string>
 
     <!-- Chat core messaging (Phase 4) -->
     <string name="chat_today">Today</string>
@@ -157,6 +160,10 @@
     <string name="chat_send_failed">Message not sent. Tap the message to retry.</string>
     <string name="chat_voice_saved_pending">Voice draft saved locally; send handoff is pending.</string>
     <string name="chat_voice_queued">Voice message queued for sending.</string>
+    <string name="chat_voice_status_queued">Queued</string>
+    <string name="chat_voice_status_uploading">Uploading voice message…</string>
+    <string name="chat_voice_status_verifying">Verifying voice message…</string>
+    <string name="chat_voice_status_sending">Sending voice message…</string>
     <string name="chat_rate_limited">You are sending messages too quickly. Take a break.</string>
     <string name="chat_too_long">Messages are limited to 1000 characters.</string>
     <string name="chat_reported">Report submitted. Thanks for helping keep Arc safe.</string>

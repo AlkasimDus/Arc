@@ -76,15 +76,36 @@ private data class MessageInsert(
 )
 
 @Serializable
-private data class VoiceMessageInsertRow(
+internal data class VoiceMessageInsertRow(
     @SerialName("id") val id: String,
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("sender_id") val senderId: String,
-    @SerialName("body") val body: String? = null,
+    @SerialName("body") val body: String?,
     @SerialName("audio_url") val audioUrl: String,
     @SerialName("audio_duration_ms") val audioDurationMs: Int,
     @SerialName("audio_peaks") val audioPeaks: List<Int>,
 )
+
+/** Explicit voice-only insert projection; text rows continue to use [MessageInsert]. */
+internal fun VoiceMessageInsert.toInsertRow(): VoiceMessageInsertRow = VoiceMessageInsertRow(
+    id = id,
+    conversationId = conversationId,
+    senderId = senderId,
+    body = null,
+    audioUrl = audio.url,
+    audioDurationMs = audio.durationMs,
+    audioPeaks = audio.peaks,
+)
+
+/** Retry-safe conflict resolution: only an observed existing row counts as success. */
+internal suspend fun reconcileVoiceInsertConflict(
+    fetchById: suspend () -> AppResult<Message>,
+): AppResult<Message> = when (val existing = fetchById()) {
+    is AppResult.Success -> existing
+    is AppResult.Failure -> if (existing.error == AppError.Unknown) {
+        AppResult.Failure(AppError.Http(409))
+    } else existing
+}
 
 @Serializable
 private data class ProfileRow(
@@ -280,23 +301,19 @@ class SupabaseChatRepository @Inject constructor(
     }
 
     override suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message> = try {
-        val row = supabase.from("messages").insert(
-            VoiceMessageInsertRow(
-                id = message.id,
-                conversationId = message.conversationId,
-                senderId = message.senderId,
-                audioUrl = message.audio.url,
-                audioDurationMs = message.audio.durationMs,
-                audioPeaks = message.audio.peaks,
-            ),
-        ) { select() }.decodeSingleOrNull<MessageRow>()
+        val row = supabase.from("messages").insert(message.toInsertRow()) { select() }
+            .decodeSingleOrNull<MessageRow>()
             ?: return AppResult.Failure(AppError.Unknown)
         AppResult.Success(row.toDomain())
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
-        if ((t as? RestException)?.statusCode == 409) fetchMessageById(message.id)
-        else AppResult.Failure(t.toAppError())
+        when {
+            t.message?.contains("rate_limit_exceeded") == true -> AppResult.Failure(AppError.Http(429))
+            (t as? RestException)?.statusCode == 409 ->
+                reconcileVoiceInsertConflict { fetchMessageById(message.id) }
+            else -> AppResult.Failure(t.toAppError())
+        }
     }
 
     private suspend fun fetchMessageById(id: String): AppResult<Message> = try {

@@ -346,7 +346,7 @@ private fun MessageRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clickable(onClick = onRetry)
+                    .clickable(enabled = message.canRetry, onClick = onRetry)
                     .padding(top = 2.dp),
             ) {
                 Icon(
@@ -357,7 +357,9 @@ private fun MessageRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = stringResource(R.string.chat_not_sent),
+                    text = stringResource(
+                        if (message.canRetry) R.string.chat_not_sent else R.string.chat_voice_send_failed,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(ArcColors.ERROR),
                 )
@@ -404,7 +406,11 @@ private fun MetaRow(message: ChatMessageUi) {
 private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
     val voice = message.voice ?: return
     val playLabel = stringResource(
-        if (voice.isPlaying) R.string.chat_voice_pause else R.string.chat_voice_play,
+        when {
+            voice.playbackFailed -> R.string.chat_voice_retry_playback
+            voice.isPlaying -> R.string.chat_voice_pause
+            else -> R.string.chat_voice_play
+        },
     )
     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -452,6 +458,29 @@ private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
             if (message.isGroupLast) {
                 MetaRow(message)
             }
+        }
+        val sendStatus = when (message.voiceSendState) {
+            VoiceSendState.Queued -> stringResource(R.string.chat_voice_status_queued)
+            VoiceSendState.Uploading -> stringResource(R.string.chat_voice_status_uploading)
+            VoiceSendState.Verifying -> stringResource(R.string.chat_voice_status_verifying)
+            VoiceSendState.Inserting -> stringResource(R.string.chat_voice_status_sending)
+            VoiceSendState.Sent, null, is VoiceSendState.Failed -> null
+        }
+        if (sendStatus != null) {
+            Text(
+                text = sendStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(ArcColors.TEXT_ON_DARK).copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        if (voice.playbackFailed) {
+            Text(
+                text = stringResource(R.string.chat_voice_playback_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(ArcColors.ERROR),
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }

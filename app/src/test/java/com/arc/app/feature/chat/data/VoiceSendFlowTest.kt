@@ -161,6 +161,23 @@ class VoiceSendFlowTest {
     }
 
     @Test
+    fun `verification observer fires before insert only when reusing an existing object`() = runTest {
+        val storage = FakeStorage().apply { objects[key] = bytes }
+        val events = mutableListOf<String>()
+
+        val outcome = VoiceSendFlow(storage).send(
+            key = key,
+            localBytes = bytes,
+            insert = { events += "insert" },
+            onVerifying = { events += "verify" },
+        )
+
+        assertTrue(outcome is VoiceSendOutcome.Reused)
+        assertEquals(listOf("verify", "insert"), events)
+        assertEquals(0, storage.uploads)
+    }
+
+    @Test
     fun `mismatched SHA-256 rejects reuse and fails without overwrite`() = runTest {
         val stored = "different-content".toByteArray()
         val storage = FakeStorage().apply { objects[key] = stored }

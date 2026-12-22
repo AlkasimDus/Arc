@@ -13,13 +13,24 @@ import com.arc.app.R
 import com.arc.app.core.domain.AppError
 import com.arc.app.core.domain.AppResult
 import com.arc.app.core.domain.ScreenEvent
+import com.arc.app.core.domain.toAppError
 import com.arc.app.feature.chat.data.ChatOutboundEvent
 import com.arc.app.feature.chat.data.ChatRealtimeEvent
 import com.arc.app.feature.chat.data.ChatRealtimeSource
 import com.arc.app.feature.chat.data.ChatRepository
 import com.arc.app.feature.chat.data.ChatSyncState
+import com.arc.app.feature.chat.data.VoiceMessageInsert
+import com.arc.app.feature.chat.data.VoiceSendFlow
+import com.arc.app.feature.chat.data.VoiceSendOutcome
+import com.arc.app.feature.chat.data.VoiceUploadConflict
 import com.arc.app.feature.chat.domain.Message
+import com.arc.app.feature.chat.domain.MessageDraft
 import com.arc.app.feature.chat.domain.MessageStatus
+import com.arc.app.feature.chat.domain.RecordedVoiceDraft
+import com.arc.app.feature.chat.domain.VoiceAudio
+import com.arc.app.feature.chat.domain.VOICE_MAX_BYTES
+import com.arc.app.feature.chat.domain.isValidVoiceKey
+import com.arc.app.feature.chat.domain.validateVoice
 import com.arc.app.feature.chat.domain.TimeLabels
 import com.arc.app.feature.chat.domain.loadedStatus
 import com.arc.app.feature.chat.domain.mapThread
@@ -55,6 +66,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -86,10 +98,10 @@ import javax.inject.Inject
 class ChatThreadViewModel @Inject constructor(
     private val repository: ChatRepository,
     private val realtimeSource: ChatRealtimeSource,
+    private val voiceSendFlow: VoiceSendFlow,
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val draftRepository: VoiceDraftRepository,
-    private val draftHandoff: VoiceDraftHandoff,
     private val voiceLifecycle: VoiceLifecycleCoordinator,
     private val voicePlaybackCache: VoicePlaybackCache,
     private val recorderController: RecorderController,
@@ -112,6 +124,17 @@ class ChatThreadViewModel @Inject constructor(
             val result: kotlinx.coroutines.CompletableDeferred<FinalizeOutcome>,
         ) : CaptureCommand
     }
+
+    private sealed interface ChatSendCommand {
+        data class Text(val draft: MessageDraft) : ChatSendCommand
+        data class Voice(val draft: RecordedVoiceDraft) : ChatSendCommand
+    }
+
+    private class VoiceInsertFailure(
+        val error: AppError,
+        /** A decode failure after insert may hide a committed row; retry with the same ID. */
+        val retryable: Boolean? = null,
+    ) : Exception()
 
     private sealed interface FinalizeOutcome {
         data object Offered : FinalizeOutcome
@@ -137,11 +160,15 @@ class ChatThreadViewModel @Inject constructor(
         var finalizing: Boolean = false
     }
 
-    private val voiceDraftFinalizer = VoiceRecordingFinalizer(draftRepository, draftHandoff)
+    private val voiceDraftFinalizer = VoiceRecordingFinalizer(
+        drafts = draftRepository,
+        handoff = VoiceDraftHandoff { draft -> enqueueVoiceDraft(draft) },
+    )
     private var activeCapture: CaptureRun? = null
     private var captureStarting = false
     private var activePlayback: PlaybackMediaHandle? = null
     private var playbackResolveJob: Job? = null
+    private val voicePlaybackFailures = mutableSetOf<String>()
 
     /** Phase 5 Step 2: live channel state (docs/09 §5) — UI-ready, no redesign. */
     private val _syncState = MutableStateFlow(ChatSyncState.CONNECTING)
@@ -157,9 +184,10 @@ class ChatThreadViewModel @Inject constructor(
      * Step 7 (scope 4): FIFO send queue — one transmit at a time, so rapid
      * sends keep their order; the worker is the only transmit caller.
      */
-    private val sendQueue = Channel<com.arc.app.feature.chat.domain.MessageDraft>(
-        capacity = Channel.UNLIMITED,
-    )
+    private val sendQueue = Channel<ChatSendCommand>(capacity = Channel.UNLIMITED)
+    private val voiceReservationLock = Any()
+    /** IDs are reserved across queued + active voice work, until a terminal result. */
+    private val reservedVoiceMessageIds = mutableSetOf<String>()
 
     /** Ids whose last failure was a network error (auto-retry on reconnect). */
     private val networkFailedIds = mutableSetOf<String>()
@@ -175,6 +203,9 @@ class ChatThreadViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             playbackController.stateFlow.collect { playbackState ->
+                if (playbackState is PlaybackState.Failed) {
+                    setVoicePlaybackFailure(playbackState.messageId, failed = true)
+                }
                 _uiState.update { it.withMappedMessages() }
                 val handle = activePlayback
                 if (handle != null && handle.shouldReleaseFor(playbackState)) {
@@ -187,9 +218,27 @@ class ChatThreadViewModel @Inject constructor(
             }
         }
         load()
-        // Single consumer = strict send ordering (scope 4).
+        // One FIFO consumer preserves text/voice ordering and serializes inserts.
         viewModelScope.launch {
-            for (draft in sendQueue) transmitNow(draft)
+            for (command in sendQueue) {
+                when (command) {
+                    is ChatSendCommand.Text -> transmitNow(command.draft)
+                    is ChatSendCommand.Voice -> {
+                        // Give the lifecycle coordinator a per-message worker Job
+                        // to cancel during logout; never lease the queue consumer.
+                        val voiceWorker = viewModelScope.launch(start = CoroutineStart.LAZY) {
+                            transmitVoice(command.draft)
+                        }
+                        try {
+                            voiceWorker.start()
+                            voiceWorker.join()
+                        } finally {
+                            if (voiceWorker.isActive) voiceWorker.cancel()
+                            releaseVoiceReservation(command.draft.messageId)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -264,6 +313,54 @@ class ChatThreadViewModel @Inject constructor(
                     showVoiceMessage(R.string.chat_action_failed)
                     return@launch
                 }
+                val pendingDraft = try {
+                    draftRepository.restore(accountId, conversationId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (pendingDraft != null) {
+                    when (val sendState = _uiState.value.voiceSendStates[pendingDraft.messageId]) {
+                        VoiceSendState.Sent -> {
+                            val ownsCleanup = synchronized(voiceReservationLock) {
+                                reservedVoiceMessageIds.add(pendingDraft.messageId)
+                            }
+                            if (!ownsCleanup) {
+                                showVoiceMessage(R.string.chat_voice_saved_pending)
+                                return@launch
+                            }
+                            val cleanupSucceeded = try {
+                                clearSentVoiceDraft(accountId, pendingDraft.toRecordedVoiceDraft())
+                                true
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            } finally {
+                                releaseVoiceReservation(pendingDraft.messageId)
+                            }
+                            if (!cleanupSucceeded) {
+                                showVoiceMessage(R.string.chat_voice_saved_pending)
+                                return@launch
+                            }
+                        }
+                        is VoiceSendState.Failed -> {
+                            if (!sendState.retryable) {
+                                showVoiceMessage(R.string.chat_voice_send_failed)
+                                return@launch
+                            }
+                            enqueueVoiceDraft(pendingDraft.toRecordedVoiceDraft())
+                            showVoiceMessage(R.string.chat_voice_saved_pending)
+                            return@launch
+                        }
+                        else -> {
+                            enqueueVoiceDraft(pendingDraft.toRecordedVoiceDraft())
+                            showVoiceMessage(R.string.chat_voice_saved_pending)
+                            return@launch
+                        }
+                    }
+                }
                 val messageId = UUID.randomUUID().toString()
                 val file = draftRepository.createRecordingFile(accountId, conversationId, messageId)
                 val currentRun = CaptureRun(accountId, conversationId, messageId, System.currentTimeMillis(), file)
@@ -304,12 +401,20 @@ class ChatThreadViewModel @Inject constructor(
                 _uiState.update { it.copy(isRecording = true, recordSeconds = 0, recordingPeaks = emptyList()) }
             } catch (cancelled: CancellationException) {
                 withContext(kotlinx.coroutines.NonCancellable) {
-                    runCatching { discardPartialCapture(run, handle) }
+                    try {
+                        discardPartialCapture(run, handle)
+                    } catch (_: Exception) {
+                        // Preserve the original cancellation after best-effort cleanup.
+                    }
                 }
                 throw cancelled
             } catch (_: Exception) {
                 withContext(kotlinx.coroutines.NonCancellable) {
-                    runCatching { discardPartialCapture(run, handle) }
+                    try {
+                        discardPartialCapture(run, handle)
+                    } catch (_: Exception) {
+                        // Best-effort cleanup; report the capture failure below.
+                    }
                 }
                 showVoiceMessage(R.string.chat_action_failed)
             } finally {
@@ -451,7 +556,15 @@ class ChatThreadViewModel @Inject constructor(
         val handle = run.handle ?: return
         val recording = handle.stopForSend()
         if (recording == null) {
-            requestCaptureDiscard(run, R.string.chat_action_failed)
+            // RecorderController silently deletes captures outside the 1–60 s
+            // contract and leaves it Idle. Keep sub-second sends silent; only
+            // surface an error when the engine itself failed to stop.
+            val messageRes = if (recorderController.state == RecorderState.Idle) {
+                null
+            } else {
+                R.string.chat_action_failed
+            }
+            requestCaptureDiscard(run, messageRes)
             return
         }
         run.finalizing = true
@@ -507,57 +620,68 @@ class ChatThreadViewModel @Inject constructor(
             }
             else -> Unit
         }
+        setVoicePlaybackFailure(messageId, failed = false)
         playbackResolveJob?.cancel()
         playbackResolveJob = viewModelScope.launch {
-            stopActivePlayback()
-            val message = messages.firstOrNull { it.id == messageId } ?: return@launch
-            val audio = message.audio ?: return@launch
-            val accountId = repository.currentUserId().orEmpty()
-            if (!voiceLifecycle.openSession(accountId)) {
-                showVoiceMessage(R.string.chat_action_failed)
-                return@launch
-            }
-            when (val resolved = voicePlaybackCache.resolve(accountId, audio.url)) {
-                is VoiceCacheResult.Failed -> {
-                    showVoiceMessage(
-                        if (resolved.reason == VoiceCacheFailure.SESSION_CLOSED ||
-                            resolved.reason == VoiceCacheFailure.UNAUTHORIZED) R.string.chat_action_failed
-                        else R.string.chat_action_failed,
-                    )
+            try {
+                stopActivePlayback()
+                val message = messages.firstOrNull { it.id == messageId } ?: return@launch
+                val audio = message.audio ?: return@launch
+                val accountId = repository.currentUserId().orEmpty()
+                if (!voiceLifecycle.openSession(accountId)) {
+                    setVoicePlaybackFailure(messageId, failed = true)
+                    return@launch
                 }
-                is VoiceCacheResult.Ready -> {
-                    val handle = PlaybackMediaHandle(accountId, messageId, resolved.lease)
-                    var retainedForPlayback = false
-                    try {
-                        val transferableLease = resolved.lease as? RetainablePlaybackFileLease
-                        if (transferableLease != null && !transferableLease.retainForPlayback()) {
-                            showVoiceMessage(R.string.chat_action_failed)
-                            return@launch
-                        }
-                        if (!voiceLifecycle.registerMedia(accountId, handle)) {
-                            showVoiceMessage(R.string.chat_action_failed)
-                            return@launch
-                        }
-                        activePlayback = handle
-                        val started = withContext(Dispatchers.Main.immediate) {
-                            handle.start { endedMessageId -> onPlaybackEnded(handle, endedMessageId) }
-                        }
-                        if (started) {
-                            retainedForPlayback = true
-                        } else {
-                            if (activePlayback === handle) activePlayback = null
-                            showVoiceMessage(R.string.chat_action_failed)
-                        }
-                    } finally {
-                        if (!retainedForPlayback) {
-                            if (activePlayback === handle) activePlayback = null
-                            withContext(kotlinx.coroutines.NonCancellable) {
-                                handle.stopAndJoin()
-                                voiceLifecycle.unregisterMedia(handle)
+                val resolved = try {
+                    voicePlaybackCache.resolve(accountId, audio.url)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    VoiceCacheResult.Failed(VoiceCacheFailure.DOWNLOAD_FAILED)
+                }
+                when (resolved) {
+                    is VoiceCacheResult.Failed -> setVoicePlaybackFailure(messageId, failed = true)
+                    is VoiceCacheResult.Ready -> {
+                        val handle = PlaybackMediaHandle(accountId, messageId, resolved.lease)
+                        var retainedForPlayback = false
+                        try {
+                            val transferableLease = resolved.lease as? RetainablePlaybackFileLease
+                            if (transferableLease != null && !transferableLease.retainForPlayback()) {
+                                setVoicePlaybackFailure(messageId, failed = true)
+                                return@launch
+                            }
+                            if (!voiceLifecycle.registerMedia(accountId, handle)) {
+                                setVoicePlaybackFailure(messageId, failed = true)
+                                return@launch
+                            }
+                            activePlayback = handle
+                            val started = withContext(Dispatchers.Main.immediate) {
+                                handle.start { endedMessageId -> onPlaybackEnded(handle, endedMessageId) }
+                            }
+                            if (started) {
+                                retainedForPlayback = true
+                            } else {
+                                if (activePlayback === handle) activePlayback = null
+                                setVoicePlaybackFailure(messageId, failed = true)
+                            }
+                        } finally {
+                            if (!retainedForPlayback) {
+                                if (activePlayback === handle) activePlayback = null
+                                withContext(kotlinx.coroutines.NonCancellable) {
+                                    try {
+                                        handle.stopAndJoin()
+                                    } finally {
+                                        voiceLifecycle.unregisterMedia(handle)
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                setVoicePlaybackFailure(messageId, failed = true)
             }
         }
     }
@@ -565,18 +689,37 @@ class ChatThreadViewModel @Inject constructor(
     private suspend fun stopActivePlayback() {
         val handle = activePlayback ?: return
         activePlayback = null
-        handle.stopAndJoin()
-        voiceLifecycle.unregisterMedia(handle)
+        try {
+            handle.stopAndJoin()
+        } finally {
+            voiceLifecycle.unregisterMedia(handle)
+        }
     }
 
     private fun onPlaybackEnded(handle: PlaybackMediaHandle, messageId: String) {
         if (handle.messageId != messageId) return
+        if (playbackController.state == PlaybackState.Failed(messageId)) {
+            setVoicePlaybackFailure(messageId, failed = true)
+        }
         voiceApplicationScope.scope.launch {
             if (activePlayback === handle) activePlayback = null
-            handle.stopAndJoin()
-            voiceLifecycle.unregisterMedia(handle)
+            try {
+                handle.stopAndJoin()
+            } finally {
+                voiceLifecycle.unregisterMedia(handle)
+            }
         }
     }
+
+    private fun setVoicePlaybackFailure(messageId: String, failed: Boolean) {
+        val changed = synchronized(voicePlaybackFailures) {
+            if (failed) voicePlaybackFailures.add(messageId) else voicePlaybackFailures.remove(messageId)
+        }
+        if (changed) _uiState.update { it.withMappedMessages() }
+    }
+
+    private fun hasVoicePlaybackFailure(messageId: String): Boolean =
+        synchronized(voicePlaybackFailures) { messageId in voicePlaybackFailures }
 
     private fun showVoiceMessage(messageRes: Int) {
         _events.tryEmit(ScreenEvent.ShowMessage(context.getString(messageRes)))
@@ -712,13 +855,29 @@ class ChatThreadViewModel @Inject constructor(
         capture?.let { run ->
             voiceApplicationScope.scope.launch {
                 val handle = run.handle
-                if (handle != null) handle.disposeOnViewModelClear(preserveIfSaved = run.finalizing)
-                else run.workerJob.cancelAndJoin()
-                if (run.finalizing) {
-                    val restored = runCatching { draftRepository.restore(run.accountId, run.conversationId) }.getOrNull()
-                    if (restored?.messageId != run.messageId) run.file.delete()
+                try {
+                    if (handle != null) handle.disposeOnViewModelClear(preserveIfSaved = run.finalizing)
+                    else run.workerJob.cancelAndJoin()
+                    if (run.finalizing) {
+                        var restoreSucceeded = false
+                        val restored = try {
+                            draftRepository.restore(run.accountId, run.conversationId)
+                                .also { restoreSucceeded = true }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        // Delete only when the metadata read succeeded and identifies a
+                        // different draft. Missing/corrupt metadata is not proof that this
+                        // possibly-finalized recording was safely delivered or disposable.
+                        if (restoreSucceeded && restored != null && restored.messageId != run.messageId) {
+                            run.file.delete()
+                        }
+                    }
+                } finally {
+                    if (handle != null) voiceLifecycle.unregisterMedia(handle)
                 }
-                if (handle != null) voiceLifecycle.unregisterMedia(handle)
             }
         }
         playback?.let { handle ->
@@ -770,14 +929,17 @@ class ChatThreadViewModel @Inject constructor(
                     // Step 6: success → broadcast `read` so the peer's other
                     // device flips our bubbles to READ without refetching.
                     if (repository.markRead(conversationId) is AppResult.Success) {
-                        runCatching {
-                            realtimeSource.publish(
-                                ChatOutboundEvent.Read(System.currentTimeMillis()),
-                            )
+                        try {
+                            realtimeSource.publish(ChatOutboundEvent.Read(System.currentTimeMillis()))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // Best-effort broadcast; history/read state is already committed.
                         }
                     }
                     // Phase 5 Step 2: history in, then live events (docs/09 §5).
                     startRealtime()
+                    restorePendingVoiceDraft()
                 }
             }
         }
@@ -810,7 +972,413 @@ class ChatThreadViewModel @Inject constructor(
         }
     }
 
-    // ── Send (FR-CH-01/06): validate → optimistic → ack/fail → retry ────────
+    // ── Send (FR-CH-01/06) and C3 voice queue ───────────────────────────────
+
+    /** Atomic queue acceptance: reserve messageId across queued and active work. */
+    internal fun enqueueVoiceDraft(draft: RecordedVoiceDraft): Boolean {
+        val key = "${draft.conversationId}/${draft.messageId}.m4a"
+        if (me.isBlank() || draft.conversationId != conversationId || !isValidVoiceKey(key)) return false
+
+        return synchronized(voiceReservationLock) {
+            if (!reservedVoiceMessageIds.add(draft.messageId)) return@synchronized false
+
+            val existingIndex = messages.indexOfFirst { it.id == draft.messageId }
+            val existingMessage = messages.getOrNull(existingIndex)
+            if (existingMessage != null && (
+                    existingMessage.conversationId != draft.conversationId ||
+                        existingMessage.senderId != me || existingMessage.body != null ||
+                        existingMessage.audio != VoiceAudio(key, draft.durationMs, draft.peaks) ||
+                        existingMessage.status == MessageStatus.SENT ||
+                        existingMessage.status == MessageStatus.READ
+                    )
+            ) {
+                reservedVoiceMessageIds.remove(draft.messageId)
+                return@synchronized false
+            }
+
+            val previousState = _uiState.value.voiceSendStates[draft.messageId]
+            if (existingMessage == null) {
+                messages += Message(
+                    id = draft.messageId,
+                    conversationId = draft.conversationId,
+                    senderId = me,
+                    body = null,
+                    createdAt = displayNow(),
+                    status = MessageStatus.PENDING,
+                    audio = VoiceAudio(key, draft.durationMs, draft.peaks),
+                )
+            } else if (existingMessage.status == MessageStatus.FAILED) {
+                messages[existingIndex] = existingMessage.copy(status = MessageStatus.PENDING)
+            }
+            updateVoiceSendState(draft.messageId, VoiceSendState.Queued)
+
+            if (sendQueue.trySend(ChatSendCommand.Voice(draft)).isSuccess) {
+                true
+            } else {
+                reservedVoiceMessageIds.remove(draft.messageId)
+                if (existingMessage == null) {
+                    messages.removeAll { it.id == draft.messageId }
+                } else {
+                    messages[existingIndex] = existingMessage
+                }
+                _uiState.update { current ->
+                    val states = if (previousState == null) {
+                        current.voiceSendStates - draft.messageId
+                    } else {
+                        current.voiceSendStates + (draft.messageId to previousState)
+                    }
+                    current.copy(voiceSendStates = states).withMappedMessages()
+                }
+                false
+            }
+        }
+    }
+
+    private fun releaseVoiceReservation(messageId: String) {
+        synchronized(voiceReservationLock) { reservedVoiceMessageIds.remove(messageId) }
+    }
+
+    private fun updateVoiceSendState(messageId: String, state: VoiceSendState) {
+        _uiState.update { current ->
+            current.copy(voiceSendStates = current.voiceSendStates + (messageId to state))
+                .withMappedMessages()
+        }
+    }
+
+    private fun VoiceDraftMetadata.toRecordedVoiceDraft() = RecordedVoiceDraft(
+        conversationId = conversationId,
+        messageId = messageId,
+        localFile = localPath,
+        durationMs = durationMs,
+        startedAtMs = startedAtMs,
+        peaks = peaks,
+    )
+
+    private suspend fun restorePendingVoiceDraft() {
+        val accountId = repository.currentUserId().orEmpty()
+        if (accountId.isBlank() || accountId != me) return
+        val restored = try {
+            draftRepository.restore(accountId, conversationId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val expectedAudio = VoiceAudio(
+            url = "$conversationId/${restored.messageId}.m4a",
+            durationMs = restored.durationMs,
+            peaks = restored.peaks,
+        )
+        val serverMessage = messages.firstOrNull {
+            it.id == restored.messageId && it.conversationId == conversationId &&
+                it.senderId == accountId && it.body == null && it.audio == expectedAudio &&
+                it.status in setOf(MessageStatus.SENT, MessageStatus.READ)
+        }
+        if (serverMessage != null) {
+            val ownsReconciliation = synchronized(voiceReservationLock) {
+                reservedVoiceMessageIds.add(restored.messageId)
+            }
+            if (!ownsReconciliation) return
+            try {
+                updateVoiceSendState(restored.messageId, VoiceSendState.Sent)
+                try {
+                    clearSentVoiceDraft(accountId, restored.toRecordedVoiceDraft())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A later thread entry can reconcile the retained journal.
+                }
+            } finally {
+                releaseVoiceReservation(restored.messageId)
+            }
+            return
+        }
+        val priorSendState = _uiState.value.voiceSendStates[restored.messageId]
+        if (priorSendState is VoiceSendState.Failed && !priorSendState.retryable) return
+
+        val enqueuePending = if (restored.phase == VoiceDraftPhase.FINALIZED) {
+            restored.copy(phase = VoiceDraftPhase.ENQUEUE_PENDING).also { pending ->
+                try {
+                    draftRepository.save(pending)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    updateVoiceSendState(
+                        restored.messageId,
+                        VoiceSendState.Failed(VoiceSendFailureReason.LOCAL_CLEANUP, retryable = true),
+                    )
+                    return
+                }
+            }
+        } else restored
+        enqueueVoiceDraft(enqueuePending.toRecordedVoiceDraft())
+        // A duplicate acceptance is a no-op by contract (the ID may already be
+        // queued/active after a concurrent reload); terminal send results own
+        // subsequent updates to the keyed voice state.
+    }
+
+    /** One serial queue branch for upload/verify/insert; local draft remains until confirmed. */
+    private suspend fun transmitVoice(draft: RecordedVoiceDraft) {
+        val accountId: String
+        val writerLease: VoiceWriterLease
+        try {
+            accountId = repository.currentUserId().orEmpty()
+            if (accountId.isBlank() || accountId != me) {
+                recordVoiceFailure(
+                    draft.messageId,
+                    VoiceSendFailureReason.SESSION_CLOSED,
+                    retryable = false,
+                    error = null,
+                )
+                return
+            }
+            if (!voiceLifecycle.openSession(accountId)) {
+                recordVoiceFailure(
+                    draft.messageId,
+                    VoiceSendFailureReason.SESSION_CLOSED,
+                    retryable = true,
+                    error = null,
+                )
+                return
+            }
+            val worker = kotlinx.coroutines.currentCoroutineContext()[Job]
+            if (worker == null) {
+                recordVoiceFailure(draft.messageId, VoiceSendFailureReason.SESSION_CLOSED, false, null)
+                return
+            }
+            writerLease = when (val result = voiceLifecycle.acquireWriter(accountId, worker)) {
+                is VoiceLeaseResult.Granted -> result.lease
+                VoiceLeaseResult.SessionClosed -> {
+                    recordVoiceFailure(draft.messageId, VoiceSendFailureReason.SESSION_CLOSED, true, null)
+                    return
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val appError = error.toAppError()
+            recordVoiceFailure(
+                draft.messageId,
+                VoiceSendFailureReason.SESSION_CLOSED,
+                retryable = isRetryableVoiceError(appError),
+                error = appError,
+            )
+            return
+        }
+
+        var metadata: VoiceDraftMetadata? = null
+        try {
+            val stored = draftRepository.restore(accountId, draft.conversationId)
+            if (stored == null || stored.schemaVersion != 1 || stored.accountId != accountId ||
+                stored.conversationId != draft.conversationId || stored.messageId != draft.messageId ||
+                stored.localPath != draft.localFile || stored.durationMs != draft.durationMs ||
+                stored.startedAtMs != draft.startedAtMs || stored.peaks != draft.peaks
+            ) {
+                recordVoiceFailure(draft.messageId, VoiceSendFailureReason.INVALID_DRAFT, false, null)
+                return
+            }
+            metadata = stored
+            val key = "${draft.conversationId}/${draft.messageId}.m4a"
+            val sizeBytes = withContext(Dispatchers.IO) {
+                if (draft.localFile.isFile) draft.localFile.length() else 0L
+            }
+            if (validateVoice(draft.durationMs, sizeBytes, draft.peaks, key) != null ||
+                sizeBytes !in 1L..VOICE_MAX_BYTES
+            ) {
+                recordVoiceFailure(draft.messageId, VoiceSendFailureReason.INVALID_DRAFT, false, null)
+                return
+            }
+            val localBytes = withContext(Dispatchers.IO) { draft.localFile.readBytes() }
+            if (localBytes.size.toLong() != sizeBytes || localBytes.size.toLong() > VOICE_MAX_BYTES) {
+                recordVoiceFailure(draft.messageId, VoiceSendFailureReason.INVALID_DRAFT, false, null)
+                return
+            }
+
+            val uncertain = stored.copy(phase = VoiceDraftPhase.OUTCOME_UNCERTAIN)
+            try {
+                draftRepository.save(uncertain)
+                metadata = uncertain
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                recordVoiceFailure(draft.messageId, VoiceSendFailureReason.LOCAL_CLEANUP, true, null)
+                return
+            }
+
+            var inserted: Message? = null
+            var outcome: VoiceSendOutcome
+            do {
+                updateVoiceSendState(draft.messageId, VoiceSendState.Uploading)
+                // Preserve the frozen send entry point and single-flight span; the internal
+                // observer only maps the existing-object integrity check to UI status.
+                outcome = voiceSendFlow.send(
+                    key = key,
+                    localBytes = localBytes,
+                    insert = {
+                        updateVoiceSendState(draft.messageId, VoiceSendState.Inserting)
+                        when (val result = repository.insertVoiceMessage(
+                            VoiceMessageInsert(
+                                id = draft.messageId,
+                                conversationId = draft.conversationId,
+                                senderId = accountId,
+                                audio = VoiceAudio(key, draft.durationMs, draft.peaks),
+                            ),
+                        )) {
+                            is AppResult.Success -> {
+                                val message = result.data
+                                if (message.id != draft.messageId ||
+                                    message.conversationId != draft.conversationId ||
+                                    message.senderId != accountId || message.body != null ||
+                                    message.audio != VoiceAudio(key, draft.durationMs, draft.peaks)
+                                ) {
+                                    throw VoiceInsertFailure(AppError.Serialization, retryable = false)
+                                }
+                                inserted = message
+                            }
+                            is AppResult.Failure -> throw VoiceInsertFailure(
+                                result.error,
+                                retryable = result.error == AppError.Serialization,
+                            )
+                        }
+                    },
+                    onVerifying = {
+                        updateVoiceSendState(draft.messageId, VoiceSendState.Verifying)
+                    },
+                )
+                if (outcome == VoiceSendOutcome.InFlight) {
+                    updateVoiceSendState(draft.messageId, VoiceSendState.Queued)
+                    delay(VOICE_IN_FLIGHT_RETRY_DELAY_MS)
+                }
+            } while (outcome == VoiceSendOutcome.InFlight)
+
+            when (outcome) {
+                VoiceSendOutcome.ContentMismatch -> {
+                    try {
+                        draftRepository.save(stored.copy(phase = VoiceDraftPhase.ENQUEUE_PENDING))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the existing uncertain journal; the draft remains local.
+                    }
+                    recordVoiceFailure(
+                        draft.messageId,
+                        VoiceSendFailureReason.CONTENT_MISMATCH,
+                        retryable = false,
+                        error = null,
+                    )
+                }
+                VoiceSendOutcome.InFlight -> Unit // handled by the deferred loop above
+                is VoiceSendOutcome.Uploaded, is VoiceSendOutcome.Reused -> {
+                    val sent = inserted ?: throw VoiceInsertFailure(AppError.Unknown)
+                    networkFailedIds.remove(draft.messageId)
+                    val merged = upsertMessage(messages, sent)
+                    messages.clear()
+                    messages.addAll(merged)
+                    updateVoiceSendState(draft.messageId, VoiceSendState.Sent)
+                    // A cleanup failure never downgrades a confirmed server row. The
+                    // OUTCOME_UNCERTAIN journal lets a later restore reconcile 409.
+                    try {
+                        clearSentVoiceDraft(accountId, draft)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Preserve recovery state for a later confirmed-success reconciliation.
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                metadata?.let { draftMetadata ->
+                    try {
+                        draftRepository.save(draftMetadata.copy(phase = VoiceDraftPhase.OUTCOME_UNCERTAIN))
+                    } catch (_: Exception) {
+                        // Preserve the original cancellation; the prior journal remains local.
+                    }
+                }
+            }
+            throw cancelled
+        } catch (failure: VoiceInsertFailure) {
+            val keepUncertain = failure.error is AppError.Network ||
+                failure.error is AppError.Unknown || failure.error is AppError.Serialization ||
+                (failure.error as? AppError.Http)?.statusCode?.let { it >= 500 } == true
+            metadata?.let { draftMetadata ->
+                try {
+                    draftRepository.save(
+                        draftMetadata.copy(
+                            phase = if (keepUncertain) VoiceDraftPhase.OUTCOME_UNCERTAIN
+                            else VoiceDraftPhase.ENQUEUE_PENDING,
+                        ),
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The prior OUTCOME_UNCERTAIN write is already the safe recovery default.
+                }
+            }
+            recordVoiceFailure(
+                draft.messageId,
+                VoiceSendFailureReason.INSERT,
+                retryable = failure.retryable ?: isRetryableVoiceError(failure.error),
+                error = failure.error,
+            )
+        } catch (error: Exception) {
+            metadata?.let { draftMetadata ->
+                try {
+                    draftRepository.save(draftMetadata.copy(phase = VoiceDraftPhase.OUTCOME_UNCERTAIN))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The earlier uncertain phase is the safe recovery default.
+                }
+            }
+            val appError = if (error is VoiceUploadConflict) AppError.Http(409) else error.toAppError()
+            recordVoiceFailure(
+                draft.messageId,
+                VoiceSendFailureReason.STORAGE,
+                retryable = isRetryableVoiceError(appError),
+                error = appError,
+            )
+        } finally {
+            writerLease.close()
+        }
+    }
+
+    private suspend fun clearSentVoiceDraft(accountId: String, draft: RecordedVoiceDraft) {
+        val stored = draftRepository.restore(accountId, draft.conversationId)
+        if (stored != null && stored.messageId != draft.messageId) {
+            throw IllegalStateException("Pending voice draft changed before cleanup")
+        }
+        withContext(Dispatchers.IO) {
+            if (draft.localFile.exists() && !draft.localFile.delete()) {
+                throw java.io.IOException("Could not remove sent voice draft")
+            }
+        }
+        if (stored?.messageId == draft.messageId) draftRepository.clear(accountId, draft.conversationId)
+    }
+
+    private fun recordVoiceFailure(
+        messageId: String,
+        reason: VoiceSendFailureReason,
+        retryable: Boolean,
+        error: AppError?,
+    ) {
+        if (error is AppError.Network) networkFailedIds.add(messageId) else networkFailedIds.remove(messageId)
+        setLocalStatus(messageId, MessageStatus.FAILED)
+        updateVoiceSendState(messageId, VoiceSendState.Failed(reason, retryable))
+        val rateLimited = (error as? AppError.Http)?.statusCode == 429
+        val messageRes = when {
+            rateLimited -> R.string.chat_rate_limited
+            retryable -> R.string.chat_send_failed
+            else -> R.string.chat_voice_send_failed
+        }
+        _events.tryEmit(ScreenEvent.ShowMessage(context.getString(messageRes)))
+    }
+
+    private fun isRetryableVoiceError(error: AppError): Boolean = when (error) {
+        AppError.Network, AppError.Unknown -> true
+        is AppError.Http -> error.statusCode == 409 || error.statusCode == 429 || error.statusCode >= 500
+        AppError.Serialization -> false
+    }
 
     private fun sendCurrentDraft() {
         val text = _uiState.value.inputText
@@ -836,16 +1404,42 @@ class ChatThreadViewModel @Inject constructor(
         _uiState.update {
             it.copy(inputText = "").withMappedMessages()
         }
-        sendQueue.trySend(draft)
+        sendQueue.trySend(ChatSendCommand.Text(draft))
     }
 
     private fun retry(messageId: String) {
         val failed = messages.find { it.id == messageId && it.status == MessageStatus.FAILED }
             ?: return
-        val failedBody = failed.body ?: return // voice retries use the audio send path
+        if (failed.audio != null) {
+            val failure = _uiState.value.voiceSendStates[messageId] as? VoiceSendState.Failed ?: return
+            if (!failure.retryable) return
+            viewModelScope.launch {
+                val accountId = repository.currentUserId().orEmpty()
+                val persisted = try {
+                    draftRepository.restore(accountId, failed.conversationId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (persisted == null || persisted.messageId != failed.id) {
+                    updateVoiceSendState(
+                        failed.id,
+                        VoiceSendState.Failed(VoiceSendFailureReason.INVALID_DRAFT, retryable = false),
+                    )
+                    return@launch
+                }
+                enqueueVoiceDraft(persisted.toRecordedVoiceDraft())
+            }
+            return
+        }
+
+        val failedBody = failed.body ?: return
         setLocalStatus(messageId, MessageStatus.PENDING)
         sendQueue.trySend(
-            newMessageDraft(failed.conversationId, failed.senderId, failedBody).copy(id = failed.id),
+            ChatSendCommand.Text(
+                newMessageDraft(failed.conversationId, failed.senderId, failedBody).copy(id = failed.id),
+            ),
         )
     }
 
@@ -1134,7 +1728,13 @@ class ChatThreadViewModel @Inject constructor(
         if (now - lastTypingSentAt < TYPING_INTERVAL_MS) return
         lastTypingSentAt = now
         viewModelScope.launch {
-            runCatching { realtimeSource.publish(ChatOutboundEvent.Typing) }
+            try {
+                realtimeSource.publish(ChatOutboundEvent.Typing)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Typing is best-effort and does not affect the chat send path.
+            }
         }
     }
 
@@ -1156,13 +1756,24 @@ class ChatThreadViewModel @Inject constructor(
         ).map { group ->
             group.copy(messages = group.messages.map { bubble ->
                 val audio = messages.firstOrNull { it.id == bubble.id }?.audio
-                if (audio == null) bubble else bubble.copy(
-                    voice = ChatVoiceUi(
-                        durationLabel = formatVoiceDuration(audio.durationMs),
-                        peaks = audio.peaks.map { (it / 1000f).coerceIn(0f, 1f) },
+                val voice = audio?.let {
+                    ChatVoiceUi(
+                        durationLabel = formatVoiceDuration(it.durationMs),
+                        peaks = it.peaks.map { peak -> (peak / 1000f).coerceIn(0f, 1f) },
                         progress = 0f,
                         isPlaying = playback is PlaybackState.Playing && playback.messageId == bubble.id,
-                    ),
+                        playbackFailed = hasVoicePlaybackFailure(bubble.id),
+                    )
+                } ?: bubble.voice?.copy(
+                    isPlaying = playback is PlaybackState.Playing && playback.messageId == bubble.id,
+                )
+                val sendState = voiceSendStates[bubble.id]
+                val failedState = sendState as? VoiceSendState.Failed
+                bubble.copy(
+                    voice = voice,
+                    voiceSendState = sendState,
+                    isFailed = bubble.isFailed || failedState != null,
+                    canRetry = failedState?.retryable ?: bubble.canRetry,
                 )
             })
         }
@@ -1197,6 +1808,9 @@ class ChatThreadViewModel @Inject constructor(
 
         /** Step 6: hide the peer typing row this long after their last event. */
         const val PEER_TYPING_TIMEOUT_MS = 3_000L
+
+        /** Delay before retrying a flow-level single-flight result (OD-7 deferred retry). */
+        const val VOICE_IN_FLIGHT_RETRY_DELAY_MS = 250L
 
         /** Frozen voice capture ceiling; RecorderController enforces the same bound. */
         const val MAX_RECORDING_MS = 60_000L

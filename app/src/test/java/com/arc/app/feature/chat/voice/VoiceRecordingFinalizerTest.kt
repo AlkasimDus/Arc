@@ -1,5 +1,6 @@
 package com.arc.app.feature.chat.voice
 
+import com.arc.app.feature.chat.domain.RecordedVoiceDraft
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -32,13 +33,22 @@ class VoiceRecordingFinalizerTest {
 
     @Test fun `phase commits precede one handoff invocation`() = runTest {
         val store = FakeDraftRepository()
-        val offers = mutableListOf<VoiceDraftMetadata>()
+        val offers = mutableListOf<RecordedVoiceDraft>()
         val finalizer = VoiceRecordingFinalizer(store, VoiceDraftHandoff { offers += it; false })
         assertEquals(VoiceDraftFinalizationResult.PendingHandoff, finalizer.finalize(draft))
         assertEquals(listOf(VoiceDraftPhase.FINALIZED, VoiceDraftPhase.ENQUEUE_PENDING), store.saved.map { it.phase })
         assertEquals(1, offers.size)
-        assertEquals(VoiceDraftPhase.ENQUEUE_PENDING, offers.single().phase)
-        assertEquals(draft.messageId, offers.single().messageId)
+        assertEquals(
+            RecordedVoiceDraft(
+                conversationId = draft.conversationId,
+                messageId = draft.messageId,
+                localFile = draft.localPath,
+                durationMs = draft.durationMs,
+                startedAtMs = draft.startedAtMs,
+                peaks = draft.peaks,
+            ),
+            offers.single(),
+        )
     }
 
     @Test fun `persistence failure prevents queue handoff`() = runTest {

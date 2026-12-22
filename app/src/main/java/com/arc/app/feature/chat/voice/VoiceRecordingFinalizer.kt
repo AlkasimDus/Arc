@@ -1,5 +1,7 @@
 package com.arc.app.feature.chat.voice
 
+import com.arc.app.feature.chat.domain.RecordedVoiceDraft
+
 /** Result of the local C2→C3 boundary; queue acceptance is not insertion proof. */
 sealed interface VoiceDraftFinalizationResult {
     data object Offered : VoiceDraftFinalizationResult
@@ -16,7 +18,15 @@ class VoiceRecordingFinalizer(
         drafts.save(finalized)
         val enqueuePending = finalized.copy(phase = VoiceDraftPhase.ENQUEUE_PENDING)
         drafts.save(enqueuePending)
-        return if (handoff.offer(enqueuePending)) {
+        val queueDraft = RecordedVoiceDraft(
+            conversationId = enqueuePending.conversationId,
+            messageId = enqueuePending.messageId,
+            localFile = enqueuePending.localPath,
+            durationMs = enqueuePending.durationMs,
+            startedAtMs = enqueuePending.startedAtMs,
+            peaks = enqueuePending.peaks,
+        )
+        return if (handoff.offer(queueDraft)) {
             VoiceDraftFinalizationResult.Offered
         } else {
             VoiceDraftFinalizationResult.PendingHandoff

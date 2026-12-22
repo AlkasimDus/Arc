@@ -44,6 +44,7 @@ class ChatThreadContentTest {
         status: StatusGlyph = StatusGlyph.NONE,
         groupLast: Boolean = true,
         failed: Boolean = false,
+        canRetry: Boolean = failed,
         voice: ChatVoiceUi? = null,
     ) = ChatMessageUi(
         id = id,
@@ -53,6 +54,7 @@ class ChatThreadContentTest {
         timeLabel = time,
         status = status,
         isFailed = failed,
+        canRetry = canRetry,
         isGroupLast = groupLast,
     )
 
@@ -162,6 +164,33 @@ class ChatThreadContentTest {
     }
 
     @Test
+    fun nonretryableVoiceSendFailureHasNoRetryAction() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "v-mismatch",
+                                outgoing = true,
+                                body = null,
+                                failed = true,
+                                canRetry = false,
+                                voice = ChatVoiceUi("0:06", listOf(0.2f, 0.5f)),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("Message not sent.").assertExists()
+        compose.onNodeWithText("Message not sent.").performClick()
+        assertTrue(captured.none { it == ChatThreadIntent.RetrySend("v-mismatch") })
+    }
+
+    @Test
     fun paginationSpinnerCariesAccessibilityLabel() {
         setContent(
             state(
@@ -231,6 +260,35 @@ class ChatThreadContentTest {
         assertTrue(captured.any { it is ChatThreadIntent.ToggleVoicePlayback })
         compose.onNodeWithText("0:06").assertExists()
         compose.onNodeWithText("14:19").assertExists()
+    }
+
+    @Test
+    fun playbackFailureRendersInlineRetryAndEmitsPlaybackIntent() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Sunday",
+                        messages = listOf(
+                            msg(
+                                "v-failed",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = listOf(0.2f, 0.5f, 0.9f),
+                                    playbackFailed = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("Couldn't play this voice message. Tap play to retry.").assertExists()
+        compose.onNodeWithContentDescription("Retry voice playback").performClick()
+        assertTrue(captured.contains(ChatThreadIntent.ToggleVoicePlayback("v-failed")))
     }
 
     @Test
