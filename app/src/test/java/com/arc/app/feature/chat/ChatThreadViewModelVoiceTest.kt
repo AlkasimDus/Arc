@@ -326,7 +326,7 @@ class ChatThreadViewModelVoiceTest {
         val vm = viewModel(repo, storage)
         advanceUntilIdle()
         val draft = voiceDraft()
-        val key = voiceObjectKey(draft)
+        val key = "${draft.conversationId}/${draft.messageId}.m4a"
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         // Duplicate while queued/active: false, nothing enqueued (OD-7 A).
@@ -360,7 +360,7 @@ class ChatThreadViewModelVoiceTest {
         val vm = viewModel(repo, storage)
         advanceUntilIdle()
         val draft = voiceDraft()
-        storage.objects[voiceObjectKey(draft)] = byteArrayOf(9, 9, 9)
+        storage.objects["${draft.conversationId}/${draft.messageId}.m4a"] = byteArrayOf(9, 9, 9)
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         assertEquals(
