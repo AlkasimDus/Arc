@@ -1,6 +1,7 @@
 package com.arc.app.feature.chat.data
 
 import dagger.Module
+import io.github.jan.supabase.SupabaseClient
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -22,4 +23,14 @@ object ChatDataModule {
     fun provideChatRealtimeSource(
         source: SupabaseRealtimeChatSource,
     ): ChatRealtimeSource = source
+
+    @Provides
+    @Singleton
+    fun provideVoiceStorageGateway(supabase: SupabaseClient): VoiceStorageGateway =
+        SupabaseVoiceStorage(supabase)
+
+    @Provides
+    @Singleton
+    fun provideVoiceSendFlow(storage: VoiceStorageGateway): VoiceSendFlow =
+        VoiceSendFlow(storage)
 }

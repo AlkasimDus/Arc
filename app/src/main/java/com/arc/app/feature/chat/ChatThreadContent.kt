@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +107,10 @@ fun ChatThreadContent(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.isLoading -> ThreadSkeleton()
-                state.error != null -> ThreadError(onRetry = { onIntent(ChatThreadIntent.Retry) })
+                state.error != null -> ThreadError(
+                    error = state.error,
+                    onRetry = { onIntent(ChatThreadIntent.Retry) },
+                )
                 else -> Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
@@ -346,7 +351,9 @@ private fun MessageRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clickable(onClick = onRetry)
+                    .sizeIn(minHeight = 48.dp)
+                    .clickable(enabled = message.canRetry, onClick = onRetry)
+                    .semantics { role = Role.Button }
                     .padding(top = 2.dp),
             ) {
                 Icon(
@@ -357,7 +364,9 @@ private fun MessageRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = stringResource(R.string.chat_not_sent),
+                    text = stringResource(
+                        if (message.canRetry) R.string.chat_not_sent else R.string.chat_voice_send_failed,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(ArcColors.ERROR),
                 )
@@ -404,7 +413,11 @@ private fun MetaRow(message: ChatMessageUi) {
 private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
     val voice = message.voice ?: return
     val playLabel = stringResource(
-        if (voice.isPlaying) R.string.chat_voice_pause else R.string.chat_voice_play,
+        when {
+            voice.playbackFailed -> R.string.chat_voice_retry_playback
+            voice.isPlaying -> R.string.chat_voice_pause
+            else -> R.string.chat_voice_play
+        },
     )
     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -412,19 +425,28 @@ private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
                 VoiceAvatar()
                 Spacer(modifier = Modifier.width(8.dp))
             }
-            IconButton(onClick = onPlayback) {
-                if (voice.isPlaying) {
-                    ChatPauseIcon(
-                        modifier = Modifier.size(24.dp),
-                        tint = Color(ArcColors.ORANGE_500),
-                        contentDescription = playLabel,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = playLabel,
-                        tint = Color(ArcColors.TEXT_ON_DARK),
-                    )
+            if (voice.isUnavailable) {
+                Text(
+                    text = stringResource(R.string.chat_voice_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(ArcColors.TEXT_ON_DARK),
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                IconButton(onClick = onPlayback) {
+                    if (voice.isPlaying) {
+                        ChatPauseIcon(
+                            modifier = Modifier.size(24.dp),
+                            tint = Color(ArcColors.ORANGE_500),
+                            contentDescription = playLabel,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = playLabel,
+                            tint = Color(ArcColors.TEXT_ON_DARK),
+                        )
+                    }
                 }
             }
             VoiceWaveform(
@@ -452,6 +474,29 @@ private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
             if (message.isGroupLast) {
                 MetaRow(message)
             }
+        }
+        val sendStatus = when (message.voiceSendState) {
+            VoiceSendState.Queued -> stringResource(R.string.chat_voice_status_queued)
+            VoiceSendState.Uploading -> stringResource(R.string.chat_voice_status_uploading)
+            VoiceSendState.Verifying -> stringResource(R.string.chat_voice_status_verifying)
+            VoiceSendState.Inserting -> stringResource(R.string.chat_voice_status_sending)
+            VoiceSendState.Sent, null, is VoiceSendState.Failed -> null
+        }
+        if (sendStatus != null) {
+            Text(
+                text = sendStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(ArcColors.TEXT_ON_DARK).copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        if (voice.playbackFailed) {
+            Text(
+                text = stringResource(R.string.chat_voice_playback_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(ArcColors.ERROR),
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }
@@ -628,7 +673,7 @@ private fun RecordingStrip(state: ChatThreadUiState, onIntent: (ChatThreadIntent
         )
         VoiceWaveform(
             peaks = recordingWaveformPeaks(state.recordingPeaks),
-            progress = 1f,
+            progress = 0f,
             modifier = Modifier
                 .weight(1f)
                 .height(32.dp),
@@ -690,15 +735,24 @@ private fun ThreadSkeleton() {
 }
 
 @Composable
-private fun ThreadError(onRetry: () -> Unit) {
+private fun ThreadError(error: AppError, onRetry: () -> Unit) {
+    val message = when (error) {
+        is AppError.Http -> if (error.statusCode == 403 || error.statusCode == 404) {
+            stringResource(R.string.chat_unavailable)
+        } else {
+            stringResource(R.string.error_network)
+        }
+        AppError.Network -> stringResource(R.string.error_network)
+        AppError.Serialization, AppError.Unknown -> stringResource(R.string.chat_unavailable)
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(24.dp),
     ) {
         Text(
-            text = stringResource(R.string.error_network),
+            text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )

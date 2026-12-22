@@ -92,6 +92,13 @@ class RecorderControllerTest {
         start(controller, file()); controller.cancel()
         assertEquals(1, engine.cancels); assertEquals(RecorderState.Idle, controller.state)
     }
+    @Test fun `take draft transfers file without deleting it`() {
+        val engine = FakeEngine(); val controller = RecorderController(engine)
+        val f = file(); start(controller, f); controller.stop()
+        assertEquals(f, controller.takeDraft()?.file)
+        assertTrue(f.exists())
+        assertEquals(RecorderState.Idle, controller.state)
+    }
     @Test fun `cancel draft deletes file`() {
         val engine = FakeEngine(); val controller = RecorderController(engine)
         val f = file(); start(controller, f); controller.stop(); controller.cancel()

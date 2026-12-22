@@ -77,6 +77,13 @@ class RecorderController(private val engine: VoiceRecorderEngine) {
         }
     }
 
+    /** Transfer a finalized file to VoiceDraftStore without deleting it. */
+    fun takeDraft(): CapturedRecording? {
+        val current = state as? RecorderState.Draft ?: return null
+        state = RecorderState.Idle
+        return current.recording
+    }
+
     fun cancel() {
         captureToken = null
         when (val current = state) {

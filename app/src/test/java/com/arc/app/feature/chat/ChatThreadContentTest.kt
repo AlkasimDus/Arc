@@ -1,5 +1,7 @@
 package com.arc.app.feature.chat
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -42,6 +44,7 @@ class ChatThreadContentTest {
         status: StatusGlyph = StatusGlyph.NONE,
         groupLast: Boolean = true,
         failed: Boolean = false,
+        canRetry: Boolean = failed,
         voice: ChatVoiceUi? = null,
     ) = ChatMessageUi(
         id = id,
@@ -51,6 +54,7 @@ class ChatThreadContentTest {
         timeLabel = time,
         status = status,
         isFailed = failed,
+        canRetry = canRetry,
         isGroupLast = groupLast,
     )
 
@@ -160,6 +164,33 @@ class ChatThreadContentTest {
     }
 
     @Test
+    fun nonretryableVoiceSendFailureHasNoRetryAction() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "v-mismatch",
+                                outgoing = true,
+                                body = null,
+                                failed = true,
+                                canRetry = false,
+                                voice = ChatVoiceUi("0:06", listOf(0.2f, 0.5f)),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("Message not sent.").assertExists()
+        compose.onNodeWithText("Message not sent.").performClick()
+        assertTrue(captured.none { it == ChatThreadIntent.RetrySend("v-mismatch") })
+    }
+
+    @Test
     fun paginationSpinnerCariesAccessibilityLabel() {
         setContent(
             state(
@@ -229,6 +260,119 @@ class ChatThreadContentTest {
         assertTrue(captured.any { it is ChatThreadIntent.ToggleVoicePlayback })
         compose.onNodeWithText("0:06").assertExists()
         compose.onNodeWithText("14:19").assertExists()
+    }
+
+    @Test
+    fun playbackFailureRendersInlineRetryAndEmitsPlaybackIntent() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Sunday",
+                        messages = listOf(
+                            msg(
+                                "v-failed",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = listOf(0.2f, 0.5f, 0.9f),
+                                    playbackFailed = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("Couldn't play this voice message. Tap play to retry.").assertExists()
+        compose.onNodeWithContentDescription("Retry voice playback").performClick()
+        assertTrue(captured.contains(ChatThreadIntent.ToggleVoicePlayback("v-failed")))
+    }
+
+    @Test
+    fun expiredVoiceShowsUnavailableMessageWithoutPlayAction() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "expired",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = emptyList(),
+                                    isUnavailable = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("Audio unavailable. This voice message may have expired.").assertExists()
+        compose.onNodeWithContentDescription("Play voice message").assertDoesNotExist()
+    }
+
+    @Test
+    fun voiceAndRecordingUiNeverRenderUploadByteCounters() {
+        setContent(
+            state(
+                isRecording = true,
+                recordSeconds = 5,
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "v1",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = listOf(0.2f, 0.5f, 0.9f),
+                                    progress = 0.75f,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("0:06").assertExists()
+        compose.onNodeWithText("0:05").assertExists()
+        val byteCounter = Regex(
+            """(?:\d+(?:[.,]\d+)?\s*/\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:bytes?|[kmgt]?b)\b)""",
+            RegexOption.IGNORE_CASE,
+        )
+        val byteCounterText = SemanticsMatcher("text exposes upload byte progress") { node ->
+            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }
+                .any { byteCounter.containsMatchIn(it.text) }
+        }
+        assertTrue(
+            "Voice and recording UI must not expose upload byte counters",
+            compose.onAllNodes(byteCounterText, useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    @Test
+    fun fiveHundredPlusMessagesRemainScrollAccessibleInLazyThreadList() {
+        val messages = (0 until 520).map { index ->
+            msg("stress-$index", outgoing = index % 2 == 0, body = "Stress message $index")
+        }
+        setContent(state(groups = listOf(ChatDayGroup("Today", messages))))
+
+        // The newest row is initially brought into view, while Compose's LazyColumn
+        // keeps the long history virtualized and permits scrolling back through it.
+        compose.onNodeWithText("Stress message 519").assertExists()
+        compose.onNodeWithText("Stress message 0").performScrollTo()
+        compose.onNodeWithText("Stress message 0").assertExists()
     }
 
     @Test

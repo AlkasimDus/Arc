@@ -59,7 +59,7 @@ class VoiceDraftStoreTest {
             assertNull(store.restore(user, thread))
         } finally { scope.cancel(); outside.delete(); dir.delete(); storeFile.delete() }
     }
-    @Test fun `logout removes voice data and preserves unrelated cache`() = runTest {
+    @Test fun `account cleanup removes its drafts and preserves cache data for lifecycle eviction`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val storeFile = context.preferencesDataStoreFile("logout-${System.nanoTime()}")
@@ -73,10 +73,10 @@ class VoiceDraftStoreTest {
         val store = VoiceDraftStore(preferences, drafts, VoiceKeyValidatorModule.provideVoiceKeyValidator()) { 1_500L }
         try {
             store.save(metadata(recording))
-            store.clearForLogout()
+            store.clearAccountAfterDrain(user)
             assertNull(store.restore(user, thread))
-            assertFalse(drafts.exists())
-            assertFalse(File(root, "chat-audio").exists())
+            assertFalse(recording.exists())
+            assertTrue(File(root, "chat-audio").exists()) // cache eviction is owned by the lifecycle coordinator
             assertTrue(unrelated.exists())
         } finally { scope.cancel(); root.deleteRecursively(); storeFile.delete() }
     }

@@ -1,5 +1,8 @@
 package com.arc.app.feature.chat.voice
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 
 /** Device adapter for a single player; completion/error callbacks must be delivered on the caller thread. */
@@ -8,6 +11,7 @@ interface AudioPlayerEngine {
     fun play(file: File, onComplete: () -> Unit, onError: () -> Unit)
     fun stop()
     fun pause()
+    fun resume()
     fun seekTo(positionMs: Int)
     fun release()
 }
@@ -21,24 +25,41 @@ sealed interface PlaybackState {
 
 /** No network or repository assumptions: accepts only a file already made available locally. */
 class AudioPlaybackController(private val engine: AudioPlayerEngine) {
-    var state: PlaybackState = PlaybackState.Idle
-        private set
+    private val mutableState = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
+    val stateFlow: StateFlow<PlaybackState> = mutableState.asStateFlow()
+    var state: PlaybackState
+        get() = mutableState.value
+        private set(value) { mutableState.value = value }
+
     private var generation = 0L
 
     init { engine.onInterruption = ::onInterruption }
 
-    fun play(messageId: String, file: File) {
+    fun isCurrentToken(token: Long): Boolean = generation == token
+
+    fun play(messageId: String, file: File, onEnded: (String) -> Unit = {}): Long {
         val token = ++generation
         try {
             engine.stop()
             state = PlaybackState.Playing(messageId)
             engine.play(file,
-                onComplete = { if (generation == token) state = PlaybackState.Idle },
-                onError = { if (generation == token) state = PlaybackState.Failed(messageId) },
+                onComplete = {
+                    if (generation == token) {
+                        state = PlaybackState.Idle
+                        onEnded(messageId)
+                    }
+                },
+                onError = {
+                    if (generation == token) {
+                        state = PlaybackState.Failed(messageId)
+                        onEnded(messageId)
+                    }
+                },
             )
         } catch (_: Exception) {
             if (generation == token) state = PlaybackState.Failed(messageId)
         }
+        return token
     }
 
     fun pause() {
@@ -46,6 +67,16 @@ class AudioPlaybackController(private val engine: AudioPlayerEngine) {
         try {
             engine.pause()
             state = PlaybackState.Paused(current.messageId)
+        } catch (_: Exception) {
+            state = PlaybackState.Failed(current.messageId)
+        }
+    }
+
+    fun resume() {
+        val current = state as? PlaybackState.Paused ?: return
+        try {
+            engine.resume()
+            state = PlaybackState.Playing(current.messageId)
         } catch (_: Exception) {
             state = PlaybackState.Failed(current.messageId)
         }
@@ -64,8 +95,15 @@ class AudioPlaybackController(private val engine: AudioPlayerEngine) {
         catch (_: Exception) { state = PlaybackState.Failed(id) }
     }
 
-    fun release() {
+    /** Stop resources while retaining the app-scoped engine for the next message. */
+    fun stop(expectedToken: Long? = null) {
+        if (expectedToken != null && expectedToken != generation) return
         generation++
+        try { engine.stop() } finally { state = PlaybackState.Idle }
+    }
+
+    fun release() {
+        stop()
         try { engine.onInterruption = null; engine.release() } finally { state = PlaybackState.Idle }
     }
 }

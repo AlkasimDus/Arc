@@ -3,6 +3,7 @@ package com.arc.app.feature.chat.domain
 import com.arc.app.feature.chat.ChatConversationUi
 import com.arc.app.feature.chat.ChatDayGroup
 import com.arc.app.feature.chat.ChatMessageUi
+import com.arc.app.feature.chat.ChatVoiceUi
 import com.arc.app.feature.chat.StatusGlyph
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -36,10 +37,16 @@ data class Message(
     val id: String,
     val conversationId: String,
     val senderId: String,
-    val body: String,
+    val body: String?,
     /** Epoch millis; optimistic messages carry a local estimate until ack. */
     val createdAt: Long,
     val status: MessageStatus,
+    /**
+     * Phase 6 (design v1.2 §6): non-null for voice rows — exactly one of
+     * (body, audio) is set, mirroring `messages_body_audio_exclusive`.
+     * Default null keeps every existing text construction unchanged.
+     */
+    val audio: VoiceAudio? = null,
 )
 
 /** Outbound payload — [id] is assigned client-side before the first send. */
@@ -208,7 +215,8 @@ fun Conversation.toInboxRowUi(labels: TimeLabels): ChatConversationUi =
         initials = peerName.trim().take(1).uppercase(Locale.getDefault()),
         preview = preview.orEmpty(),
         previewGlyph = StatusGlyph.NONE, // sender not in chat_inbox() — Phase 5
-        voiceDurationLabel = null, // voice lands Phase 6
+        voiceDurationLabel = null,
+        isVoicePreview = preview == null && lastMessageAt != null,
         timeLabel = formatListTime(lastMessageAt, labels),
         unreadCount = unreadCount,
     )
@@ -294,7 +302,12 @@ internal fun Message.toBubbleUi(
         id = id,
         isOutgoing = senderId == me,
         body = body,
-        voice = null,
+        voice = audio?.let { voice ->
+            ChatVoiceUi(
+                durationLabel = "${voice.durationMs / 60_000}:${((voice.durationMs % 60_000) / 1000).toString().padStart(2, '0')}",
+                peaks = voice.peaks.map { it.coerceIn(0, VOICE_PEAK_MAX) / VOICE_PEAK_MAX.toFloat() },
+            )
+        },
         timeLabel = formatBubbleTime(if (createdAt == 0L) labels.now else createdAt),
         status = if (senderId == me) {
             when (status) {
@@ -308,7 +321,7 @@ internal fun Message.toBubbleUi(
         },
         isFailed = status == MessageStatus.FAILED,
         isGroupLast = true,
-        isEmojiLarge = body.isNotBlank() &&
-            body.any { !it.isWhitespace() } &&
-            emojiOnly.matches(body.trim()),
+        isEmojiLarge = body?.let { text ->
+            text.isNotBlank() && text.any { !it.isWhitespace() } && emojiOnly.matches(text.trim())
+        } ?: false,
     )

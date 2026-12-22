@@ -23,7 +23,7 @@ read receipts **+ typing indicators IN V1** (Phases 1/5 include both).
 | 3 | `phase-3.md` | Chat UI/UX component spec (extends docs/04 §E, docs/05) | ☑ approved 2026-12-18 |
 | 4 | `phase-4.md` | Core messaging: conversations, send/receive text, inbox, status | ☑ delivered 2026-12-18 |
 | 5 | `phase-5.md` | Realtime: live sync, recovery, pagination, typing/delivery | ◐ Steps 1–8 delivered 2026-12-19 — completion report submitted |
-| 6 | `phase-6.md` | Voice messages: record → upload → play (**PO-optional**, see Phase 1) | ◐ kickoff 2026-12-19 — plan/assignments published (`phase-6-plan.md`), implementation not started |
+| 6 | `phase-6.md` | Voice messages: record → upload → play (**PO-optional**, see Phase 1) | ◐ C1/C2 implementation and current-head tests delivered; C3 handoff and overall Phase 6 acceptance remain gated |
 | 7 | `phase-7.md` | Push notifications: FCM, privacy, dedup, tap-to-conversation | ☐ |
 | 8 | `phase-8.md` | Security & privacy: RLS test matrix, block/report/abuse enforcement | ☐ |
 | 9 | `phase-9.md` | QA: multi-account, offline, slow network, notification matrix | ☐ |

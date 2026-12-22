@@ -33,13 +33,12 @@ on:
   push:
     branches:
       - 'arena/7c78580b-first-repo'
-      - 'arena/eccb62ea-first-repo'
 
 permissions:
   contents: read
 
 concurrency:
-  group: phase6-head-gate-${{ github.ref }}
+  group: phase6-head-gate
   cancel-in-progress: false
 
 jobs:

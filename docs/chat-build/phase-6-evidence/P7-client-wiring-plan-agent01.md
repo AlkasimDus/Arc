@@ -1,0 +1,52 @@
+# Agent 01 — Phase 7 FCM client wiring plan (read-only)
+
+**Status: PREP ONLY; not implementation authorization.** Publication snapshot `27adba6ccbc8cf6cf324ab4d4ba402312ec778b1` of `arena/7c78580b-first-repo`; all source line citations below refer to that exact Git tree. `docs/chat-build/phase-7-plan.md:3–6,35–38` gates execution on Phase 6 acceptance and owner Firebase inputs. This is a proposed change map, not code, a build result, or a change to the app or backend.
+
+## Evidence 1 — repository facts and proposed file-level plan
+
+### Current state and build/configuration
+
+- **FACT:** `gradle/libs.versions.toml:3–21,23–26,60–65` contains version, library and plugin catalogs; no Firebase/Google Services entries in those sections. `build.gradle.kts:11–17` declares existing plugin aliases `apply false`. `app/build.gradle.kts:4–10,22–25,94–106,123–138` applies app plugins, sets `applicationId` to `com.arc.app`, and declares dependencies/test dependencies. No versions were selected or verified in this prep.
+- **TODO (three existing files):** add independently verified compatible Google Services plugin and Firebase BOM versions to catalog; add plugin and `firebase-bom` / Firebase Messaging library aliases there; declare plugin at root alongside existing aliases and apply it to `app` alongside current plugins; add BOM platform plus Messaging dependency in app dependencies. Verify AGP/Kotlin/toolchain compatibility and official artifacts before pinning; preserve existing dependency resolution and build variants.
+- **FACT — changed since plan was written:** `git ls-tree 27adba6 app/google-services.json` shows a tracked config file in the required `app/` location. This supersedes the historical ABSENT statement at `docs/chat-build/phase-7-plan.md:12–15`; the file contents and identity were not examined, copied or disclosed. `phase-7.md:11–16` requires app-level Google Services configuration and an owner commit decision; the plan records an owner commit decision (`phase-7-plan.md:12–15`).
+- **TODO:** after owner confirms this file belongs to the intended project/package, use the Google Services plugin's normal processing hook for each intended variant, confirm generated resources and CI inputs, and do not print config contents or include server credentials. A tracked file alone does not prove processing, Firebase access, or owner acceptance.
+
+### Service, auth lifecycle, channel and permissions
+
+- **FACT:** `app/src/main/AndroidManifest.xml:4–23` has network permissions and the `MainActivity` declaration; this snapshot has no declared FCM service or notification permission. `app/src/main/java/com/arc/app/ArcApp.kt:7–10` is the Hilt application. `feature/auth/AuthGateViewModel.kt:16–25` exposes session state and initiates sign-out; `feature/auth/AuthGate.kt:35–58` gates the shell on authentication.
+- **TODO (existing manifest + proposed new `feature/notifications/ArcMessagingService.kt`):** declare the app's FCM messaging service with the appropriate platform action and conservative exported status; verify merged manifest and Android version rules. Plan runtime notification permission and denial behavior on Android versions that require it, in an owner-approved UI flow; create `messages` with default importance idempotently before first notification, using the same channel ID each time (requirement `docs/09-chat-architecture.md:123–138`). No claim that channel exists today.
+- **TODO (proposed `feature/notifications/PushTokenLifecycle.kt`, existing `AuthGateViewModel.kt`):** coordinate token refresh, session restoration/login and authenticated logout; ensure retries/account switches don't bind an old user's token to a new user, and handle offline failure without falsely claiming deletion. Resolve lifecycle ownership before a service callback can outlive a UI ViewModel. **PENDING-T3:** table identity, columns, uniqueness, privileges and RLS are not independently verified here; do not invent a schema or execute writes.
+- **BLOCKED governance decision:** `phase-7.md:14–16` and ALK-14 ask for token upsert on login and delete on logout, while the user's standing directive says **never upsert** and no database changes. Clarify with the owner/MD whether that prohibition is limited to Storage, and authorize any future token write/delete explicitly. Until then this plan does not specify or perform a write operation. No schema, RLS, bucket or migration changes are authorized.
+
+### Payload, navigation, suppression and privacy
+
+- **FACT:** `docs/09-chat-architecture.md:128–138` specifies payload `{title, body, conversation_id, message_id, sender_id}`, message privacy, route, sender/foreground suppression and one `messages` channel. `feature/chat/ChatRoutes.kt:4–8` defines `chat/{conversationId}`; `navigation/ArcAppShell.kt:47–59,94–111` owns the NavHost and thread destination. `MainActivity.kt:15–25` currently starts the auth gate; no incoming-intent handler is present in this file. `feature/chat/data/ChatRepository.kt:15–22` exposes inbox and conversation reads; `SupabaseChatRepository.kt:103–113,120–126` implements them. Those sources alone do not prove live membership policies.
+- **TODO (proposed `feature/notifications/PushPayload.kt`, `PushCoordinator.kt`; existing `MainActivity.kt`, `AuthGate.kt`, `ArcAppShell.kt`):** parse the five specified fields defensively, require valid IDs and reject malformed/missing/unknown payloads without navigating or exposing content. Use immutable, non-exported/app-targeted notification intents where supported, unique identities for distinct messages, and safe ID-to-route construction. Capture both initial and subsequent intents; retain a pending validated request through session restoration and nav graph readiness, consume once only after authenticated membership check via `chat_inbox` or a verified member-scoped RPC (`docs/09:133–134`); inaccessible, blocked, unknown or failed/offline membership results fail closed without rendering a thread. Revalidate after account change; no stale pending intent may cross accounts.
+- **TODO:** expose a lifecycle-aware foreground-visible conversation ID from the actual resumed thread/shell to a single notification coordinator; suppress only if that same thread is visibly foregrounded. Suppress messages authored by the current account using `sender_id`; server-side recipient exclusion remains independently required (`docs/09:135–137`). Deduplicate by `message_id` with bounded/account-scoped storage and a defined retention policy; notification delivery must not replace server-derived unread state (`phase-7.md:24–27`). Ensure server and client agree on payload mode: an OS-rendered background notification may bypass app-side suppression.
+- **TODO:** enforce `profiles.notifications_private` decision in the authoritative payload generation as well as app-side rendering, defaulting to non-sensitive content when missing/stale/offline; do not put private message text in lock-screen-visible title/body or fallback extras. `docs/09:128–132` specifies sender-only private mode. Verify T3's actual setting/default and agree public/private notification versions and BigText behavior; never trust unvalidated payload content as proof of permission.
+
+### Planned files and tests (estimates, not edits)
+
+**TODO:** 8 existing files to consider: `gradle/libs.versions.toml`, root `build.gradle.kts`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/com/arc/app/MainActivity.kt`, `feature/auth/AuthGate.kt`, `feature/auth/AuthGateViewModel.kt`, `navigation/ArcAppShell.kt` (the last three paths relative to `app/src/main/java/com/arc/app/`; current locations cited above). `app/google-services.json` already exists at the snapshot; no modification assumed. Proposed four new main files are named above; absence verified by tree inventory under `feature/notifications/` at the snapshot. Three proposed new test files below give **15 candidate files total** (8 existing + 4 new main + 3 new test), subject to design and Phase 6 integration; none changed here.
+
+**TODO:** add `app/src/test/java/com/arc/app/feature/notifications/PushPayloadTest.kt`, `PushCoordinatorTest.kt`, and `PushTokenLifecycleTest.kt` (new, absent at snapshot). Unit-test valid/missing/unknown/malformed fields; dedup and distinct message IDs, account switch/retention; privacy true/false/unknown with no leaked preview; same-thread foreground vs other thread/background; sender suppression; cold/warm tap, unauthenticated/session restoration, inaccessible or revoked conversation and failure-closed membership; token refresh/login/logout races and failures after authorization. Existing `navigation/ArcNavigationTest.kt:13–24` tests top-level route uniqueness and `ArcShellTest.kt:26–48` provides a Robolectric shell seam; extend only if needed to prove authenticated cold/warm routing. `phase-7.md:31–37` requires payload, dedup and privacy tests plus a manual matrix.
+
+## Evidence 2 — automated build and tests
+
+**NOT RUN.** No Gradle build, tests, CI run or test counts are claimed for this plan. Future implementation must run exact-head build/test gates and record actual annotation counts; `phase-7.md:39–41` additionally requires APK and owner review.
+
+## Evidence 3 — live / scripted backend or FCM
+
+**NOT RUN.** No Supabase/Firebase requests, token-table verification, message delivery, SQL or server writes performed. T3's independent live results remain pending; do not infer table existence, RLS, privacy defaults or deliverability from historical documents.
+
+## Evidence 4 — physical device
+
+**NOT RUN.** Future manual matrix: background receive, cold/warm tap, sender exclusion, foreground suppression, lock-screen privacy, notification permission denied/granted, rapid duplicates and account switching (`phase-7.md:35–37`). No device behavior claimed.
+
+## Open questions / gates
+
+1. Owner/MD clarification on absolute **never upsert** directive versus token lifecycle requirement; explicit authorization before any write/delete.
+2. T3 verified table/columns/RLS/setting defaults, token uniqueness and deletion failure policy.
+3. Firebase project/package confirmation and config processing; source snapshot contains the file, but correctness was not inspected.
+4. Data-only delivery/server contract, channel and permission UX, message dedup retention/account ownership, and authoritative privacy fallback.
+5. Phase 6 acceptance, integration snapshot and explicit Phase 7 execution authorization; all code changes above remain proposals.

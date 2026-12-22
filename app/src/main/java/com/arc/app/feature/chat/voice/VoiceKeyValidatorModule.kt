@@ -1,24 +1,18 @@
 package com.arc.app.feature.chat.voice
 
+import com.arc.app.feature.chat.domain.isValidVoiceKey
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import java.util.UUID
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object VoiceKeyValidatorModule {
-    // TEMP binding — replaced by C1 canonical at integration (freeze §8 Amendment A1)
+    // Integration binding delegates to C1's canonical validator (freeze §8 Amendment A1).
     @Provides
     @Singleton
-    fun provideVoiceKeyValidator(): VoiceKeyValidator = VoiceKeyValidator { key ->
-        val segments = key.split('/')
-        fun isUuid(value: String): Boolean = try {
-            UUID.fromString(value).toString().equals(value, ignoreCase = true)
-        } catch (_: IllegalArgumentException) { false }
-        segments.size == 2 && segments[1].endsWith(".m4a") &&
-            isUuid(segments[0]) && isUuid(segments[1].removeSuffix(".m4a"))
-    }
+    fun provideVoiceKeyValidator(): VoiceKeyValidator =
+        VoiceKeyValidator { objectKey -> isValidVoiceKey(objectKey) }
 }
