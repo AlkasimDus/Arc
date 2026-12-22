@@ -4,12 +4,20 @@ import com.arc.app.core.domain.AppResult
 import com.arc.app.feature.chat.domain.Conversation
 import com.arc.app.feature.chat.domain.Message
 import com.arc.app.feature.chat.domain.MessageDraft
+import com.arc.app.feature.chat.domain.VoiceAudio
 
 /**
  * Chat data boundary (docs/09 §6, Phase 4). Live implementation talks to
  * Supabase (`chat_inbox`, `mark_conversation_read`, `conversations`,
  * `messages`, `blocks`, `reports`); tests substitute fakes.
  */
+data class VoiceMessageInsert(
+    val id: String,
+    val conversationId: String,
+    val senderId: String,
+    val audio: VoiceAudio,
+)
+
 interface ChatRepository {
 
     /** Signed-in user id for senders/status — null when signed out. */
@@ -42,6 +50,9 @@ interface ChatRepository {
 
     /** Insert [draft] with its client UUID — idempotent retry on failure. */
     suspend fun sendMessage(draft: MessageDraft): AppResult<Message>
+
+    /** Insert a voice-only message row; text send behavior remains unchanged. */
+    suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message>
 
     /** `mark_conversation_read` RPC — clears the inbox unread badge (§6). */
     suspend fun markRead(conversationId: String): AppResult<Unit>

@@ -3,7 +3,9 @@ package com.arc.app.feature.chat.data
 import com.arc.app.feature.chat.domain.MessageStatus
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.RealtimeChannel
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -120,10 +122,74 @@ class RealtimeChatSourceTest {
         assertEquals("c-42", message.conversationId)
         assertEquals("peer-1", message.senderId)
         assertEquals("hello from the wire", message.body)
+        assertNull(message.audio)
         assertEquals(MessageStatus.SENT, message.status)
         // Full consumption of the sub-second timestamp (parseIso8601 contract).
         val expected = parseIso8601("2026-12-18T00:40:17.288+00:00")!!
         assertEquals(expected, message.createdAt)
+    }
+
+    @Test
+    fun `null body voice insert maps audio metadata`() {
+        val record = buildJsonObject {
+            put("id", "9c2e2b6b-0000-4000-8000-000000000002")
+            put("conversation_id", "3f1d1a5a-0000-4000-8000-000000000001")
+            put("sender_id", "peer-1")
+            put("body", JsonNull)
+            put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a")
+            put("audio_duration_ms", 2_400)
+            put("audio_peaks", buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive(0))
+                add(kotlinx.serialization.json.JsonPrimitive(300))
+                add(kotlinx.serialization.json.JsonPrimitive(900))
+            })
+            put("created_at", "2026-12-18T00:40:17.288219+00:00")
+        }
+
+        val message = insertToMessage(record)!!
+        assertNull(message.body)
+        assertEquals("3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a", message.audio?.url)
+        assertEquals(2_400, message.audio?.durationMs)
+        assertEquals(listOf(0, 300, 900), message.audio?.peaks)
+        assertEquals(MessageStatus.SENT, message.status)
+    }
+
+    @Test
+    fun `insert rejects null body without audio and mixed text audio payload`() {
+        val nullBody = buildJsonObject {
+            put("id", "bad-null")
+            put("conversation_id", "c-42")
+            put("sender_id", "peer-1")
+            put("body", JsonNull)
+            put("created_at", "2026-12-18T00:40:17.288219+00:00")
+        }
+        val mixed = buildJsonObject {
+            put("id", "9c2e2b6b-0000-4000-8000-000000000003")
+            put("conversation_id", "3f1d1a5a-0000-4000-8000-000000000001")
+            put("sender_id", "peer-1")
+            put("body", "text")
+            put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000003.m4a")
+            put("audio_duration_ms", 2_000)
+            put("audio_peaks", buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive(20))
+            })
+            put("created_at", "2026-12-18T00:40:17.288219+00:00")
+        }
+        assertNull(insertToMessage(nullBody))
+        assertNull(insertToMessage(mixed))
+    }
+
+    @Test
+    fun `incomplete voice metadata is skipped`() {
+        val record = buildJsonObject {
+            put("id", "9c2e2b6b-0000-4000-8000-000000000004")
+            put("conversation_id", "3f1d1a5a-0000-4000-8000-000000000001")
+            put("sender_id", "peer-1")
+            put("body", JsonNull)
+            put("audio_url", "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000004.m4a")
+            put("created_at", "2026-12-18T00:40:17.288219+00:00")
+        }
+        assertNull(insertToMessage(record))
     }
 
     @Test

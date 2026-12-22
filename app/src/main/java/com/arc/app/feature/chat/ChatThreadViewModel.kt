@@ -261,9 +261,10 @@ class ChatThreadViewModel @Inject constructor(
     private fun retry(messageId: String) {
         val failed = messages.find { it.id == messageId && it.status == MessageStatus.FAILED }
             ?: return
+        val failedBody = failed.body ?: return // voice retries use the audio send path
         setLocalStatus(messageId, MessageStatus.PENDING)
         sendQueue.trySend(
-            newMessageDraft(failed.conversationId, failed.senderId, failed.body).copy(id = failed.id),
+            newMessageDraft(failed.conversationId, failed.senderId, failedBody).copy(id = failed.id),
         )
     }
 
