@@ -600,7 +600,7 @@ class ChatThreadViewModel @Inject constructor(
             when (outcome) {
                 FinalizeOutcome.Offered -> showVoiceMessage(R.string.chat_voice_queued)
                 FinalizeOutcome.PendingHandoff -> showVoiceMessage(R.string.chat_voice_saved_pending)
-                is FinalizeOutcome.Failed -> showVoiceMessage(R.string.chat_action_failed)
+                is FinalizeOutcome.Failed -> showVoiceMessage(R.string.chat_voice_prepare_failed)
                 null -> Unit
             }
         }
