@@ -16,6 +16,8 @@ data class ChatVoiceUi(
     val isPlaying: Boolean = false,
     /** Playback failed; the play control remains available as an inline retry. */
     val playbackFailed: Boolean = false,
+    /** Typed playback failure, retained for retry/reporting instead of opaque DOWNLOAD_FAILED. */
+    val playbackFailureReason: String? = null,
     /** A temporary media URL expired or the audio is no longer available. */
     val isUnavailable: Boolean = false,
 )

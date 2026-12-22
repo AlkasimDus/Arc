@@ -168,7 +168,7 @@ class ChatThreadViewModel @Inject constructor(
     private var captureStarting = false
     private var activePlayback: PlaybackMediaHandle? = null
     private var playbackResolveJob: Job? = null
-    private val voicePlaybackFailures = mutableSetOf<String>()
+    private val voicePlaybackFailures = mutableMapOf<String, VoiceCacheFailure>()
 
     /** Phase 5 Step 2: live channel state (docs/09 §5) — UI-ready, no redesign. */
     private val _syncState = MutableStateFlow(ChatSyncState.CONNECTING)
@@ -640,7 +640,11 @@ class ChatThreadViewModel @Inject constructor(
                     VoiceCacheResult.Failed(VoiceCacheFailure.DOWNLOAD_FAILED)
                 }
                 when (resolved) {
-                    is VoiceCacheResult.Failed -> setVoicePlaybackFailure(messageId, failed = true)
+                    is VoiceCacheResult.Failed -> setVoicePlaybackFailure(
+                        messageId,
+                        failed = true,
+                        reason = resolved.reason,
+                    )
                     is VoiceCacheResult.Ready -> {
                         val handle = PlaybackMediaHandle(accountId, messageId, resolved.lease)
                         var retainedForPlayback = false
@@ -711,15 +715,20 @@ class ChatThreadViewModel @Inject constructor(
         }
     }
 
-    private fun setVoicePlaybackFailure(messageId: String, failed: Boolean) {
+    private fun setVoicePlaybackFailure(
+        messageId: String,
+        failed: Boolean,
+        reason: VoiceCacheFailure = VoiceCacheFailure.DOWNLOAD_FAILED,
+    ) {
         val changed = synchronized(voicePlaybackFailures) {
-            if (failed) voicePlaybackFailures.add(messageId) else voicePlaybackFailures.remove(messageId)
+            if (failed) voicePlaybackFailures.put(messageId, reason) != reason
+            else voicePlaybackFailures.remove(messageId) != null
         }
         if (changed) _uiState.update { it.withMappedMessages() }
     }
 
-    private fun hasVoicePlaybackFailure(messageId: String): Boolean =
-        synchronized(voicePlaybackFailures) { messageId in voicePlaybackFailures }
+    private fun voicePlaybackFailureReason(messageId: String): VoiceCacheFailure? =
+        synchronized(voicePlaybackFailures) { voicePlaybackFailures[messageId] }
 
     private fun showVoiceMessage(messageRes: Int) {
         _events.tryEmit(ScreenEvent.ShowMessage(context.getString(messageRes)))
@@ -1311,6 +1320,17 @@ class ChatThreadViewModel @Inject constructor(
             val keepUncertain = failure.error is AppError.Network ||
                 failure.error is AppError.Unknown || failure.error is AppError.Serialization ||
                 (failure.error as? AppError.Http)?.statusCode?.let { it >= 500 } == true
+            if (!keepUncertain) {
+                // The authenticated cleanup Edge Function re-checks membership,
+                // owner, and absence of a committed row before deleting an orphan.
+                try {
+                    voiceSendFlow.cleanupUncommitted("${draft.conversationId}/${draft.messageId}.m4a")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep original insert error and draft; server cleanup is safely retryable.
+                }
+            }
             metadata?.let { draftMetadata ->
                 try {
                     draftRepository.save(
@@ -1772,7 +1792,8 @@ class ChatThreadViewModel @Inject constructor(
                         peaks = it.peaks.map { peak -> (peak / 1000f).coerceIn(0f, 1f) },
                         progress = 0f,
                         isPlaying = playback is PlaybackState.Playing && playback.messageId == bubble.id,
-                        playbackFailed = hasVoicePlaybackFailure(bubble.id),
+                        playbackFailed = voicePlaybackFailureReason(bubble.id) != null,
+                        playbackFailureReason = voicePlaybackFailureReason(bubble.id)?.name,
                     )
                 } ?: bubble.voice?.copy(
                     isPlaying = playback is PlaybackState.Playing && playback.messageId == bubble.id,

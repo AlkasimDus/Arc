@@ -48,6 +48,10 @@ enum class VoiceCacheFailure {
     SESSION_CLOSED,
     INVALID_KEY,
     UNAUTHORIZED,
+    NOT_FOUND,
+    SIGNED_URL_EXPIRED,
+    SIGNED_URL_FAILED,
+    NETWORK_FAILURE,
     DOWNLOAD_FAILED,
     INVALID_CONTENT,
     CAPACITY_EXCEEDED,
@@ -159,10 +163,10 @@ class FileVoicePlaybackCache internal constructor(
                 reader.download(objectKey)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: VoiceObjectReadException) {
+                return@withPermit VoiceCacheResult.Failed(failure.reason.toCacheFailure())
             } catch (_: Exception) {
-                // C1's current gateway does not expose a distinct auth failure;
-                // a raw HTTP code is not enough to classify this as UNAUTHORIZED.
-                return@withPermit VoiceCacheResult.Failed(VoiceCacheFailure.DOWNLOAD_FAILED)
+                return@withPermit VoiceCacheResult.Failed(VoiceCacheFailure.NETWORK_FAILURE)
             }
             if (bytes.isEmpty() || bytes.size.toLong() > maxObjectBytes) {
                 return@withPermit VoiceCacheResult.Failed(VoiceCacheFailure.INVALID_CONTENT)
@@ -520,6 +524,13 @@ object VoicePlaybackCacheModule {
 
     @Provides
     @Singleton
-    fun provideVoiceObjectReader(storage: com.arc.app.feature.chat.data.VoiceStorageGateway): VoiceObjectReader =
-        VoiceObjectReader(storage::download)
+    fun provideVoiceHttpClient(): io.ktor.client.HttpClient =
+        com.arc.app.feature.chat.data.createVoiceHttpClient()
+
+    @Provides
+    @Singleton
+    fun provideVoiceObjectReader(
+        supabase: io.github.jan.supabase.SupabaseClient,
+        http: io.ktor.client.HttpClient,
+    ): VoiceObjectReader = com.arc.app.feature.chat.data.SupabaseSignedVoiceObjectReader(supabase, http)
 }
