@@ -11,12 +11,33 @@ data class ChatVoiceUi(
     val durationLabel: String,
     /** Normalised waveform peaks 0..1 (from `messages.audio_peaks`). */
     val peaks: List<Float>,
-    /** Playback progress 0..1. */
+    /** Playback playhead 0..1; this is not upload-byte progress. */
     val progress: Float = 0f,
     val isPlaying: Boolean = false,
-    /** True when a signed/temporary media URL has expired or playback is unavailable. */
+    /** Playback failed; the play control remains available as an inline retry. */
+    val playbackFailed: Boolean = false,
+    /** A temporary media URL expired or the audio is no longer available. */
     val isUnavailable: Boolean = false,
 )
+
+/** Local send lifecycle; it never implies server delivery until [VoiceSendState.Sent]. */
+sealed interface VoiceSendState {
+    data object Queued : VoiceSendState
+    data object Uploading : VoiceSendState
+    data object Verifying : VoiceSendState
+    data object Inserting : VoiceSendState
+    data object Sent : VoiceSendState
+    data class Failed(val reason: VoiceSendFailureReason, val retryable: Boolean) : VoiceSendState
+}
+
+enum class VoiceSendFailureReason {
+    INVALID_DRAFT,
+    SESSION_CLOSED,
+    STORAGE,
+    CONTENT_MISMATCH,
+    INSERT,
+    LOCAL_CLEANUP,
+}
 
 /**
  * One message row in a thread. [isGroupLast] drives both the tail corner and
@@ -31,6 +52,8 @@ data class ChatMessageUi(
     val timeLabel: String,
     val status: StatusGlyph = StatusGlyph.NONE,
     val isFailed: Boolean = false,
+    val canRetry: Boolean = isFailed,
+    val voiceSendState: VoiceSendState? = null,
     val isGroupLast: Boolean = true,
     /** Emoji-only body renders at large scale (WhatsApp-parity). */
     val isEmojiLarge: Boolean = false,
@@ -53,6 +76,8 @@ data class ChatConversationUi(
     val previewGlyph: StatusGlyph = StatusGlyph.NONE,
     /** Non-null → preview renders mic icon + `Voice message (m:ss)`. */
     val voiceDurationLabel: String? = null,
+    /** True when chat_inbox() has a timestamp but NULL preview (voice, no RPC change). */
+    val isVoicePreview: Boolean = false,
     val timeLabel: String,
     val unreadCount: Int = 0,
 )
@@ -87,10 +112,14 @@ data class ChatThreadUiState(
     val peerName: String = "",
     val peerInitials: String = "",
     val dayGroups: List<ChatDayGroup> = emptyList(),
+    /** Voice queue/send state keyed by the immutable client message UUID. */
+    val voiceSendStates: Map<String, VoiceSendState> = emptyMap(),
     val inputText: String = "",
     /** Recording strip visible (SCR-23) — replaces the input row. */
     val isRecording: Boolean = false,
     val recordSeconds: Int = 0,
+    /** Real amplitude buckets supplied by the recorder, in 0..1000. */
+    val recordingPeaks: List<Int> = emptyList(),
     val isPeerTyping: Boolean = false,
     /** Older-history spinner pinned above the first day group. */
     val isLoadingMore: Boolean = false,
@@ -122,6 +151,7 @@ sealed interface ChatThreadIntent {
     data object OpenProfile : ChatThreadIntent
     data object OpenHeaderMenu : ChatThreadIntent
     data object DismissMenu : ChatThreadIntent
+    data class ToggleVoicePlayback(val id: String) : ChatThreadIntent
     data object StartRecording : ChatThreadIntent
     data object CancelRecording : ChatThreadIntent
     data object LockRecording : ChatThreadIntent

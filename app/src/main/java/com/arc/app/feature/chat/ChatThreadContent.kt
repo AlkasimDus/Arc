@@ -128,6 +128,7 @@ fun ChatThreadContent(
                                         message = message,
                                         onLongPress = { onIntent(ChatThreadIntent.LongPress(message.id)) },
                                         onRetry = { onIntent(ChatThreadIntent.RetrySend(message.id)) },
+                                        onVoicePlayback = { onIntent(ChatThreadIntent.ToggleVoicePlayback(message.id)) },
                                     )
                                 }
                             }
@@ -307,6 +308,7 @@ private fun MessageRow(
     message: ChatMessageUi,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
+    onVoicePlayback: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -327,7 +329,7 @@ private fun MessageRow(
             modifier = Modifier.combinedClickable(onClick = { }, onLongClick = onLongPress),
         ) {
             if (message.voice != null) {
-                VoiceBubbleBody(message)
+                VoiceBubbleBody(message, onVoicePlayback)
             } else {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(
@@ -350,7 +352,7 @@ private fun MessageRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .sizeIn(minHeight = 48.dp)
-                    .clickable(onClick = onRetry)
+                    .clickable(enabled = message.canRetry, onClick = onRetry)
                     .semantics { role = Role.Button }
                     .padding(top = 2.dp),
             ) {
@@ -362,7 +364,9 @@ private fun MessageRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = stringResource(R.string.chat_not_sent),
+                    text = stringResource(
+                        if (message.canRetry) R.string.chat_not_sent else R.string.chat_voice_send_failed,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(ArcColors.ERROR),
                 )
@@ -406,10 +410,14 @@ private fun MetaRow(message: ChatMessageUi) {
 }
 
 @Composable
-private fun VoiceBubbleBody(message: ChatMessageUi) {
+private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
     val voice = message.voice ?: return
     val playLabel = stringResource(
-        if (voice.isPlaying) R.string.chat_voice_pause else R.string.chat_voice_play,
+        when {
+            voice.playbackFailed -> R.string.chat_voice_retry_playback
+            voice.isPlaying -> R.string.chat_voice_pause
+            else -> R.string.chat_voice_play
+        },
     )
     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -425,7 +433,7 @@ private fun VoiceBubbleBody(message: ChatMessageUi) {
                     modifier = Modifier.weight(1f),
                 )
             } else {
-                IconButton(onClick = { /* playback wiring — Phase 6 */ }) {
+                IconButton(onClick = onPlayback) {
                     if (voice.isPlaying) {
                         ChatPauseIcon(
                             modifier = Modifier.size(24.dp),
@@ -466,6 +474,29 @@ private fun VoiceBubbleBody(message: ChatMessageUi) {
             if (message.isGroupLast) {
                 MetaRow(message)
             }
+        }
+        val sendStatus = when (message.voiceSendState) {
+            VoiceSendState.Queued -> stringResource(R.string.chat_voice_status_queued)
+            VoiceSendState.Uploading -> stringResource(R.string.chat_voice_status_uploading)
+            VoiceSendState.Verifying -> stringResource(R.string.chat_voice_status_verifying)
+            VoiceSendState.Inserting -> stringResource(R.string.chat_voice_status_sending)
+            VoiceSendState.Sent, null, is VoiceSendState.Failed -> null
+        }
+        if (sendStatus != null) {
+            Text(
+                text = sendStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(ArcColors.TEXT_ON_DARK).copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        if (voice.playbackFailed) {
+            Text(
+                text = stringResource(R.string.chat_voice_playback_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(ArcColors.ERROR),
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }
@@ -641,8 +672,8 @@ private fun RecordingStrip(state: ChatThreadUiState, onIntent: (ChatThreadIntent
             modifier = Modifier.padding(start = 8.dp, end = 8.dp),
         )
         VoiceWaveform(
-            peaks = listOf(0.3f, 0.6f, 0.9f, 0.5f, 0.8f, 0.4f, 0.7f, 0.55f, 0.85f, 0.35f, 0.65f, 0.5f),
-            progress = 1f,
+            peaks = recordingWaveformPeaks(state.recordingPeaks),
+            progress = 0f,
             modifier = Modifier
                 .weight(1f)
                 .height(32.dp),
@@ -730,6 +761,9 @@ private fun ThreadError(error: AppError, onRetry: () -> Unit) {
         }
     }
 }
+
+internal fun recordingWaveformPeaks(peaks: List<Int>): List<Float> =
+    peaks.map { it.coerceIn(0, 1000) / 1000f }
 
 /** m:ss clock label for the recording timer (docs/04 SCR-23). */
 internal fun formatClock(totalSeconds: Int): String {
