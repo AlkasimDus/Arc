@@ -202,12 +202,6 @@ class ChatSecurityPenetrationTest {
         assertTrue(sql.contains("between 1000 and 60000"))
     }
 
-    @Test
-    fun `arc hardening draft migration stays marked not applied`() {
-        val draft = repoFile("supabase/migrations/20261222000001_arc4_arc5_acl_hardening.sql").readText()
-        assertTrue(draft.contains("NOT APPLIED"))
-    }
-
     // ── Layer 2: voice key adversarial matrix (pure validator) ─────────────
 
     @Test

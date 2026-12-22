@@ -29,7 +29,9 @@ and `.../e2e/` (not top-level `tests/`) because Gradle only executes the
   via `foldername(name)[1]`, owner-write `owner = auth.uid()`); no UPDATE/
   DELETE policies; no `USING (true)` anywhere.
 - Payload exclusivity + duration constraints present.
-- ARC hardening draft migration verified still marked NOT APPLIED.
+- (Removed this session: the branch-local ARC-4/5 draft migration and audit
+  doc were dropped from this branch — PR #22 is the canonical carrier for
+  ARC-4/ARC-5. This suite now pins only the applied migration 005 contract.)
 - Voice key validator: canonical `conversationId/messageId.m4a` accepted;
   traversal/shape attacks (`../`, extra segments, empty segments, wrong
   suffix) rejected.
