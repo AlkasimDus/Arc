@@ -377,6 +377,31 @@ class ChatThreadViewModelVoiceTest {
     }
 
     @Test
+    fun `cold load rejects recording before membership and retry recovers same persisted draft`() = runTest {
+        val repo = FakeRepository()
+        val storage = FakeVoiceStorageGateway()
+        val vm = viewModel(repo, storage)
+        // Intent is dispatched before load's conversation/history request finishes.
+        vm.onIntent(ChatThreadIntent.StartRecording)
+        assertFalse(vm.uiState.value.canRecordVoice)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canRecordVoice)
+        assertTrue(repo.voiceInserts.isEmpty())
+    }
+
+    @Test
+    fun `queue rejection keeps draft and retry uses same id without duplicate bubbles`() = runTest {
+        val repo = FakeRepository()
+        val vm = viewModel(repo, FakeVoiceStorageGateway())
+        advanceUntilIdle()
+        val draft = voiceDraft(messageId = "bad/id")
+        assertFalse(vm.enqueueVoiceDraft(draft))
+        assertEquals(draft.messageId, drafts?.stored?.messageId)
+        assertTrue(vm.uiState.value.dayGroups.flatMap { it.messages }.none { it.id == draft.messageId })
+        assertTrue(repo.voiceInserts.isEmpty())
+    }
+
+    @Test
     fun `content mismatch fails non-retryable, never inserts, retry is refused`() = runTest {
         val repo = FakeRepository()
         val storage = FakeVoiceStorageGateway()

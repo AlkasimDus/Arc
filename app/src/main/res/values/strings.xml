@@ -144,8 +144,17 @@
     <string name="chat_cancel">Cancel</string>
     <string name="chat_typing">typing</string>
     <string name="chat_not_sent">Not sent. Tap to retry.</string>
-    <string name="chat_voice_send_failed">Message not sent.</string>
-    <string name="chat_voice_prepare_failed">Couldn\'t prepare your voice message. Try recording again.</string>
+    <string name="chat_voice_send_failed">This voice message couldn\'t be sent. Record a new one to try again.</string>
+    <string name="chat_voice_send_retryable">Voice message sending failed. Tap the message to retry; your saved recording will be reused.</string>
+    <string name="chat_voice_upload_failed">Voice upload failed. Check your connection and tap the message to retry the saved recording.</string>
+    <string name="chat_voice_insert_failed">The audio uploaded, but the message could not be added. Tap the message to retry without re-recording.</string>
+    <string name="chat_voice_cleanup_failed">Your voice message was sent, but local cleanup failed. It is safe to retry cleanup later.</string>
+    <string name="chat_voice_session_failed">Voice sending paused because the secure recording session closed. Tap the message to retry.</string>
+    <string name="chat_voice_content_mismatch">The saved audio did not match its upload. It was not sent; record a new voice message.</string>
+    <string name="chat_voice_invalid_draft">This saved voice recording is invalid and was not sent. Record a new voice message.</string>
+    <string name="chat_voice_prepare_failed">Couldn\'t prepare your voice message. Your recording is saved; tap Retry to finish sending it.</string>
+    <string name="chat_voice_handoff_retry">Your voice recording is saved on this device but wasn\'t queued. Retry to send the same recording.</string>
+    <string name="chat_retry_voice_handoff">Retry send</string>
     <string name="chat_status_sent">Sent</string>
     <string name="chat_status_delivered">Delivered</string>
     <string name="chat_status_read">Read</string>
@@ -153,7 +162,12 @@
     <string name="chat_loading_more">Loading earlier messages</string>
     <string name="chat_voice_play">Play voice message</string>
     <string name="chat_voice_retry_playback">Retry voice playback</string>
-    <string name="chat_voice_playback_failed">Couldn\'t play this voice message. Tap play to retry.</string>
+    <string name="chat_voice_playback_failed">Couldn\'t play this voice message. Tap play to try again.</string>
+    <string name="chat_voice_playback_session_failed">Playback paused because your voice session closed. Tap play to reconnect and retry.</string>
+    <string name="chat_voice_playback_network_failed">Couldn\'t download this audio. Check your connection and tap play to retry.</string>
+    <string name="chat_voice_playback_missing">This audio is no longer available from the server.</string>
+    <string name="chat_voice_playback_invalid">This audio link or file is invalid and cannot be played.</string>
+    <string name="chat_voice_playback_storage_failed">Couldn\'t cache the audio on this device. Free some space and tap play to retry.</string>
     <string name="chat_voice_unavailable">Audio unavailable. This voice message may have expired.</string>
 
     <!-- Chat core messaging (Phase 4) -->

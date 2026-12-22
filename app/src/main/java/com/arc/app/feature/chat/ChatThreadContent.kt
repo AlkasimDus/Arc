@@ -47,6 +47,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,6 +106,28 @@ fun ChatThreadContent(
 
     Column(modifier = modifier.fillMaxSize()) {
         ThreadHeader(state, onIntent)
+        if (state.voiceHandoffRetryAvailable) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(ArcColors.WARNING).copy(alpha = 0.12f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_voice_handoff_retry),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(ArcColors.GREY_900),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = { onIntent(ChatThreadIntent.RetryVoiceHandoff) },
+                    enabled = !state.voiceHandoffRetrying,
+                ) {
+                    Text(stringResource(R.string.chat_retry_voice_handoff))
+                }
+            }
+        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.isLoading -> ThreadSkeleton()
@@ -366,7 +389,7 @@ private fun MessageRow(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = stringResource(
-                        if (message.canRetry) R.string.chat_not_sent else R.string.chat_voice_send_failed,
+                        if (message.canRetry) R.string.chat_voice_send_retryable else R.string.chat_voice_send_failed,
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(ArcColors.ERROR),
@@ -374,6 +397,17 @@ private fun MessageRow(
             }
         }
     }
+}
+
+@Composable
+private fun voicePlaybackFailureString(reason: String?): Int = when (reason) {
+    "SESSION_CLOSED", "UNAUTHORIZED" -> R.string.chat_voice_playback_session_failed
+    "NETWORK_FAILURE", "DOWNLOAD_FAILED", "SIGNED_URL_FAILED", "SIGNED_URL_EXPIRED" ->
+        R.string.chat_voice_playback_network_failed
+    "NOT_FOUND" -> R.string.chat_voice_playback_missing
+    "INVALID_KEY", "INVALID_CONTENT" -> R.string.chat_voice_playback_invalid
+    "CAPACITY_EXCEEDED", "STORAGE_FAILURE" -> R.string.chat_voice_playback_storage_failed
+    else -> R.string.chat_voice_playback_failed
 }
 
 @Composable
@@ -493,7 +527,7 @@ private fun VoiceBubbleBody(message: ChatMessageUi, onPlayback: () -> Unit) {
         }
         if (voice.playbackFailed) {
             Text(
-                text = stringResource(R.string.chat_voice_playback_failed),
+                text = stringResource(voicePlaybackFailureString(voice.playbackFailureReason)),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(ArcColors.ERROR),
                 modifier = Modifier.padding(start = 8.dp),
@@ -624,12 +658,13 @@ private fun InputBar(state: ChatThreadUiState, onIntent: (ChatThreadIntent) -> U
         val hasText = state.inputText.isNotBlank()
         val sendLabel = stringResource(R.string.chat_send)
         val recordLabel = stringResource(R.string.chat_record_voice)
+        val actionEnabled = hasText || state.canRecordVoice
         Box(
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(Color(ArcColors.ORANGE_500))
-                .clickable {
+                .background(Color(ArcColors.ORANGE_500).copy(alpha = if (actionEnabled) 1f else 0.45f))
+                .clickable(enabled = actionEnabled) {
                     if (hasText) {
                         onIntent(ChatThreadIntent.Send)
                     } else {
