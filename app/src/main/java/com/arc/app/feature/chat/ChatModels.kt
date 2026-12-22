@@ -11,10 +11,31 @@ data class ChatVoiceUi(
     val durationLabel: String,
     /** Normalised waveform peaks 0..1 (from `messages.audio_peaks`). */
     val peaks: List<Float>,
-    /** Playback progress 0..1. */
+    /** Playback playhead 0..1; this is not upload-byte progress. */
     val progress: Float = 0f,
     val isPlaying: Boolean = false,
+    /** Playback failed; the play control remains available as an inline retry. */
+    val playbackFailed: Boolean = false,
 )
+
+/** Local send lifecycle; it never implies server delivery until [VoiceSendState.Sent]. */
+sealed interface VoiceSendState {
+    data object Queued : VoiceSendState
+    data object Uploading : VoiceSendState
+    data object Verifying : VoiceSendState
+    data object Inserting : VoiceSendState
+    data object Sent : VoiceSendState
+    data class Failed(val reason: VoiceSendFailureReason, val retryable: Boolean) : VoiceSendState
+}
+
+enum class VoiceSendFailureReason {
+    INVALID_DRAFT,
+    SESSION_CLOSED,
+    STORAGE,
+    CONTENT_MISMATCH,
+    INSERT,
+    LOCAL_CLEANUP,
+}
 
 /**
  * One message row in a thread. [isGroupLast] drives both the tail corner and
@@ -29,6 +50,8 @@ data class ChatMessageUi(
     val timeLabel: String,
     val status: StatusGlyph = StatusGlyph.NONE,
     val isFailed: Boolean = false,
+    val canRetry: Boolean = isFailed,
+    val voiceSendState: VoiceSendState? = null,
     val isGroupLast: Boolean = true,
     /** Emoji-only body renders at large scale (WhatsApp-parity). */
     val isEmojiLarge: Boolean = false,
@@ -87,6 +110,8 @@ data class ChatThreadUiState(
     val peerName: String = "",
     val peerInitials: String = "",
     val dayGroups: List<ChatDayGroup> = emptyList(),
+    /** Voice queue/send state keyed by the immutable client message UUID. */
+    val voiceSendStates: Map<String, VoiceSendState> = emptyMap(),
     val inputText: String = "",
     /** Recording strip visible (SCR-23) — replaces the input row. */
     val isRecording: Boolean = false,

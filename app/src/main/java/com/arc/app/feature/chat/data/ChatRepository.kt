@@ -7,8 +7,9 @@ import com.arc.app.feature.chat.domain.MessageDraft
 import com.arc.app.feature.chat.domain.VoiceAudio
 
 /**
- * Voice-row insert payload (freeze §2 — signature frozen exactly; canonical
- * implementation owned by C1 completion, PENDING-04).
+ * Chat data boundary (docs/09 §6, Phase 4). Live implementation talks to
+ * Supabase (`chat_inbox`, `mark_conversation_read`, `conversations`,
+ * `messages`, `blocks`, `reports`); tests substitute fakes.
  */
 data class VoiceMessageInsert(
     val id: String,
@@ -17,11 +18,6 @@ data class VoiceMessageInsert(
     val audio: VoiceAudio,
 )
 
-/**
- * Chat data boundary (docs/09 §6, Phase 4). Live implementation talks to
- * Supabase (`chat_inbox`, `mark_conversation_read`, `conversations`,
- * `messages`, `blocks`, `reports`); tests substitute fakes.
- */
 interface ChatRepository {
 
     /** Signed-in user id for senders/status — null when signed out. */
@@ -55,12 +51,7 @@ interface ChatRepository {
     /** Insert [draft] with its client UUID — idempotent retry on failure. */
     suspend fun sendMessage(draft: MessageDraft): AppResult<Message>
 
-    /**
-     * Voice branch (freeze §2, OD-4 B): insert the voice row only — the
-     * object upload/verify half is `VoiceSendFlow`'s job, the caller here
-     * exposes exactly this one insert. [VoiceMessageInsert.id] is the stable
-     * client UUID allocated at recording start (idempotent retry).
-     */
+    /** Insert a voice-only message row; text send behavior remains unchanged. */
     suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message>
 
     /** `mark_conversation_read` RPC — clears the inbox unread badge (§6). */

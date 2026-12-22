@@ -83,9 +83,8 @@ class ChatInboxViewModelTest {
         override suspend fun sendMessage(draft: MessageDraft): AppResult<Message> =
             AppResult.Failure(AppError.Unknown)
 
-        override suspend fun insertVoiceMessage(
-            message: com.arc.app.feature.chat.data.VoiceMessageInsert,
-        ): AppResult<Message> = AppResult.Failure(AppError.Unknown)
+        override suspend fun insertVoiceMessage(message: com.arc.app.feature.chat.data.VoiceMessageInsert): AppResult<Message> =
+            AppResult.Failure(AppError.Unknown)
 
         override suspend fun markRead(conversationId: String): AppResult<Unit> =
             AppResult.Failure(AppError.Unknown)

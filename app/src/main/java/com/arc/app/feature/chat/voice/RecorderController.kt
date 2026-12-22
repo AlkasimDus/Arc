@@ -27,6 +27,9 @@ class RecorderController(private val engine: VoiceRecorderEngine) {
     var state: RecorderState = RecorderState.Idle
         private set
 
+    // Each callback belongs to one capture, not to whatever capture is active later.
+    private var captureToken: Any? = null
+
     fun requestRecording() {
         if (state == RecorderState.Idle || state is RecorderState.PermissionDenied) {
             state = RecorderState.AwaitingPermission
@@ -41,9 +44,12 @@ class RecorderController(private val engine: VoiceRecorderEngine) {
         }
         try {
             // Set state first: a synchronous fake can invoke the limit callback in start().
+            val token = Any()
+            captureToken = token
             state = RecorderState.Recording()
-            engine.start(file, ::stop)
+            engine.start(file) { if (captureToken === token) stop() }
         } catch (_: Exception) {
+            captureToken = null
             runCatching { engine.cancel() }
             state = RecorderState.Failed("Could not start recording")
         }
@@ -55,7 +61,8 @@ class RecorderController(private val engine: VoiceRecorderEngine) {
 
     fun stop() {
         if (state !is RecorderState.Recording) return
-        // Prevent duplicate callbacks from stopping the engine twice.
+        // Prevent duplicate and stale callbacks from stopping a later capture.
+        captureToken = null
         state = RecorderState.Idle
         try {
             val result = engine.stop()
@@ -70,7 +77,15 @@ class RecorderController(private val engine: VoiceRecorderEngine) {
         }
     }
 
+    /** Transfer a finalized file to VoiceDraftStore without deleting it. */
+    fun takeDraft(): CapturedRecording? {
+        val current = state as? RecorderState.Draft ?: return null
+        state = RecorderState.Idle
+        return current.recording
+    }
+
     fun cancel() {
+        captureToken = null
         when (val current = state) {
             is RecorderState.Recording -> runCatching { engine.cancel() }
             is RecorderState.Draft -> current.recording.file.delete()

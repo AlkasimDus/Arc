@@ -3,11 +3,14 @@ package com.arc.app.feature.chat.voice
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import java.io.File
 
 /** Android capture engine. The caller supplies a private app-owned output file. */
 class MediaRecorderVoiceEngine(private val context: Context) : VoiceRecorderEngine {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var recorder: MediaRecorder? = null
     private var output: File? = null
     private var startedAt = 0L
@@ -26,7 +29,9 @@ class MediaRecorderVoiceEngine(private val context: Context) : VoiceRecorderEngi
             instance.setOutputFile(file.absolutePath)
             instance.setMaxDuration(60_000)
             instance.setOnInfoListener { _, what, _ ->
-                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimit()
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
+                    mainHandler.post { onLimit() }
+                }
             }
             instance.prepare()
             instance.start()

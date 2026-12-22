@@ -3,6 +3,7 @@ package com.arc.app.feature.chat.domain
 import com.arc.app.feature.chat.ChatConversationUi
 import com.arc.app.feature.chat.ChatDayGroup
 import com.arc.app.feature.chat.ChatMessageUi
+import com.arc.app.feature.chat.ChatVoiceUi
 import com.arc.app.feature.chat.StatusGlyph
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -54,8 +55,6 @@ data class MessageDraft(
     val conversationId: String,
     val senderId: String,
     val body: String,
-    /** Phase 6: non-null when this draft carries a staged voice recording. */
-    val audio: VoiceAudio? = null,
 )
 
 // ── Validation (FR-CH-06 — pure, unit-tested) ────────────────────────────────
@@ -303,7 +302,12 @@ internal fun Message.toBubbleUi(
         id = id,
         isOutgoing = senderId == me,
         body = body,
-        voice = null,
+        voice = audio?.let { voice ->
+            ChatVoiceUi(
+                durationLabel = "${voice.durationMs / 60_000}:${((voice.durationMs % 60_000) / 1000).toString().padStart(2, '0')}",
+                peaks = voice.peaks.map { it.coerceIn(0, VOICE_PEAK_MAX) / VOICE_PEAK_MAX.toFloat() },
+            )
+        },
         timeLabel = formatBubbleTime(if (createdAt == 0L) labels.now else createdAt),
         status = if (senderId == me) {
             when (status) {

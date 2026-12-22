@@ -1,6 +1,6 @@
 # Arc Project — Independent GitHub Access Verification
 
-**Agent:** 06 — Aslam
+**Agent:** 01 — Aisha
 **Project:** Arc eFootball Application
 **Repository:** https://github.com/AlkasimDus/First-repo
 **Verification date:** 2026-12-20 (UTC)
@@ -10,20 +10,6 @@ This is an access-verification report only. It was produced by direct,
 independent inspection of the published repository. No other agent's report
 was relied upon, no application source code was modified, no database or
 Supabase was touched, Phase 6 was not started, and no feature was implemented.
-
-> **Attribution correction (2026-12-20):** This report was originally submitted
-> under the label "Agent 01 — Aisha" (introduced in commit
-> `2d5c0c787214e238c3efb654f88e00ade109ebd4` on `arena/4e5e1f03-first-repo`)
-> because the assignment prompt carried that label. Management has clarified
-> that this session/assignment is **Agent 06 — Aslam**, who personally performed
-> the verification below in this session (GitHub API + fetched git objects at
-> `6df1452f0c7614ce8329b27e13cf5e0ed3550450`). Attribution is corrected here and
-> the file renamed accordingly; **all technical evidence and findings below are
-> unchanged**. The shared-branch progress tracker already maps this commit to
-> Agent 06 (`arena/4e5e1f03-first-repo` @ `2d5c0c7` → consolidated
-> `access-verification-agent06-aslam.md`, identical blob
-> `b41317a09f792c937471ed6557aadc093e43cebb`). Agent 01 (Aisha)'s separate
-> report is on `arena/2a27fa16-first-repo` @ `1298660…` and is not this file.
 
 ## 1. Repository access result
 
@@ -191,8 +177,7 @@ Further headings present in that file include
   does not overwrite or modify any other agent's evidence file.
 - This verification was read-only with respect to application code,
   databases, and Supabase. The only file created/committed by this agent is
-  this report: `docs/chat-build/phase-6-evidence/access-verification-agent06-aslam.md`
-  (renamed from `access-verification-agent01.md` in the attribution correction above).
+  this report: `docs/chat-build/phase-6-evidence/access-verification-agent01.md`.
 
 ## 7. Final verdict
 

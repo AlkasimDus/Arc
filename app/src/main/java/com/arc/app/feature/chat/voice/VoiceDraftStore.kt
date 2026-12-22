@@ -22,6 +22,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 
 private val Context.voiceDraftPreferences by preferencesDataStore(name = "voice_drafts")
 
+/** ViewModel-facing subset of the account-scoped local draft store. */
+interface VoiceDraftRepository {
+    fun createRecordingFile(accountId: String, conversationId: String, messageId: String): File
+    suspend fun save(draft: VoiceDraftMetadata)
+    suspend fun restore(accountId: String, conversationId: String): VoiceDraftMetadata?
+    suspend fun clear(accountId: String, conversationId: String)
+}
+
 /** Persisted local recovery metadata; this is not the C1 queue handoff type. */
 enum class VoiceDraftPhase { FINALIZED, ENQUEUE_PENDING, OUTCOME_UNCERTAIN }
 
@@ -42,22 +50,60 @@ data class VoiceDraftMetadata(
 class VoiceDraftStore internal constructor(
     private val preferences: DataStore<Preferences>,
     private val draftDirectory: File,
+    private val keyValidator: VoiceKeyValidator,
     private val measureDuration: (File) -> Long?,
-) {
-    @Inject constructor(@ApplicationContext context: Context) : this(
+) : VoiceDraftRepository {
+    @Inject constructor(@ApplicationContext context: Context, keyValidator: VoiceKeyValidator) : this(
         context.applicationContext.voiceDraftPreferences,
         File(context.applicationContext.cacheDir, "voice-drafts"),
+        keyValidator,
         ::mediaDuration,
     )
 
     private fun canonicalUuid(value: String): Boolean =
         try { UUID.fromString(value).toString() == value } catch (_: IllegalArgumentException) { false }
 
+    private fun encodeKeyPart(value: String): String = Base64.encodeToString(
+        value.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+    )
+
+    private fun accountKeyPrefix(accountId: String): String {
+        require(canonicalUuid(accountId))
+        val account = encodeKeyPart(accountId)
+        return "voice_${account.length}_${account}_"
+    }
+
     private fun key(accountId: String, conversationId: String): Preferences.Key<String> {
-        require(canonicalUuid(accountId) && canonicalUuid(conversationId))
-        fun encode(s: String) = Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        val account = encode(accountId)
-        return stringPreferencesKey("voice_${account.length}_${account}_${encode(conversationId)}")
+        require(canonicalUuid(conversationId))
+        return stringPreferencesKey(accountKeyPrefix(accountId) + encodeKeyPart(conversationId))
+    }
+
+    /** Allocate the stable local recording path; the message ID is chosen before capture starts. */
+    override fun createRecordingFile(accountId: String, conversationId: String, messageId: String): File {
+        require(canonicalUuid(accountId) && canonicalUuid(conversationId) && canonicalUuid(messageId))
+        require(keyValidator.isValid("$conversationId/$messageId.m4a"))
+        val parent = checkNotNull(draftDirectory.parentFile).canonicalFile
+        val expectedRoot = File(parent, draftDirectory.name)
+        if (draftDirectory.canonicalFile != expectedRoot) throw IOException("Voice drafts root is outside its expected directory")
+        fun ensureDirectory(directory: File) {
+            val expected = File(checkNotNull(directory.parentFile).canonicalFile, directory.name)
+            if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory) {
+                throw IOException("Could not create voice draft directory")
+            }
+            if (directory.canonicalFile != expected || !directory.isDirectory) {
+                throw IOException("Voice draft path is not a private directory")
+            }
+        }
+        ensureDirectory(draftDirectory)
+        val accountDirectory = File(draftDirectory, accountId)
+        ensureDirectory(accountDirectory)
+        val conversationDirectory = File(accountDirectory, conversationId)
+        ensureDirectory(conversationDirectory)
+        val file = File(conversationDirectory, "$messageId.m4a")
+        if (file.exists() || file.canonicalFile != File(conversationDirectory.canonicalFile, file.name)) {
+            throw IOException("Voice draft path already exists or is unsafe")
+        }
+        return file
     }
 
     private fun valid(draft: VoiceDraftMetadata): Boolean = try {
@@ -66,6 +112,7 @@ class VoiceDraftStore internal constructor(
         val file = draft.localPath.canonicalFile
         draft.schemaVersion == 1 && canonicalUuid(draft.accountId) &&
             canonicalUuid(draft.conversationId) && canonicalUuid(draft.messageId) &&
+            keyValidator.isValid("${draft.conversationId}/${draft.messageId}.m4a") &&
             // No path segment may redirect out of the expected private tree.
             expected.canonicalFile == expected && file == expected &&
             file.isFile && file.length() in 1L..1_048_576L && draft.startedAtMs > 0 &&
@@ -93,7 +140,7 @@ class VoiceDraftStore internal constructor(
         )
     }
 
-    suspend fun save(draft: VoiceDraftMetadata) {
+    override suspend fun save(draft: VoiceDraftMetadata) {
         require(withContext(Dispatchers.IO) { valid(draft) }) { "Invalid finalized recording" }
         val encoded = encode(draft)
         val key = key(draft.accountId, draft.conversationId)
@@ -106,7 +153,7 @@ class VoiceDraftStore internal constructor(
         }
     }
 
-    suspend fun restore(accountId: String, conversationId: String): VoiceDraftMetadata? {
+    override suspend fun restore(accountId: String, conversationId: String): VoiceDraftMetadata? {
         val key = key(accountId, conversationId)
         val raw = preferences.data.first()[key] ?: return null
         val draft = runCatching { decode(raw) }.getOrNull()
@@ -117,35 +164,67 @@ class VoiceDraftStore internal constructor(
         return null
     }
 
-    suspend fun clear(accountId: String, conversationId: String) {
+    override suspend fun clear(accountId: String, conversationId: String) {
         preferences.edit { it.remove(key(accountId, conversationId)) }
     }
 
-    /** Remove local draft metadata and both voice-only cache trees during sign-out.
-     * This does not touch server objects or unrelated application cache entries.
+    /**
+     * Account-scoped deletion for the lifecycle coordinator, after its writer/media
+     * barrier has drained. This method does not itself provide that barrier.
+     * Failures retain metadata and must leave the coordinator's marker in place.
      */
-    suspend fun clearForLogout() {
-        preferences.edit { it.clear() }
+    internal suspend fun clearAccountAfterDrain(accountId: String) {
+        val prefix = accountKeyPrefix(accountId)
         withContext(Dispatchers.IO) {
             val root = checkNotNull(draftDirectory.parentFile).canonicalFile
-            for (directory in listOf(draftDirectory, File(root, "chat-audio"))) {
-                if (!directory.exists()) continue
-                // Do not follow a replaced cache root to a location outside the app cache.
-                if (directory.canonicalFile.parentFile != root) {
-                    throw IOException("Voice cache is outside its expected directory")
-                }
-                fun removeTree(file: File) {
-                    val expected = File(checkNotNull(file.parentFile).canonicalFile, file.name)
-                    if (file.canonicalFile != expected) throw IOException("Voice cache contains a symbolic link")
-                    if (file.isDirectory) {
-                        val children = file.listFiles() ?: throw IOException("Could not read voice cache")
-                        children.forEach(::removeTree)
-                    }
-                    if (!file.delete() && file.exists()) throw IOException("Could not remove voice cache")
-                }
-                removeTree(directory)
+            val expectedDraftRoot = File(root, draftDirectory.name)
+            if (draftDirectory.canonicalFile != expectedDraftRoot) {
+                throw IOException("Voice drafts root is outside its expected directory")
             }
+            val accountDir = File(expectedDraftRoot, accountId)
+            fun removeTree(file: File) {
+                val expected = File(checkNotNull(file.parentFile).canonicalFile, file.name)
+                if (file.canonicalFile != expected) throw IOException("Voice drafts contain a symbolic link")
+                if (!file.exists()) return
+                if (file.isDirectory) {
+                    val children = file.listFiles() ?: throw IOException("Could not read voice drafts")
+                    children.forEach(::removeTree)
+                }
+                if (!file.delete() && file.exists()) throw IOException("Could not remove voice draft")
+            }
+            removeTree(accountDir)
         }
+        preferences.edit { prefs ->
+            prefs.asMap().keys.filter { it.name.startsWith(prefix) }
+                .forEach { prefs.remove(it) }
+        }
+    }
+
+    /**
+     * Startup recovery for an unreadable journal. Called only before any voice
+     * session is admitted, so no in-process recorder or download can own these
+     * files. The cache tree is cleaned by VoicePlaybackCache separately.
+     */
+    internal suspend fun clearAllAfterStartup() {
+        withContext(Dispatchers.IO) {
+            val parent = checkNotNull(draftDirectory.parentFile).canonicalFile
+            val expectedRoot = File(parent, draftDirectory.name)
+            if (draftDirectory.canonicalFile != expectedRoot) {
+                throw IOException("Voice drafts root is outside its expected directory")
+            }
+            fun removeTree(file: File) {
+                val expected = File(checkNotNull(file.parentFile).canonicalFile, file.name)
+                if (file.canonicalFile != expected) throw IOException("Voice drafts contain a symbolic link")
+                if (!file.exists()) return
+                if (file.isDirectory) {
+                    val children = file.listFiles() ?: throw IOException("Could not read voice drafts")
+                    children.forEach(::removeTree)
+                }
+                if (!file.delete() && file.exists()) throw IOException("Could not remove voice draft")
+            }
+            removeTree(draftDirectory)
+        }
+        preferences.edit { it.clear() }
     }
 
     companion object {

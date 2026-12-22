@@ -82,40 +82,68 @@ class VoiceSendFlow(
         key: String,
         localBytes: ByteArray,
         insert: suspend () -> Unit,
+    ): VoiceSendOutcome = send(key, localBytes, insert, onVerifying = {})
+
+    /**
+     * Internal status-observer overload for C3. The frozen three-argument API
+     * remains intact; the callback only marks the verified-reuse phase and does
+     * not change locking, network, insert, or outcome semantics.
+     */
+    internal suspend fun send(
+        key: String,
+        localBytes: ByteArray,
+        insert: suspend () -> Unit,
+        onVerifying: () -> Unit,
     ): VoiceSendOutcome {
-        val outcome = ensureObject(key, localBytes)
-        when (outcome) {
-            is VoiceSendOutcome.Uploaded, is VoiceSendOutcome.Reused -> insert()
-            else -> Unit
+        if (!reserve(key)) return VoiceSendOutcome.InFlight
+        try {
+            val outcome = ensureObjectReserved(key, localBytes, onVerifying)
+            if (outcome is VoiceSendOutcome.Uploaded || outcome is VoiceSendOutcome.Reused) insert()
+            return outcome
+        } finally {
+            release(key)
         }
-        return outcome
     }
 
     /** Upload/verify phase only (no insert) — see class doc for semantics. */
     suspend fun ensureObject(key: String, localBytes: ByteArray): VoiceSendOutcome {
-        mutex.withLock {
-            if (!inFlight.add(key)) return VoiceSendOutcome.InFlight
-        }
+        if (!reserve(key)) return VoiceSendOutcome.InFlight
         try {
-            val absent = !storage.exists(key)
-            if (absent) {
-                return try {
-                    storage.upload(key, localBytes)
-                    VoiceSendOutcome.Uploaded
-                } catch (conflict: VoiceUploadConflict) {
-                    // Ambiguous outcome: the server may have committed an attempt
-                    // whose response we never received. Re-check — never assume.
-                    if (!storage.exists(key)) throw conflict
-                    verifyExisting(key, localBytes)
-                }
-            }
-            return verifyExisting(key, localBytes)
+            return ensureObjectReserved(key, localBytes)
         } finally {
-            mutex.withLock { inFlight.remove(key) }
+            release(key)
         }
     }
 
-    private suspend fun verifyExisting(key: String, localBytes: ByteArray): VoiceSendOutcome {
+    private suspend fun reserve(key: String): Boolean = mutex.withLock { inFlight.add(key) }
+    private suspend fun release(key: String) { mutex.withLock { inFlight.remove(key) } }
+
+    private suspend fun ensureObjectReserved(
+        key: String,
+        localBytes: ByteArray,
+        onVerifying: () -> Unit = {},
+    ): VoiceSendOutcome {
+        val absent = !storage.exists(key)
+        if (absent) {
+            return try {
+                storage.upload(key, localBytes)
+                VoiceSendOutcome.Uploaded
+            } catch (conflict: VoiceUploadConflict) {
+                // Ambiguous outcome: the server may have committed an attempt
+                // whose response we never received. Re-check — never assume.
+                if (!storage.exists(key)) throw conflict
+                verifyExisting(key, localBytes, onVerifying)
+            }
+        }
+        return verifyExisting(key, localBytes, onVerifying)
+    }
+
+    private suspend fun verifyExisting(
+        key: String,
+        localBytes: ByteArray,
+        onVerifying: () -> Unit,
+    ): VoiceSendOutcome {
+        onVerifying()
         val stored = storage.download(key)
         return if (sha256(stored) == sha256(localBytes)) {
             VoiceSendOutcome.Reused(stored)
