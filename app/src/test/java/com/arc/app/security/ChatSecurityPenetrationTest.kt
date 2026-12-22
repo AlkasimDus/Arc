@@ -487,7 +487,7 @@ class ChatSenderSpoofingTest {
 
         val accepted = viewModel.enqueueVoiceDraft(tempDraft("msg-1"))
         assertTrue(accepted)
-        viewModel.voiceSendStates.first { it["msg-1"] is VoiceSendState.Sent }
+        viewModel.uiState.first { it.voiceSendStates["msg-1"] is VoiceSendState.Sent }
 
         assertEquals(1, repo.voiceInserts.size)
         assertEquals("me-session", repo.voiceInserts.single().senderId)

@@ -304,9 +304,10 @@ class ChatThreadViewModelVoiceTest {
     }
 
     private suspend fun ChatThreadViewModel.awaitTerminal(messageId: String): VoiceSendState =
-        voiceSendStates.first {
-            it[messageId] is VoiceSendState.Sent || it[messageId] is VoiceSendState.Failed
-        }[messageId]!!
+        uiState.first {
+            it.voiceSendStates[messageId] is VoiceSendState.Sent ||
+                it.voiceSendStates[messageId] is VoiceSendState.Failed
+        }.voiceSendStates[messageId]!!
 
     @Before
     fun setUp() {
@@ -379,7 +380,7 @@ class ChatThreadViewModelVoiceTest {
         assertTrue(repo.voiceInserts.isEmpty())
         assertEquals(
             VoiceSendState.Failed(AppError.Unknown, retryable = false),
-            vm.voiceSendStates.value[draft.messageId],
+            vm.uiState.value.voiceSendStates[draft.messageId],
         )
     }
 
@@ -470,7 +471,7 @@ class ChatThreadViewModelVoiceTest {
         val draft = voiceDraft(conversationId = "other-thread")
 
         assertFalse(vm.enqueueVoiceDraft(draft))
-        assertTrue(vm.voiceSendStates.value.isEmpty())
+        assertTrue(vm.uiState.value.voiceSendStates.isEmpty())
         assertTrue(repo.voiceInserts.isEmpty())
     }
 }
