@@ -1,0 +1,38 @@
+# Toolchain & SDK (large, re-installable)
+toolchain/
+Android/
+uploads/
+
+# Gradle / Android build
+.gradle/
+build/
+local.properties
+.cxx/
+.externalNativeBuild/
+captures/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+
+# Auto-generated local state
+.android/
+.kotlin/
+
+# APK deliverables (kept in workspace, not in git history)
+dist/
+/Arc-*.apk
+/Arc-*-debug-build-info.txt
+
+# Robolectric android-all cache (145MB) — regenerated on demand
+/.m2/
+
+# Scratch logs (build output lives in /var/tmp, copied only when useful)
+*.log
+
+# Arena session download artifacts (local only, never publish)
+/google_drive/
