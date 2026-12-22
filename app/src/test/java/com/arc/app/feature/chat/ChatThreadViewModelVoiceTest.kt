@@ -364,7 +364,7 @@ class ChatThreadViewModelVoiceTest {
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         assertEquals(
-            VoiceSendState.Failed(AppError.Unknown, retryable = false),
+            VoiceSendState.Failed(VoiceSendFailureReason.CONTENT_MISMATCH, retryable = false),
             vm.awaitTerminal(draft.messageId),
         )
         advanceUntilIdle()
@@ -379,7 +379,7 @@ class ChatThreadViewModelVoiceTest {
         advanceUntilIdle()
         assertTrue(repo.voiceInserts.isEmpty())
         assertEquals(
-            VoiceSendState.Failed(AppError.Unknown, retryable = false),
+            VoiceSendState.Failed(VoiceSendFailureReason.CONTENT_MISMATCH, retryable = false),
             vm.uiState.value.voiceSendStates[draft.messageId],
         )
     }
@@ -395,7 +395,7 @@ class ChatThreadViewModelVoiceTest {
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         assertEquals(
-            VoiceSendState.Failed(AppError.Network, retryable = true),
+            VoiceSendState.Failed(VoiceSendFailureReason.STORAGE, retryable = true),
             vm.awaitTerminal(draft.messageId),
         )
         assertTrue(repo.voiceInserts.isEmpty())
@@ -418,7 +418,7 @@ class ChatThreadViewModelVoiceTest {
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         assertEquals(
-            VoiceSendState.Failed(AppError.Http(409), retryable = true),
+            VoiceSendState.Failed(VoiceSendFailureReason.STORAGE, retryable = true),
             vm.awaitTerminal(draft.messageId),
         )
         assertTrue(repo.voiceInserts.isEmpty())
@@ -436,7 +436,7 @@ class ChatThreadViewModelVoiceTest {
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         assertEquals(
-            VoiceSendState.Failed(AppError.Unknown, retryable = false),
+            VoiceSendState.Failed(VoiceSendFailureReason.INVALID_DRAFT, retryable = false),
             vm.awaitTerminal(draft.messageId),
         )
         assertTrue(storage.uploadCalls.isEmpty())
@@ -455,7 +455,7 @@ class ChatThreadViewModelVoiceTest {
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         assertEquals(
-            VoiceSendState.Failed(AppError.Http(409), retryable = true),
+            VoiceSendState.Failed(VoiceSendFailureReason.INSERT, retryable = true),
             vm.awaitTerminal(draft.messageId),
         )
         // Upload happened exactly once; object retained for the retry.
