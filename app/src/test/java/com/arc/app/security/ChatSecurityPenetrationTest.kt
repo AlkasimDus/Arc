@@ -19,7 +19,7 @@ import com.arc.app.feature.chat.domain.Message
 import com.arc.app.feature.chat.domain.MessageDraft
 import com.arc.app.feature.chat.domain.MessageStatus
 import com.arc.app.feature.chat.domain.RecordedVoiceDraft
-import com.arc.app.feature.chat.domain.VoiceSendState
+import com.arc.app.feature.chat.VoiceSendState
 import com.arc.app.feature.chat.domain.isValidVoiceKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
