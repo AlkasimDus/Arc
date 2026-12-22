@@ -2,11 +2,13 @@ package com.arc.app.feature.chat
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import com.arc.app.core.designsystem.ArcTheme
@@ -369,9 +371,12 @@ class ChatThreadContentTest {
         setContent(state(groups = listOf(ChatDayGroup("Today", messages))))
 
         // The newest row is initially brought into view, while Compose's LazyColumn
-        // keeps the long history virtualized and permits scrolling back through it.
+        // keeps the long history virtualized. Rows outside the visible window are
+        // not in composition, so the container must be scrolled with
+        // performScrollToNode — performScrollTo() needs the target node to
+        // already exist and fails for virtualized rows.
         compose.onNodeWithText("Stress message 519").assertExists()
-        compose.onNodeWithText("Stress message 0").performScrollTo()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Stress message 0"))
         compose.onNodeWithText("Stress message 0").assertExists()
     }
 

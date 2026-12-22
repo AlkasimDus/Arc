@@ -145,6 +145,7 @@
     <string name="chat_typing">typing</string>
     <string name="chat_not_sent">Not sent. Tap to retry.</string>
     <string name="chat_voice_send_failed">Message not sent.</string>
+    <string name="chat_voice_prepare_failed">Couldn\'t prepare your voice message. Try recording again.</string>
     <string name="chat_status_sent">Sent</string>
     <string name="chat_status_delivered">Delivered</string>
     <string name="chat_status_read">Read</string>
