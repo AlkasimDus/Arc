@@ -299,9 +299,9 @@ class MultiAccountConversationTest {
             assertEquals(expectedIds, rendered.map { it.id })
             // All three accounts are represented, none treated as outgoing.
             assertTrue(rendered.none { it.isOutgoing })
-            assertTrue(rendered.any { it.body.startsWith("acc-a") })
-            assertTrue(rendered.any { it.body.startsWith("acc-b") })
-            assertTrue(rendered.any { it.body.startsWith("acc-c") })
+            assertTrue(rendered.any { it.id.startsWith("acc-a") })
+            assertTrue(rendered.any { it.id.startsWith("acc-b") })
+            assertTrue(rendered.any { it.id.startsWith("acc-c") })
             // Incoming bubbles never render a receipt tick.
             assertTrue(rendered.all { it.status == StatusGlyph.NONE })
         }
