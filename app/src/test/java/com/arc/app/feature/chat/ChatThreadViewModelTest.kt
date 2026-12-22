@@ -310,6 +310,10 @@ class ChatThreadViewModelTest {
             downloadGate?.await()
             return objects[path]?.copyOf() ?: checkNotNull(existingBytesForAnyPath).copyOf()
         }
+
+        override suspend fun cleanupUncommitted(path: String) {
+            objects.remove(path)
+        }
     }
 
     private class FakeRecorderEngine : VoiceRecorderEngine {

@@ -133,6 +133,7 @@ dependencies {
 
     // Tests (docs/06 §9) — Stage 9: JVM contract suite + Robolectric UI tests
     testImplementation(libs.junit)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)

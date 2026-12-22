@@ -21,6 +21,9 @@ interface VoiceStorageGateway {
 
     /** Authenticated download of the stored bytes (same SELECT policy). */
     suspend fun download(path: String): ByteArray
+
+    /** Server-authorized cleanup for a key whose message insert definitively failed. */
+    suspend fun cleanupUncommitted(path: String) = Unit
 }
 
 /** HTTP 409 from Storage — ambiguous timeout or concurrent commit (docs §Replace the file). */
@@ -104,6 +107,9 @@ class VoiceSendFlow(
             release(key)
         }
     }
+
+    /** Ask the backend to remove an orphan only after a definite insert failure. */
+    suspend fun cleanupUncommitted(key: String) = storage.cleanupUncommitted(key)
 
     /** Upload/verify phase only (no insert) — see class doc for semantics. */
     suspend fun ensureObject(key: String, localBytes: ByteArray): VoiceSendOutcome {

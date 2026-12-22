@@ -79,6 +79,10 @@ internal class FakeVoiceStorageGateway : VoiceStorageGateway {
 
     override suspend fun download(path: String): ByteArray =
         objects[path] ?: throw IOException("missing $path")
+
+    override suspend fun cleanupUncommitted(path: String) {
+        objects.remove(path)
+    }
 }
 
 /**
