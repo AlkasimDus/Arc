@@ -505,14 +505,14 @@ class ChatSenderSpoofingTest {
         val viewModel = vm(repo, gateway)
         advanceUntilIdle()
 
-        val accepted = viewModel.enqueueVoiceDraft(tempDraft("msg-1"))
+        val accepted = viewModel.enqueueVoiceDraft(tempDraft(msgId))
         assertTrue(accepted)
-        viewModel.uiState.first { it.voiceSendStates["msg-1"] is VoiceSendState.Sent }
+        viewModel.uiState.first { it.voiceSendStates[msgId] is VoiceSendState.Sent }
 
         assertEquals(1, repo.voiceInserts.size)
         assertEquals("me-session", repo.voiceInserts.single().senderId)
         // foldername(name)[1] == conversationId is what the member-read policy checks.
-        assertEquals(listOf("c-spoof/msg-1.m4a"), gateway.uploadCalls)
+        assertEquals(listOf("$convId/$msgId.m4a"), gateway.uploadCalls)
     }
 
     @Test
@@ -522,7 +522,7 @@ class ChatSenderSpoofingTest {
         val viewModel = vm(repo, gateway)
         advanceUntilIdle()
 
-        assertFalse(viewModel.enqueueVoiceDraft(tempDraft("msg-1")))
+        assertFalse(viewModel.enqueueVoiceDraft(tempDraft(msgId)))
         advanceUntilIdle()
         assertTrue(repo.voiceInserts.isEmpty())
         assertTrue(gateway.uploadCalls.isEmpty())
