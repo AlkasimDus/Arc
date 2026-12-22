@@ -41,6 +41,7 @@ import com.arc.app.feature.chat.voice.VoiceCacheEvictionResult
 import com.arc.app.feature.chat.voice.VoiceCacheFailure
 import com.arc.app.feature.chat.voice.VoiceCacheResult
 import com.arc.app.feature.chat.voice.VoiceDraftMetadata
+import com.arc.app.feature.chat.voice.VoiceDraftPhase
 import com.arc.app.feature.chat.voice.VoiceDraftRepository
 import com.arc.app.feature.chat.voice.VoiceLeaseResult
 import com.arc.app.feature.chat.voice.VoiceLifecycleCoordinator
@@ -420,8 +421,12 @@ class ChatSenderSpoofingTest {
             VoiceCacheEvictionResult.Cleared
     }
 
+    private var drafts: FakeDraftRepository? = null
+
     private fun vm(repo: SpyRepository, gateway: FakeVoiceStorageGateway): ChatThreadViewModel {
         val recorderEngine = FakeRecorderEngine()
+        val drafts = FakeDraftRepository(context.cacheDir)
+        this.drafts = drafts
         return ChatThreadViewModel(
             repository = repo,
             realtimeSource = SpyRealtime(),
@@ -430,7 +435,7 @@ class ChatSenderSpoofingTest {
                 mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c-spoof"),
             ),
             context = context,
-            draftRepository = FakeDraftRepository(context.cacheDir),
+            draftRepository = drafts,
             voiceLifecycle = FakeVoiceLifecycle(),
             voicePlaybackCache = FakeVoicePlaybackCache(),
             recorderController = RecorderController(recorderEngine),
@@ -444,7 +449,7 @@ class ChatSenderSpoofingTest {
         val file = File.createTempFile("voice-spoof-", ".m4a")
         file.writeBytes(byteArrayOf(1, 2, 3))
         file.deleteOnExit()
-        return RecordedVoiceDraft(
+        val draft = RecordedVoiceDraft(
             conversationId = "c-spoof",
             messageId = messageId,
             localFile = file,
@@ -452,6 +457,18 @@ class ChatSenderSpoofingTest {
             startedAtMs = 1_700_000_000_000L,
             peaks = listOf(1, 2, 3),
         )
+        // Merged transmitVoice requires the persisted journal entry first.
+        drafts?.stored = VoiceDraftMetadata(
+            accountId = "me-session",
+            conversationId = draft.conversationId,
+            messageId = draft.messageId,
+            localPath = draft.localFile,
+            startedAtMs = draft.startedAtMs,
+            durationMs = draft.durationMs,
+            peaks = draft.peaks,
+            phase = VoiceDraftPhase.ENQUEUE_PENDING,
+        )
+        return draft
     }
 
     @Before

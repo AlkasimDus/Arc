@@ -27,6 +27,7 @@ import com.arc.app.feature.chat.voice.VoiceCacheEvictionResult
 import com.arc.app.feature.chat.voice.VoiceCacheFailure
 import com.arc.app.feature.chat.voice.VoiceCacheResult
 import com.arc.app.feature.chat.voice.VoiceDraftMetadata
+import com.arc.app.feature.chat.voice.VoiceDraftPhase
 import com.arc.app.feature.chat.voice.VoiceDraftRepository
 import com.arc.app.feature.chat.voice.VoiceLeaseResult
 import com.arc.app.feature.chat.voice.VoiceLifecycleCoordinator
@@ -174,6 +175,8 @@ class ChatThreadViewModelVoiceTest {
         override fun observeInboxUpdates(): Flow<Unit> = emptyFlow()
     }
 
+    private var drafts: FakeDraftRepository? = null
+
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
@@ -268,6 +271,8 @@ class ChatThreadViewModelVoiceTest {
         storage: FakeVoiceStorageGateway,
     ): ChatThreadViewModel {
         val recorderEngine = FakeRecorderEngine()
+        val drafts = FakeDraftRepository(context.cacheDir)
+        this.drafts = drafts
         return ChatThreadViewModel(
             repository = fake,
             realtimeSource = FakeRealtime(),
@@ -276,7 +281,7 @@ class ChatThreadViewModelVoiceTest {
                 mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
             ),
             context = context,
-            draftRepository = FakeDraftRepository(context.cacheDir),
+            draftRepository = drafts,
             voiceLifecycle = FakeVoiceLifecycle(),
             voicePlaybackCache = FakeVoicePlaybackCache(),
             recorderController = RecorderController(recorderEngine),
@@ -293,7 +298,7 @@ class ChatThreadViewModelVoiceTest {
     ): RecordedVoiceDraft {
         val file = File.createTempFile("voice-", ".m4a").apply { writeBytes(bytes) }
         file.deleteOnExit()
-        return RecordedVoiceDraft(
+        val draft = RecordedVoiceDraft(
             conversationId = conversationId,
             messageId = messageId,
             localFile = file,
@@ -301,6 +306,19 @@ class ChatThreadViewModelVoiceTest {
             startedAtMs = 1_700_000_000_000L,
             peaks = listOf(1, 2, 3),
         )
+        // Merged transmitVoice requires the persisted journal entry
+        // (draftRepository.restore) before upload/insert may proceed.
+        drafts?.stored = VoiceDraftMetadata(
+            accountId = "me",
+            conversationId = draft.conversationId,
+            messageId = draft.messageId,
+            localPath = draft.localFile,
+            startedAtMs = draft.startedAtMs,
+            durationMs = draft.durationMs,
+            peaks = draft.peaks,
+            phase = VoiceDraftPhase.ENQUEUE_PENDING,
+        )
+        return draft
     }
 
     private suspend fun ChatThreadViewModel.awaitTerminal(messageId: String): VoiceSendState =
@@ -426,19 +444,17 @@ class ChatThreadViewModelVoiceTest {
     }
 
     @Test
-    fun `invalid object key fails validation without touching storage`() = runTest {
+    fun `invalid object key is refused at enqueue without touching storage`() = runTest {
         val repo = FakeRepository()
         val storage = FakeVoiceStorageGateway()
         val vm = viewModel(repo, storage)
         advanceUntilIdle()
-        // Two slashes in the derived key — fails isValidVoiceKey pre-network.
+        // Two slashes in the derived key — merged VM refuses at enqueue
+        // (isValidVoiceKey guard), before any storage or insert work.
         val draft = voiceDraft(messageId = "bad/id")
 
-        assertTrue(vm.enqueueVoiceDraft(draft))
-        assertEquals(
-            VoiceSendState.Failed(VoiceSendFailureReason.INVALID_DRAFT, retryable = false),
-            vm.awaitTerminal(draft.messageId),
-        )
+        assertFalse(vm.enqueueVoiceDraft(draft))
+        assertTrue(vm.uiState.value.voiceSendStates[draft.messageId] == null)
         assertTrue(storage.uploadCalls.isEmpty())
         assertTrue(storage.objects.isEmpty())
         assertTrue(repo.voiceInserts.isEmpty())

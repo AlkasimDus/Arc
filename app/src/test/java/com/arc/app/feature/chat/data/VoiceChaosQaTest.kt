@@ -2,6 +2,7 @@ package com.arc.app.feature.chat.data
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -83,6 +84,8 @@ class VoiceChaosQaTest {
         var insertCount = 0
         val lock = Any()
         gateway.gate = CompletableDeferred()
+        gateway.expectedEntries = 1
+        gateway.allEntered = CompletableDeferred()
 
         val sends = (1..3).map {
             async {
@@ -91,6 +94,10 @@ class VoiceChaosQaTest {
                 }
             }
         }
+        // Owner is inside exists(); the other callers must now be turned
+        // away by the single-flight reservation before the gate opens.
+        gateway.allEntered!!.await()
+        advanceUntilIdle()
         gateway.gate!!.complete(Unit)
         val outcomes = sends.map { it.await() }
 
