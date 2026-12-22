@@ -1,5 +1,6 @@
 package com.arc.app.feature.chat
 
+import android.content.Context
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollAction
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
+import androidx.test.core.app.ApplicationProvider
+import com.arc.app.R
 import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.core.domain.AppError
 import org.junit.Assert.assertTrue
@@ -37,6 +40,11 @@ class ChatThreadContentTest {
     val compose = createComposeRule()
 
     private val captured = mutableListOf<ChatThreadIntent>()
+
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    private fun copy(res: Int): String = context.getString(res)
 
     private fun msg(
         id: String,
@@ -160,8 +168,9 @@ class ChatThreadContentTest {
                 ),
             ),
         )
-        compose.onNodeWithText("Not sent. Tap to retry.").assertExists()
-        compose.onNodeWithText("Not sent. Tap to retry.").performClick()
+        val retryCopy = copy(R.string.chat_voice_send_retryable)
+        compose.onNodeWithText(retryCopy).assertExists()
+        compose.onNodeWithText(retryCopy).performClick()
         assertTrue(captured.contains(ChatThreadIntent.RetrySend("m9")))
     }
 
@@ -187,8 +196,9 @@ class ChatThreadContentTest {
             ),
         )
 
-        compose.onNodeWithText("Message not sent.").assertExists()
-        compose.onNodeWithText("Message not sent.").performClick()
+        val failureCopy = copy(R.string.chat_voice_send_failed)
+        compose.onNodeWithText(failureCopy).assertExists()
+        compose.onNodeWithText(failureCopy).performClick()
         assertTrue(captured.none { it == ChatThreadIntent.RetrySend("v-mismatch") })
     }
 
@@ -288,7 +298,7 @@ class ChatThreadContentTest {
             ),
         )
 
-        compose.onNodeWithText("Couldn't play this voice message. Tap play to retry.").assertExists()
+        compose.onNodeWithText(copy(R.string.chat_voice_playback_failed)).assertExists()
         compose.onNodeWithContentDescription("Retry voice playback").performClick()
         assertTrue(captured.contains(ChatThreadIntent.ToggleVoicePlayback("v-failed")))
     }

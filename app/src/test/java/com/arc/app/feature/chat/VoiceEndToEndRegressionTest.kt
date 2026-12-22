@@ -32,7 +32,6 @@ import com.arc.app.feature.chat.voice.VoiceCacheFailure
 import com.arc.app.feature.chat.voice.VoiceCacheResult
 import com.arc.app.feature.chat.voice.VoiceCleanupResult
 import com.arc.app.feature.chat.voice.VoiceDraftMetadata
-import com.arc.app.feature.chat.voice.VoiceDraftPhase
 import com.arc.app.feature.chat.voice.VoiceDraftRepository
 import com.arc.app.feature.chat.voice.VoiceLeaseResult
 import com.arc.app.feature.chat.voice.VoiceLifecycleCoordinator
@@ -314,14 +313,14 @@ class VoiceEndToEndRegressionTest {
         vm.onIntent(ChatThreadIntent.StartRecording)
         advanceUntilIdle()
 
-        // Clean block: no capture started, no draft persisted, nothing uploaded.
+        // Clean block: no capture started, no draft persisted, nothing uploaded,
+        // and no misleading toast — ARC-17 gates the mic before allocation.
+        assertFalse(vm.uiState.value.canRecordVoice)
         assertFalse(vm.uiState.value.isRecording)
         assertNull(drafts.stored)
         assertTrue(storage.uploadCalls.isEmpty())
         assertTrue(fake.voiceInserts.isEmpty())
-        // The refusal is surfaced (start-path copy is outside ARC-15 point 3,
-        // which targets finalize/playback failure copy).
-        assertTrue(events.isNotEmpty())
+        assertTrue(events.isEmpty())
     }
 
     @Test
@@ -330,54 +329,47 @@ class VoiceEndToEndRegressionTest {
         val vm = viewModel(fake)
         val events = eventsOf(vm)
         assertNotNull(vm.uiState.value.error)
+        assertFalse(vm.uiState.value.canRecordVoice)
 
-        // Auth session arrives — the recorder can read an account id, but the
-        // VM's `me` field is still blank because load() previously failed.
+        // Identity pending: ARC-17 refuses the start intent before a recording
+        // or draft is ever allocated, so nothing can be stranded.
+        vm.onIntent(ChatThreadIntent.StartRecording)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isRecording)
+        assertNull(drafts.stored)
+        assertTrue(storage.uploadCalls.isEmpty())
+        assertTrue(events.isEmpty())
+
+        // Auth session arrives and the retry load resolves identity + membership.
         fake.userId = userId
+        vm.onIntent(ChatThreadIntent.Retry)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canRecordVoice)
 
+        // Finalize/handoff now succeeds on the first attempt — no pending retry.
         vm.onIntent(ChatThreadIntent.StartRecording)
         assertTrue(vm.uiState.value.isRecording)
-
         vm.onIntent(ChatThreadIntent.SendRecording)
-        advanceUntilIdle()
-
-        // Handoff was rejected by the blank-`me` gate: the draft is persisted
-        // as ENQUEUE_PENDING (recoverable), nothing was uploaded, and the user
-        // is told the draft is saved locally — not silently lost.
-        val pending = drafts.stored
-        assertNotNull(pending)
-        assertEquals(VoiceDraftPhase.ENQUEUE_PENDING, pending!!.phase)
-        assertEquals(userId, pending.accountId)
-        assertEquals(convId, pending.conversationId)
-        assertTrue(storage.uploadCalls.isEmpty())
-        assertFalse(vm.uiState.value.voiceSendStates.containsKey(pending.messageId))
-        assertEquals(
-            listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_saved_pending))),
-            events,
-        )
-
-        // Identity resolves on the retry load → the persisted draft is
-        // auto-enqueued and completes the full send — never stuck.
-        vm.onIntent(ChatThreadIntent.Retry)
         val terminal = vm.uiState.first {
-            it.voiceSendStates[pending.messageId] is VoiceSendState.Sent ||
-                it.voiceSendStates[pending.messageId] is VoiceSendState.Failed
-        }.voiceSendStates.getValue(pending.messageId)
+            it.voiceSendStates.values.any { state ->
+                state is VoiceSendState.Sent || state is VoiceSendState.Failed
+            }
+        }.voiceSendStates.values.first()
         assertTrue("expected Sent, got $terminal", terminal is VoiceSendState.Sent)
         advanceUntilIdle()
 
         assertNull(vm.uiState.value.error)
-        val messageId = pending.messageId
+        val messageId = fake.voiceInserts.single().id
         assertEquals(listOf("$convId/$messageId.m4a"), storage.uploadCalls)
         assertEquals(1, fake.voiceInserts.size)
-        assertEquals(messageId, fake.voiceInserts.single().id)
+        assertEquals(userId, fake.voiceInserts.single().senderId)
         assertNull(drafts.stored)
         val bubbles = vm.uiState.value.dayGroups.flatMap { it.messages }
         assertEquals(1, bubbles.size)
         assertEquals(messageId, bubbles.single().id)
         assertFalse(bubbles.single().isFailed)
         assertEquals(
-            listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_saved_pending))),
+            listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_queued))),
             events,
         )
     }
@@ -464,9 +456,9 @@ class VoiceEndToEndRegressionTest {
         val generic = context.getString(R.string.chat_action_failed)
         assertTrue(events.none { it is ScreenEvent.ShowMessage && it.text == generic })
 
-        // The actionable copy replaces the generic message: specific failure
-        // text plus an explicit retry instruction.
-        val failureCopy = context.getString(R.string.chat_voice_playback_failed)
+        // ARC-18: DOWNLOAD_FAILED maps to the network-specific actionable copy,
+        // with the inline retry affordance — never the generic toast.
+        val failureCopy = context.getString(R.string.chat_voice_playback_network_failed)
         val retryCopy = context.getString(R.string.chat_voice_retry_playback)
         assertNotEquals(generic, failureCopy)
         assertTrue(failureCopy.contains("retry", ignoreCase = true))
@@ -503,16 +495,32 @@ class VoiceEndToEndRegressionTest {
 
             val generic = context.getString(R.string.chat_action_failed)
             val shown = events.filterIsInstance<ScreenEvent.ShowMessage>().map { it.text }
-            val expected = context.getString(R.string.chat_voice_prepare_failed)
+            val expected = context.getString(R.string.chat_voice_handoff_retry)
             assertEquals(listOf(expected), shown)
             assertNotEquals(generic, expected)
-            // Failure copy directs the retry action (re-record).
-            assertTrue(expected.contains("again", ignoreCase = true))
+            // ARC-17: failure copy directs the same-ID handoff retry instead of discarding the recording.
+            assertTrue(expected.contains("retry", ignoreCase = true))
+            assertTrue(vm.uiState.value.voiceHandoffRetryAvailable)
 
             // Nothing half-sent: no upload, no insert, no stranded capture.
             assertFalse(vm.uiState.value.isRecording)
             assertTrue(storage.uploadCalls.isEmpty())
             assertTrue(fake.voiceInserts.isEmpty())
+
+            // Once storage recovers, retrying the handoff sends the same draft.
+            drafts.saveError = null
+            vm.onIntent(ChatThreadIntent.RetryVoiceHandoff)
+            val terminal = vm.uiState.first {
+                it.voiceSendStates.values.any { state ->
+                    state is VoiceSendState.Sent || state is VoiceSendState.Failed
+                }
+            }.voiceSendStates.values.first()
+            assertTrue("expected Sent, got $terminal", terminal is VoiceSendState.Sent)
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.voiceHandoffRetryAvailable)
+            val messageId = fake.voiceInserts.single().id
+            assertEquals(listOf("$convId/$messageId.m4a"), storage.uploadCalls)
             assertNull(drafts.stored)
         }
 }

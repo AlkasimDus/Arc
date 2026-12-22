@@ -45,7 +45,7 @@ class VoiceBindingContractTest {
         )
         assertSingletonProviders(
             VoicePlaybackCacheModule::class.java,
-            setOf("provideVoicePlaybackCache", "provideVoiceObjectReader"),
+            setOf("provideVoicePlaybackCache", "provideVoiceHttpClient", "provideVoiceObjectReader"),
         )
         assertSingletonProviders(
             VoiceLifecycleModule::class.java,
