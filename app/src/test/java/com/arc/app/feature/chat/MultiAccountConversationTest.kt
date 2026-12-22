@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -399,9 +400,11 @@ class MultiAccountConversationTest {
                 )
             }
             try {
-                // Three accounts saving "at the same time" into the shared store.
-                drafts.forEach { draft -> launch { store.save(draft) } }
-                advanceUntilIdle()
+                // Three accounts saving "at the same time" into the shared
+                // store — join (not advanceUntilIdle) so the waits span the
+                // real Dispatchers.IO hops inside DataStore while the three
+                // saves still run concurrently.
+                drafts.map { draft -> launch { store.save(draft) } }.joinAll()
 
                 // Each account recovers exactly its own draft — no cross-talk.
                 accounts.forEachIndexed { index, account ->
@@ -417,8 +420,7 @@ class MultiAccountConversationTest {
 
                 // A duplicate save of one account's draft (redelivered capture
                 // outcome) keeps the single-slot guarantee: still one entry.
-                launch { store.save(drafts[0]) }
-                advanceUntilIdle()
+                launch { store.save(drafts[0]) }.join()
                 val again = store.restore(accounts[0], thread)
                 assertNotNull(again)
                 assertEquals(messages[0], again!!.messageId)
