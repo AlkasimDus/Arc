@@ -3,7 +3,7 @@ package com.arc.app.feature.chat.voice
 import com.arc.app.feature.chat.data.ChatDataModule
 import com.arc.app.feature.chat.data.SupabaseChatRepository
 import com.arc.app.feature.chat.data.SupabaseRealtimeChatSource
-import javax.inject.Provides
+import dagger.Provides
 import javax.inject.Singleton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
