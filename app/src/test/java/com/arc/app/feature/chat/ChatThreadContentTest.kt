@@ -231,6 +231,20 @@ class ChatThreadContentTest {
     }
 
     @Test
+    fun fiveHundredPlusMessagesRemainScrollAccessibleInLazyThreadList() {
+        val messages = (0 until 520).map { index ->
+            msg("stress-$index", outgoing = index % 2 == 0, body = "Stress message $index")
+        }
+        setContent(state(groups = listOf(ChatDayGroup("Today", messages))))
+
+        // The newest row is initially brought into view, while Compose's LazyColumn
+        // keeps the long history virtualized and permits scrolling back through it.
+        compose.onNodeWithText("Stress message 519").assertExists()
+        compose.onNodeWithText("Stress message 0").performScrollTo()
+        compose.onNodeWithText("Stress message 0").assertExists()
+    }
+
+    @Test
     fun jumpBottomFabEmitsIntent() {
         setContent(state(jumpBottom = true))
         compose.onNodeWithContentDescription("Jump to latest messages").performClick()
