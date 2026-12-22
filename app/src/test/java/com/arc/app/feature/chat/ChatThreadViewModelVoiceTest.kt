@@ -361,7 +361,7 @@ class ChatThreadViewModelVoiceTest {
         assertEquals(1, repo.voiceInserts.size)
         val insert = repo.voiceInserts.single()
         assertEquals(draft.messageId, insert.id)
-        assertEquals("c1", insert.conversationId)
+        assertEquals(convId, insert.conversationId)
         assertEquals("me", insert.senderId)
         assertEquals(key, insert.audio.url)
         assertEquals(5_000, insert.audio.durationMs)
