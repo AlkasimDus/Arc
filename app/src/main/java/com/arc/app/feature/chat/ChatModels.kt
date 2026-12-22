@@ -16,6 +16,8 @@ data class ChatVoiceUi(
     val isPlaying: Boolean = false,
     /** Playback failed; the play control remains available as an inline retry. */
     val playbackFailed: Boolean = false,
+    /** A temporary media URL expired or the audio is no longer available. */
+    val isUnavailable: Boolean = false,
 )
 
 /** Local send lifecycle; it never implies server delivery until [VoiceSendState.Sent]. */

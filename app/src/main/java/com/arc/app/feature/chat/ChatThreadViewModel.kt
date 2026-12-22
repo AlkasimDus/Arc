@@ -895,7 +895,13 @@ class ChatThreadViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             me = repository.currentUserId().orEmpty()
-            if (me.isNotBlank()) voiceLifecycle.openSession(me)
+            if (conversationId.isBlank() || me.isBlank()) {
+                _uiState.update {
+                    it.copy(isLoading = false, error = AppError.Unknown)
+                }
+                return@launch
+            }
+            voiceLifecycle.openSession(me)
             val conversation = repository.getConversation(conversationId)
             if (conversation is AppResult.Failure) {
                 _uiState.update { it.copy(isLoading = false, error = conversation.error) }

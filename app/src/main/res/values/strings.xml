@@ -153,10 +153,12 @@
     <string name="chat_voice_play">Play voice message</string>
     <string name="chat_voice_retry_playback">Retry voice playback</string>
     <string name="chat_voice_playback_failed">Couldn\'t play this voice message. Tap play to retry.</string>
+    <string name="chat_voice_unavailable">Audio unavailable. This voice message may have expired.</string>
 
     <!-- Chat core messaging (Phase 4) -->
     <string name="chat_today">Today</string>
     <string name="chat_thread_empty">Send the first message.</string>
+    <string name="chat_unavailable">This conversation is unavailable.</string>
     <string name="chat_send_failed">Message not sent. Tap the message to retry.</string>
     <string name="chat_voice_saved_pending">Voice draft saved locally; send handoff is pending.</string>
     <string name="chat_voice_queued">Voice message queued for sending.</string>

@@ -292,6 +292,33 @@ class ChatThreadContentTest {
     }
 
     @Test
+    fun expiredVoiceShowsUnavailableMessageWithoutPlayAction() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "expired",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = emptyList(),
+                                    isUnavailable = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("Audio unavailable. This voice message may have expired.").assertExists()
+        compose.onNodeWithContentDescription("Play voice message").assertDoesNotExist()
+    }
+
+    @Test
     fun voiceAndRecordingUiNeverRenderUploadByteCounters() {
         setContent(
             state(
@@ -332,6 +359,20 @@ class ChatThreadContentTest {
             compose.onAllNodes(byteCounterText, useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
+    }
+
+    @Test
+    fun fiveHundredPlusMessagesRemainScrollAccessibleInLazyThreadList() {
+        val messages = (0 until 520).map { index ->
+            msg("stress-$index", outgoing = index % 2 == 0, body = "Stress message $index")
+        }
+        setContent(state(groups = listOf(ChatDayGroup("Today", messages))))
+
+        // The newest row is initially brought into view, while Compose's LazyColumn
+        // keeps the long history virtualized and permits scrolling back through it.
+        compose.onNodeWithText("Stress message 519").assertExists()
+        compose.onNodeWithText("Stress message 0").performScrollTo()
+        compose.onNodeWithText("Stress message 0").assertExists()
     }
 
     @Test
