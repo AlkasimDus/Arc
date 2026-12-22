@@ -99,8 +99,9 @@ class ChatThreadViewModelVoiceTest {
     private class FakeRepository : ChatRepository {
         var voiceInsertResult: AppResult<Message>? = null
         val voiceInserts = mutableListOf<VoiceMessageInsert>()
+        var userId: String? = "me"
 
-        override fun currentUserId(): String? = "me"
+        override fun currentUserId(): String? = userId
 
         override suspend fun getInbox(): AppResult<List<Conversation>> =
             AppResult.Failure(AppError.Unknown)
@@ -378,14 +379,19 @@ class ChatThreadViewModelVoiceTest {
 
     @Test
     fun `cold load rejects recording before membership and retry recovers same persisted draft`() = runTest {
-        val repo = FakeRepository()
-        val storage = FakeVoiceStorageGateway()
-        val vm = viewModel(repo, storage)
-        // Intent is dispatched before load's conversation/history request finishes.
+        val repo = FakeRepository().apply { userId = null }
+        val vm = viewModel(repo, FakeVoiceStorageGateway())
         vm.onIntent(ChatThreadIntent.StartRecording)
+        advanceUntilIdle()
         assertFalse(vm.uiState.value.canRecordVoice)
+        assertFalse(vm.uiState.value.isRecording)
+
+        // Simulate identity becoming available and a load retry completing.
+        repo.userId = "me"
+        vm.onIntent(ChatThreadIntent.Retry)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.canRecordVoice)
+        assertFalse(vm.uiState.value.isRecording)
         assertTrue(repo.voiceInserts.isEmpty())
     }
 
