@@ -47,14 +47,22 @@ class VoiceDomainTest {
     }
 
     @Test
-    fun `voice key shape requires one slash and m4a suffix`() {
-        val good = "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a"
+    fun `voice key requires one slash canonical UUIDs and m4a suffix`() {
+        val conversationId = "3f1d1a5a-0000-4000-8000-000000000001"
+        val messageId = "9c2e2b6b-0000-4000-8000-000000000002"
+        val good = "$conversationId/$messageId.m4a"
         assertNull(validateVoice(5000, 1000, peaks, key = good))
-        assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "no-slash.m4a"))
-        assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "a/b/c.m4a"))
-        assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "a/b.wav"))
-        assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "not-a-uuid/9c2e2b6b-0000-4000-8000-000000000002.m4a"))
-        assertEquals(VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = "3f1d1a5a-0000-4000-8000-000000000001/not-a-uuid.m4a"))
+        assertNull(validateVoice(5000, 1000, peaks, key = "${conversationId.uppercase()}/${messageId.uppercase()}.m4a"))
+        for (invalid in listOf(
+            "no-slash.m4a",
+            "a/b/c.m4a",
+            "a/b.wav",
+            "not-a-uuid/$messageId.m4a",
+            "$conversationId/not-a-uuid.m4a",
+            "$conversationId/$messageId.m4a/",
+        )) {
+            assertEquals(invalid, VoiceError.BadKey, validateVoice(5000, 1000, peaks, key = invalid))
+        }
     }
 
     @Test
@@ -62,7 +70,11 @@ class VoiceDomainTest {
         val message = Message(
             id = "message", conversationId = "conversation", senderId = "me",
             body = null, createdAt = 1L, status = MessageStatus.SENT,
-            audio = VoiceAudio("3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a", 6_000, listOf(0, 500, 1000)),
+            audio = VoiceAudio(
+                "3f1d1a5a-0000-4000-8000-000000000001/9c2e2b6b-0000-4000-8000-000000000002.m4a",
+                6_000,
+                listOf(0, 500, 1000),
+            ),
         )
         val bubble = message.toBubbleUi("me", null, TimeLabels("Today", "Yesterday", 2L))
         assertEquals(null, bubble.body)

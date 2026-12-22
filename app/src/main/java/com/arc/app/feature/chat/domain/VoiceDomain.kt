@@ -1,5 +1,8 @@
 package com.arc.app.feature.chat.domain
 
+import java.io.File
+import java.util.UUID
+
 /**
  * Voice-note content model (Phase 6 design v1.2 §6).
  *
@@ -13,6 +16,18 @@ data class VoiceAudio(
     /** Object key `{conversationId}/{messageId}.m4a`. */
     val url: String,
     val durationMs: Int,
+    val peaks: List<Int>,
+)
+
+/** Local C1/C3 queue handoff. The persisted metadata superset remains C2-owned. */
+data class RecordedVoiceDraft(
+    val conversationId: String,
+    /** Allocated when recording starts; retries must retain this exact ID. */
+    val messageId: String,
+    /** Private local recording file; audio bytes are never persisted in metadata. */
+    val localFile: File,
+    val durationMs: Int,
+    val startedAtMs: Long,
     val peaks: List<Int>,
 )
 
@@ -48,7 +63,8 @@ sealed interface VoiceError {
 /**
  * Validate a voice recording before upload (design §6 table). Pure and
  * unit-tested; `null` = sendable. [key] is checked structurally when given:
- * exactly one `/`, non-blank segments, `.m4a` suffix.
+ * exactly one `/`, canonical UUID segments (upper- or lower-case), and a
+ * `.m4a` suffix.
  */
 fun validateVoice(
     durationMs: Int,
@@ -65,23 +81,26 @@ fun validateVoice(
     else -> null
 }
 
-/** `{conversationId}/{messageId}.m4a`; both path segments are canonical UUIDs. */
+/** `{conversationId}/{messageId}.m4a`; UUID segments accept canonical case variants. */
 fun isValidVoiceKey(key: String): Boolean {
-    if (!key.endsWith(".m4a")) return false
+    val suffix = ".m4a"
+    if (!key.endsWith(suffix)) return false
     val slash = key.indexOf('/')
-    if (slash <= 0 || slash != key.lastIndexOf('/') || slash >= key.length - 5) return false
+    if (slash <= 0 || slash != key.lastIndexOf('/') || slash >= key.length - suffix.length - 1) {
+        return false
+    }
     val conversationId = key.substring(0, slash)
-    val fileName = key.substring(slash + 1)
-    val messageId = fileName.removeSuffix(".m4a")
+    val messageId = key.substring(slash + 1, key.length - suffix.length)
     return isCanonicalUuid(conversationId) && isCanonicalUuid(messageId)
 }
 
 private fun isCanonicalUuid(value: String): Boolean = try {
-    value.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) &&
-        java.util.UUID.fromString(value).toString().equals(value, ignoreCase = true)
+    value.matches(UUID_PATTERN) && UUID.fromString(value).toString().equals(value, ignoreCase = true)
 } catch (_: IllegalArgumentException) {
     false
 }
+
+private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 /**
  * Client mirror of `messages_body_audio_exclusive` (A1 §1): exactly one of

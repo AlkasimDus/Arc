@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.arc.app.core.domain.ScreenEvent
+import com.arc.app.feature.chat.voice.rememberMicrophonePermissionRequest
 
 /**
  * SCR-17 — chat thread (docs/04 §E): wired to [ChatThreadViewModel].
@@ -30,6 +31,9 @@ fun ChatThreadScreen(
     val viewModel: ChatThreadViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val requestMicrophoneAndStart = rememberMicrophonePermissionRequest {
+        viewModel.onIntent(ChatThreadIntent.StartRecording)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -60,6 +64,7 @@ fun ChatThreadScreen(
             onIntent = { intent ->
                 when (intent) {
                     ChatThreadIntent.Back -> onBack()
+                    ChatThreadIntent.StartRecording -> requestMicrophoneAndStart()
                     else -> viewModel.onIntent(intent)
                 }
             },

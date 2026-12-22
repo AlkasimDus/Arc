@@ -51,7 +51,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage C — Implementation (B1 design v1.2 APPROVED — owner authorized 2026-12-20)
 
 ### P6-C1 · Agent 04 (Balkisu) — Backend/repo layer
-- **Status:** IN PROGRESS — design v1.2 approved; slice 1 executed by MD with transparent authorship (04 session not activated)
+- **Status:** FOUNDATIONS MD-REVIEWED PASS (2026-12-19) — **COMPLETION ISSUED: Activation 7** per `phase-6-interface-freeze.md` §6 (slice 1 by MD; slices 2–3 by 04 on `af14acb5`)
 - **Objective:** Implement the data/repo half of the approved design.
 - **Background:** `SupabaseChatRepository` = Postgrest+RPC only today; schema/policies live (plan §1.1).
 - **Deliverables (commits):** storage upload/download helpers (per B1); `Message`/`MessageDraft` audio mapping in repo + domain validation (voice limits); realtime/backfill/inbox payload mapping for audio columns; any migration **as a reviewed draft file only** (`docs/chat-build/phase-6-evidence/P6-C1-migration.sql`) — **execution requires explicit owner approval**; unit tests for new repo/domain logic (fakes, no network).
@@ -61,16 +61,16 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 - **Evidence:** `docs/chat-build/phase-6-evidence/P6-C1.md` (test names, tally, diff stats).
 
 ### P6-C2 · Agent 05 (Maryam) — Capture & playback UI
-- **Status:** ASSIGNED — parallel work authorized under design v1.2 (recorder scope may start; C1 interfaces coordinate)
+- **Status:** COMPLETED — C2 implementation and evidence verified at head `191b2e5c1d6b98312d9e5674a40d7cb2f8472dd0` (head-gate run `50810445527`; final test count 378/378 after documented Robolectric recovery); C3 remains behind its separate owner gate. See `phase-6-evidence/P6-C2-completion.md`.
 - **Objective:** Recorder + player client features per design + docs/04 SCR-23 + docs/05 §6.
 - **Deliverables (commits):** RECORD_AUDIO manifest + runtime permission flow (rationale + Settings deep link); recorder sheet state machine (start/cancel/lock/send, timer, live amplitude, 60 s auto-stop, <1 s discard); draft persistence; `AudioBubble` (play/pause, scrubber, duration, waveform from peaks, single-concurrent playback, pause-on-dispose, no autoplay); playback controller behind an interface with a fake for tests; VM tests + content state tests.
 - **Dependencies:** B1 approved; C1 model fields (or B1-defined contract).
 - **Acceptance criteria:** suite ≥275 incl. new VM/content tests; no UI redesign outside spec'd components; strings via `stringResource`; icons = existing custom glyphs (no new icon deps).
 - **Must not modify:** repository/DB files, existing bubble/input-bar layouts beyond the spec'd mic↔voice states, docs.
-- **Evidence:** `docs/chat-build/phase-6-evidence/P6-C2.md`.
+- **Evidence:** `docs/chat-build/phase-6-evidence/P6-C2-completion.md`.
 
 ### P6-C3 · Agent 06 (Aslam) — Message integration
-- **Status:** ASSIGNED (blocked on C1+C2 interfaces)
+- **Status:** ASSIGNED — interfaces FROZEN 2026-12-19 (`phase-6-interface-freeze.md`); **execution requires separate OWNER AUTHORIZATION** (Activation 11 staged, do not issue yet)
 - **Objective:** Voice flows through the existing message system end to end.
 - **Deliverables (commits):** voice send path (record draft → upload with progress → optimistic message → insert → ack, wired through the Phase-5 send queue with retry semantics preserving the draft/object key); failure states (upload fail = FAILED + retry; download fail = inline retry); inbox preview `Voice message (m:ss)`; integration tests (fake storage + fake repo).
 - **Dependencies:** C1 (repo/storage), C2 (intents/UI states).
@@ -83,7 +83,7 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage D — Integration
 
 ### P6-D1 · Agent 01 (Aisha) — End-to-end integration verification
-- **Status:** ASSIGNED (blocked on C1–C3)
+- **Status:** PREP ISSUED — Activation 12 (C1 review front-load: foundation pre-review + completion delta checklist, read-only) runs NOW in parallel; full D1 stays blocked on C1–C3
 - **Objective:** Prove the whole feature coexists with everything else.
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-D1.md`: full suite run (≥275, XML path + class count); scripted alice↔bob flow notes (send voice, receive, preview, read state); regression proof for text/realtime/pagination markers (grep evidence); APK gate per ENV-SETUP d8 v2 (md5 + initializer gate output) **only if** a build is required at this stage; list of any integration defects filed back to C-owners with IDs.
 - **Dependencies:** C1–C3 COMPLETED (MD-verified).
@@ -93,14 +93,14 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 ## Stage E — Quality assurance (independent; parallel)
 
 ### P6-E1 · Agent 02 (Khadija) — Automated QA suite
-- **Status:** ASSIGNED (blocked on D1)
+- **Status:** PREP ISSUED — Activation 13 (C2 review front-load: foundation pre-review + completion delta checklist, read-only) runs NOW in parallel; full E1 stays blocked on D1
 - **Objective:** Independent test authorship (not the implementer's own tests).
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-E1.md` + test files: recording state machine incl. auto-stop/floor; draft save/restore/discard; upload progress + failure retry (fake storage); playback controller (single-active, dispose, no autoplay); validator voice limits (1–60 s, size, XOR body/audio at domain level); content states (recorder sheet, draft preview, audio bubble) — names listed upfront against plan §4.
 - **Acceptance criteria:** suite ≥275 + all new E-tests green; zero flakiness in 2 consecutive runs (evidence: two XML tallies).
 - **Must not modify:** production code (file defects to MD instead).
 
 ### P6-E2 · Agent 03 (Khalifa) — Security/failure/retention matrix
-- **Status:** ASSIGNED (blocked on D1)
+- **Status:** PREP ISSUED — Activation 14 (Phase 7 prerequisite audit + Phase 8 RLS/abuse matrix v2 DRAFT, read-only) runs NOW in parallel; full E2 stays blocked on D1
 - **Objective:** Attack and fail the feature independently.
 - **Deliverables:** `docs/chat-build/phase-6-evidence/P6-E2.md`: cross-conversation/cross-user audio read deny-test via connector (raw SQL/API transcripts); write-ownership test (`owner` enforcement); "clients cannot delete audio" verification; upload/download failure injection results; permission-denial path result; offline/airplane scripted checks; retention conformance vs approved policy (Q1) or explicit "pending owner decision"; test-count evidence for suite runs.
 - **Acceptance criteria:** every §10 security item (4,8,10) has raw evidence; no production data modified (read-only + throwaway test objects only, cleaned up).
@@ -125,8 +125,8 @@ A task is COMPLETED only after **MD review against its acceptance criteria** —
 | P6-A2 | 02 Khadija | A | COMPLETE (MD-reviewed 2026-12-19) | `phase-6-evidence/P6-A2.md` |
 | P6-B1 | 03 Khalifa | B | REVIEW — awaiting owner approval (STOP) | `phase-6-design.md` |
 | P6-C1 | 04 Balkisu | C | ASSIGNED (blocked: B1 approval) | — |
-| P6-C2 | 05 Maryam | C | ASSIGNED (blocked: B1 approval) | — |
-| P6-C3 | 06 Aslam | C | ASSIGNED (blocked: C1+C2) | — |
+| P6-C2 | 05 Maryam | C | COMPLETED (C2 implementation + evidence; C3/Phase 6 gates separate) | `phase-6-evidence/P6-C2-completion.md` |
+| P6-C3 | 06 Aslam | C | ASSIGNED — execution blocked on explicit owner `execute` or `skip`; no C3 work authorized | `phase-6-interface-freeze.md` §6 |
 | P6-D1 | 01 Aisha | D | ASSIGNED (blocked: C1–C3) | — |
 | P6-E1 | 02 Khadija | E | ASSIGNED (blocked: D1) | — |
 | P6-E2 | 03 Khalifa | E | ASSIGNED (blocked: D1) | — |

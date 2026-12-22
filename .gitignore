@@ -26,6 +26,7 @@ captures/
 # APK deliverables (kept in workspace, not in git history)
 dist/
 /Arc-*.apk
+/Arc-*-debug-build-info.txt
 
 # Robolectric android-all cache (145MB) — regenerated on demand
 /.m2/
