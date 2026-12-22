@@ -167,14 +167,18 @@ private fun ConversationRow(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val voiceLabel = conversation.voiceDurationLabel
-                if (voiceLabel != null) {
+                if (conversation.isVoicePreview || voiceLabel != null) {
                     ChatMicIcon(
                         modifier = Modifier.size(14.dp),
                         tint = Color(ArcColors.GREY_600),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = stringResource(R.string.chat_voice_preview, voiceLabel),
+                        text = if (voiceLabel != null) {
+                            stringResource(R.string.chat_voice_preview, voiceLabel)
+                        } else {
+                            stringResource(R.string.chat_voice_message)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(ArcColors.GREY_600),
                         maxLines = 1,
