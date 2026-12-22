@@ -1237,7 +1237,11 @@ class ChatThreadViewModel @Inject constructor(
                             }
                             is AppResult.Failure -> throw VoiceInsertFailure(
                                 result.error,
-                                retryable = result.error == AppError.Serialization,
+                                // Serialization can hide a committed insert, while network,
+                                // unknown, conflict, rate-limit, and server failures are
+                                // explicitly retryable by the voice-send contract.
+                                retryable = result.error == AppError.Serialization ||
+                                    isRetryableVoiceError(result.error),
                             )
                         }
                     },

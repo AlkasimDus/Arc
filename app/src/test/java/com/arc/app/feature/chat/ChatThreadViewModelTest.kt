@@ -839,7 +839,13 @@ class ChatThreadViewModelTest {
             voiceStorage = storage,
         )
         val events = mutableListOf<ScreenEvent>()
-        backgroundScope.launch(Dispatchers.Unconfined) { vm.events.collect { events += it } }
+        val failureEvent = CompletableDeferred<ScreenEvent>()
+        backgroundScope.launch(Dispatchers.Unconfined) {
+            vm.events.collect {
+                events += it
+                failureEvent.complete(it)
+            }
+        }
         val draft = persistedVoiceDraft(drafts, conversationId)
         assertTrue(vm.enqueueVoiceDraft(draft))
 
@@ -850,6 +856,10 @@ class ChatThreadViewModelTest {
         val bubble = vm.uiState.value.dayGroups.flatMap { it.messages }.single { it.id == draft.messageId }
         assertTrue(bubble.isFailed)
         assertFalse(bubble.canRetry)
+        assertEquals(
+            ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_send_failed)),
+            failureEvent.await(),
+        )
         assertEquals(
             listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_send_failed))),
             events,
@@ -1393,7 +1403,6 @@ class ChatThreadViewModelTest {
     fun `text and voice sends share one FIFO consumer`() = runTest {
         val conversationId = "11111111-1111-4111-8111-111111111111"
         val drafts = FakeDraftRepository(context.cacheDir)
-        val voiceDraft = persistedVoiceDraft(drafts, conversationId)
         val fake = FakeRepository().apply {
             echoOnSend = true
             sendRelease = CompletableDeferred()
@@ -1413,6 +1422,9 @@ class ChatThreadViewModelTest {
             }
         }
         val vm = viewModel(fake, conversationId = conversationId, draftRepository = drafts)
+        vm.uiState.first { !it.isLoading }
+        advanceUntilIdle() // let initial draft restoration finish before adding test work
+        val voiceDraft = persistedVoiceDraft(drafts, conversationId)
         fake.calls.clear()
 
         vm.onIntent(ChatThreadIntent.InputChanged("first text"))
