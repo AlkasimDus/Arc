@@ -212,13 +212,14 @@ class ChatSecurityPenetrationTest {
 
     @Test
     fun `voice key validator accepts only canonical conversation-scoped keys`() {
-        assertTrue(isValidVoiceKey("c-ab/msg-1.m4a"))
-        assertTrue(isValidVoiceKey("3f8a2c1e-0000-4000-8000-000000000001/9b1d.m4a"))
+        assertTrue(isValidVoiceKey("3f8a2c1e-0000-4000-8000-000000000001/9b1d4c2e-1111-4111-8111-222222222222.m4a"))
+        assertTrue(isValidVoiceKey("3F8A2C1E-0000-4000-8000-000000000001/9B1D4C2E-1111-4111-8111-222222222222.m4a"))
     }
 
     @Test
     fun `voice key validator rejects traversal and shape attacks`() {
         val attacks = listOf(
+            "c-ab/msg-1.m4a",     // right shape, non-UUID segments
             "../secret.m4a",
             "c-ab/../../secret.m4a",
             "c-ab/../msg.m4a",
@@ -421,6 +422,8 @@ class ChatSenderSpoofingTest {
             VoiceCacheEvictionResult.Cleared
     }
 
+    private val convId = "3f8a2c1e-0000-4000-8000-000000000001"
+    private val msgId = "9b1d4c2e-1111-4111-8111-222222222222"
     private var drafts: FakeDraftRepository? = null
 
     private fun vm(repo: SpyRepository, gateway: FakeVoiceStorageGateway): ChatThreadViewModel {
@@ -432,7 +435,7 @@ class ChatSenderSpoofingTest {
             realtimeSource = SpyRealtime(),
             voiceSendFlow = VoiceSendFlow(gateway),
             savedStateHandle = SavedStateHandle(
-                mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c-spoof"),
+                mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to convId),
             ),
             context = context,
             draftRepository = drafts,
@@ -450,7 +453,7 @@ class ChatSenderSpoofingTest {
         file.writeBytes(byteArrayOf(1, 2, 3))
         file.deleteOnExit()
         val draft = RecordedVoiceDraft(
-            conversationId = "c-spoof",
+            conversationId = convId,
             messageId = messageId,
             localFile = file,
             durationMs = 5_000,

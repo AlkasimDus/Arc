@@ -104,7 +104,7 @@ class ChatThreadViewModelVoiceTest {
         override suspend fun getConversation(conversationId: String): AppResult<Conversation> =
             AppResult.Success(
                 Conversation(
-                    id = "c1",
+                    id = conversationId,
                     peerId = "peer-1",
                     peerName = "Sathiya",
                     peerUsername = "sathiya",
@@ -175,6 +175,7 @@ class ChatThreadViewModelVoiceTest {
         override fun observeInboxUpdates(): Flow<Unit> = emptyFlow()
     }
 
+    private val convId = "3f8a2c1e-0000-4000-8000-000000000001"
     private var drafts: FakeDraftRepository? = null
 
     private val context: Context
@@ -278,7 +279,7 @@ class ChatThreadViewModelVoiceTest {
             realtimeSource = FakeRealtime(),
             voiceSendFlow = VoiceSendFlow(storage),
             savedStateHandle = SavedStateHandle(
-                mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
+                mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to convId),
             ),
             context = context,
             draftRepository = drafts,
@@ -294,7 +295,7 @@ class ChatThreadViewModelVoiceTest {
     private fun voiceDraft(
         messageId: String = UUID.randomUUID().toString(),
         bytes: ByteArray = byteArrayOf(1, 2, 3, 4),
-        conversationId: String = "c1",
+        conversationId: String = convId,
     ): RecordedVoiceDraft {
         val file = File.createTempFile("voice-", ".m4a").apply { writeBytes(bytes) }
         file.deleteOnExit()
@@ -484,7 +485,7 @@ class ChatThreadViewModelVoiceTest {
         val repo = FakeRepository()
         val vm = viewModel(repo, FakeVoiceStorageGateway())
         advanceUntilIdle()
-        val draft = voiceDraft(conversationId = "other-thread")
+        val draft = voiceDraft(conversationId = "3f8a2c1e-0000-4000-8000-000000000099")
 
         assertFalse(vm.enqueueVoiceDraft(draft))
         assertTrue(vm.uiState.value.voiceSendStates.isEmpty())
