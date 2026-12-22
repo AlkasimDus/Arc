@@ -314,16 +314,111 @@ class ChatSenderSpoofingTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
-    private fun vm(repo: SpyRepository, gateway: FakeVoiceStorageGateway) =
-        ChatThreadViewModel(
+    // Minimal collaborators mirroring ChatThreadViewModelTest's fakes — the
+    // merged ViewModel constructor requires the voice stack for every test.
+    private class FakeVoiceLifecycle : VoiceLifecycleCoordinator {
+        private val mutableState = MutableStateFlow<VoiceSessionState>(VoiceSessionState.Closed)
+        override val state = mutableState
+        override suspend fun prepareStartup() =
+            com.arc.app.feature.chat.voice.VoiceStartupResult.Ready
+
+        override suspend fun openSession(accountId: String): Boolean {
+            mutableState.value = VoiceSessionState.Open(accountId, 1L)
+            return true
+        }
+
+        override suspend fun acquireWriter(accountId: String, worker: Job): VoiceLeaseResult =
+            if ((mutableState.value as? VoiceSessionState.Open)?.accountId == accountId) {
+                VoiceLeaseResult.Granted(object : VoiceWriterLease { override fun close() = Unit })
+            } else VoiceLeaseResult.SessionClosed
+
+        override suspend fun registerMedia(accountId: String, handle: VoiceMediaHandle): Boolean =
+            (mutableState.value as? VoiceSessionState.Open)?.accountId == accountId
+
+        override suspend fun unregisterMedia(handle: VoiceMediaHandle) = Unit
+        override suspend fun closeForLogout(accountId: String, timeoutMs: Long) =
+            VoiceLogoutBarrierResult.SafeToClean
+
+        override suspend fun cleanupAndClose(accountId: String) =
+            com.arc.app.feature.chat.voice.VoiceCleanupResult.Cleared
+    }
+
+    private class FakeDraftRepository(private val root: File) : VoiceDraftRepository {
+        var stored: VoiceDraftMetadata? = null
+
+        override fun createRecordingFile(
+            accountId: String,
+            conversationId: String,
+            messageId: String,
+        ): File =
+            File(File(File(root, "voice-drafts"), accountId), "$conversationId/$messageId.m4a").apply {
+                parentFile?.mkdirs()
+            }
+
+        override suspend fun save(draft: VoiceDraftMetadata) {
+            stored = draft
+        }
+
+        override suspend fun restore(accountId: String, conversationId: String): VoiceDraftMetadata? =
+            stored?.takeIf { it.accountId == accountId && it.conversationId == conversationId }
+
+        override suspend fun clear(accountId: String, conversationId: String) {
+            if (stored?.accountId == accountId && stored?.conversationId == conversationId) {
+                stored = null
+            }
+        }
+    }
+
+    private class FakeRecorderEngine : VoiceRecorderEngine {
+        private var file: File? = null
+        override fun start(file: File, onLimit: () -> Unit) {
+            this.file = file
+            file.parentFile?.mkdirs()
+            file.writeBytes(byteArrayOf(1, 2, 3))
+        }
+
+        override fun stop(): CapturedRecording = CapturedRecording(checkNotNull(file), 1_000L)
+        override fun cancel() { file?.delete(); file = null }
+        override fun amplitude(): Int = 0
+    }
+
+    private class FakePlayer : AudioPlayerEngine {
+        override var onInterruption: (() -> Unit)? = null
+        override fun play(file: File, onComplete: () -> Unit, onError: () -> Unit) = Unit
+        override fun stop() = Unit
+        override fun pause() = Unit
+        override fun resume() = Unit
+        override fun seekTo(positionMs: Int) = Unit
+        override fun release() = Unit
+    }
+
+    private class FakeVoicePlaybackCache : VoicePlaybackCache {
+        override suspend fun resolve(accountId: String, objectKey: String): VoiceCacheResult =
+            VoiceCacheResult.Failed(VoiceCacheFailure.SESSION_CLOSED)
+
+        override suspend fun evictAccount(accountId: String): VoiceCacheEvictionResult =
+            VoiceCacheEvictionResult.Cleared
+    }
+
+    private fun vm(repo: SpyRepository, gateway: FakeVoiceStorageGateway): ChatThreadViewModel {
+        val recorderEngine = FakeRecorderEngine()
+        return ChatThreadViewModel(
             repository = repo,
             realtimeSource = SpyRealtime(),
+            voiceSendFlow = VoiceSendFlow(gateway),
             savedStateHandle = SavedStateHandle(
                 mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c-spoof"),
             ),
             context = context,
-            voiceSendFlow = VoiceSendFlow(gateway),
+            draftRepository = FakeDraftRepository(context.cacheDir),
+            voiceLifecycle = FakeVoiceLifecycle(),
+            voicePlaybackCache = FakeVoicePlaybackCache(),
+            recorderController = RecorderController(recorderEngine),
+            recorderEngine = recorderEngine,
+            playbackController = AudioPlaybackController(FakePlayer()),
+            voiceApplicationScope = VoiceApplicationScope(),
         )
+    }
 
     private fun tempDraft(messageId: String): RecordedVoiceDraft {
         val file = File.createTempFile("voice-spoof-", ".m4a")
