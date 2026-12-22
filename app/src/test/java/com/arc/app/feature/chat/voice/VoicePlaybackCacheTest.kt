@@ -106,7 +106,8 @@ class VoicePlaybackCacheTest {
     @Test fun `reader failure is not mislabeled unauthorized`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val cache = cache(root(context), VoiceObjectReader { throw IOException("offline") })
-        assertEquals(VoiceCacheFailure.DOWNLOAD_FAILED, (cache.resolve(account, key) as VoiceCacheResult.Failed).reason)
+        // ARC-18: an unstructured reader failure is a network failure, never UNAUTHORIZED.
+        assertEquals(VoiceCacheFailure.NETWORK_FAILURE, (cache.resolve(account, key) as VoiceCacheResult.Failed).reason)
     }
 
     @Test fun `oversized downloaded object is rejected before publication`() = runTest {

@@ -873,11 +873,11 @@ class ChatThreadViewModelTest {
         assertTrue(bubble.isFailed)
         assertFalse(bubble.canRetry)
         assertEquals(
-            ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_send_failed)),
+            ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_content_mismatch)),
             failureEvent.await(),
         )
         assertEquals(
-            listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_send_failed))),
+            listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_content_mismatch))),
             events,
         )
         vm.onIntent(ChatThreadIntent.RetrySend(draft.messageId))
