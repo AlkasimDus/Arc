@@ -12,22 +12,45 @@ import com.arc.app.feature.chat.data.ChatRealtimeEvent
 import com.arc.app.feature.chat.data.ChatRealtimeSource
 import com.arc.app.feature.chat.data.ChatRepository
 import com.arc.app.feature.chat.data.ChatSyncState
+import com.arc.app.feature.chat.data.VoiceMessageInsert
+import com.arc.app.feature.chat.data.VoiceSendFlow
 import com.arc.app.feature.chat.domain.Conversation
 import com.arc.app.feature.chat.domain.Message
 import com.arc.app.feature.chat.domain.MessageDraft
 import com.arc.app.feature.chat.domain.MessageStatus
+import com.arc.app.feature.chat.voice.AudioPlaybackController
+import com.arc.app.feature.chat.voice.AudioPlayerEngine
+import com.arc.app.feature.chat.voice.CapturedRecording
+import com.arc.app.feature.chat.voice.RecorderController
+import com.arc.app.feature.chat.voice.VoiceApplicationScope
+import com.arc.app.feature.chat.voice.VoiceCacheEvictionResult
+import com.arc.app.feature.chat.voice.VoiceCacheFailure
+import com.arc.app.feature.chat.voice.VoiceCacheResult
+import com.arc.app.feature.chat.voice.VoiceCleanupResult
 import com.arc.app.feature.chat.voice.VoiceDraftMetadata
 import com.arc.app.feature.chat.voice.VoiceDraftPhase
+import com.arc.app.feature.chat.voice.VoiceDraftRepository
 import com.arc.app.feature.chat.voice.VoiceDraftStore
 import com.arc.app.feature.chat.voice.VoiceKeyValidatorModule
+import com.arc.app.feature.chat.voice.VoiceLeaseResult
+import com.arc.app.feature.chat.voice.VoiceLifecycleCoordinator
+import com.arc.app.feature.chat.voice.VoiceLogoutBarrierResult
+import com.arc.app.feature.chat.voice.VoiceMediaHandle
+import com.arc.app.feature.chat.voice.VoicePlaybackCache
+import com.arc.app.feature.chat.voice.VoiceRecorderEngine
+import com.arc.app.feature.chat.voice.VoiceSessionState
+import com.arc.app.feature.chat.voice.VoiceStartupResult
+import com.arc.app.feature.chat.voice.VoiceWriterLease
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -150,6 +173,19 @@ class OfflineRecoveryTest {
             }
         }
 
+        override suspend fun insertVoiceMessage(message: VoiceMessageInsert): AppResult<Message> =
+            AppResult.Success(
+                Message(
+                    id = message.id,
+                    conversationId = message.conversationId,
+                    senderId = message.senderId,
+                    body = null,
+                    createdAt = System.currentTimeMillis(),
+                    status = MessageStatus.SENT,
+                    audio = message.audio,
+                ),
+            )
+
         override suspend fun markRead(conversationId: String): AppResult<Unit> {
             calls += "markRead:$conversationId"
             return markReadResult
@@ -208,17 +244,97 @@ class OfflineRecoveryTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
+    // ── Voice dependency fakes for the merged12-parameter VM constructor ──
+
+    private class TestVoiceLifecycle : VoiceLifecycleCoordinator {
+        private val mutableState = MutableStateFlow<VoiceSessionState>(VoiceSessionState.Closed)
+        override val state = mutableState
+        override suspend fun prepareStartup(): VoiceStartupResult = VoiceStartupResult.Ready
+        override suspend fun openSession(accountId: String): Boolean {
+            if (accountId.isBlank()) return false
+            mutableState.value = VoiceSessionState.Open(accountId, 1L)
+            return true
+        }
+        override suspend fun acquireWriter(accountId: String, worker: Job): VoiceLeaseResult =
+            if ((mutableState.value as? VoiceSessionState.Open)?.accountId == accountId) {
+                VoiceLeaseResult.Granted(object : VoiceWriterLease { override fun close() = Unit })
+            } else VoiceLeaseResult.SessionClosed
+        override suspend fun registerMedia(accountId: String, handle: VoiceMediaHandle): Boolean =
+            (mutableState.value as? VoiceSessionState.Open)?.accountId == accountId
+        override suspend fun unregisterMedia(handle: VoiceMediaHandle) = Unit
+        override suspend fun closeForLogout(accountId: String, timeoutMs: Long): VoiceLogoutBarrierResult =
+            VoiceLogoutBarrierResult.SafeToClean
+        override suspend fun cleanupAndClose(accountId: String): VoiceCleanupResult =
+            VoiceCleanupResult.Cleared
+    }
+
+    private class TestDraftRepository(private val root: File) : VoiceDraftRepository {
+        var stored: VoiceDraftMetadata? = null
+        override fun createRecordingFile(
+            accountId: String,
+            conversationId: String,
+            messageId: String,
+        ): File = File(File(File(root, "voice-drafts"), accountId), "$conversationId/$messageId.m4a")
+            .apply { parentFile?.mkdirs() }
+        override suspend fun save(draft: VoiceDraftMetadata) { stored = draft }
+        override suspend fun restore(accountId: String, conversationId: String): VoiceDraftMetadata? =
+            stored?.takeIf { it.accountId == accountId && it.conversationId == conversationId }
+        override suspend fun clear(accountId: String, conversationId: String) {
+            if (stored?.accountId == accountId && stored?.conversationId == conversationId) stored = null
+        }
+    }
+
+    private class TestRecorderEngine : VoiceRecorderEngine {
+        private var file: File? = null
+        override fun start(file: File, onLimit: () -> Unit) {
+            this.file = file
+            file.parentFile?.mkdirs()
+            file.writeBytes(byteArrayOf(1, 2, 3))
+        }
+        override fun stop(): CapturedRecording = CapturedRecording(checkNotNull(file), 1_000L)
+        override fun cancel() { file?.delete(); file = null }
+        override fun amplitude(): Int = 0
+    }
+
+    private class TestPlayer : AudioPlayerEngine {
+        override var onInterruption: (() -> Unit)? = null
+        override fun play(file: File, onComplete: () -> Unit, onError: () -> Unit) = Unit
+        override fun stop() = Unit
+        override fun pause() = Unit
+        override fun resume() = Unit
+        override fun seekTo(positionMs: Int) = Unit
+        override fun release() = Unit
+    }
+
+    private class TestPlaybackCache : VoicePlaybackCache {
+        override suspend fun resolve(accountId: String, objectKey: String): VoiceCacheResult =
+            VoiceCacheResult.Failed(VoiceCacheFailure.SESSION_CLOSED)
+        override suspend fun evictAccount(accountId: String): VoiceCacheEvictionResult =
+            VoiceCacheEvictionResult.Cleared
+    }
+
     private fun viewModel(
         fake: FakeRepository,
         realtime: ChatRealtimeSource = FakeRealtime(),
-    ) = ChatThreadViewModel(
-        repository = fake,
-        realtimeSource = realtime,
-        savedStateHandle = SavedStateHandle(
-            mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
-        ),
-        context = context,
-    )
+    ): ChatThreadViewModel {
+        val recorderEngine = TestRecorderEngine()
+        return ChatThreadViewModel(
+            repository = fake,
+            realtimeSource = realtime,
+            voiceSendFlow = VoiceSendFlow(FakeVoiceStorageGateway()),
+            savedStateHandle = SavedStateHandle(
+                mapOf(ChatThreadViewModel.ARG_CONVERSATION_ID to "c1"),
+            ),
+            context = context,
+            draftRepository = TestDraftRepository(context.cacheDir),
+            voiceLifecycle = TestVoiceLifecycle(),
+            voicePlaybackCache = TestPlaybackCache(),
+            recorderController = RecorderController(recorderEngine),
+            recorderEngine = recorderEngine,
+            playbackController = AudioPlaybackController(TestPlayer()),
+            voiceApplicationScope = VoiceApplicationScope(),
+        )
+    }
 
     private fun serverMessage(
         id: String = "m1",
