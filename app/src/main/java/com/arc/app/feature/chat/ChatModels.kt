@@ -14,6 +14,8 @@ data class ChatVoiceUi(
     /** Playback progress 0..1. */
     val progress: Float = 0f,
     val isPlaying: Boolean = false,
+    /** True when a signed/temporary media URL has expired or playback is unavailable. */
+    val isUnavailable: Boolean = false,
 )
 
 /**

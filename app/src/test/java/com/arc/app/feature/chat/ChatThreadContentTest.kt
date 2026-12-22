@@ -231,6 +231,33 @@ class ChatThreadContentTest {
     }
 
     @Test
+    fun expiredVoiceShowsUnavailableMessageWithoutPlayAction() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "expired",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = emptyList(),
+                                    isUnavailable = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("Audio unavailable. This voice message may have expired.").assertExists()
+        compose.onNodeWithContentDescription("Play voice message").assertDoesNotExist()
+    }
+
+    @Test
     fun jumpBottomFabEmitsIntent() {
         setContent(state(jumpBottom = true))
         compose.onNodeWithContentDescription("Jump to latest messages").performClick()

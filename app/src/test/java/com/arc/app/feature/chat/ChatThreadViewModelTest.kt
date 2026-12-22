@@ -77,6 +77,7 @@ class ChatThreadViewModelTest {
         var markReadResult: AppResult<Unit> = AppResult.Success(Unit)
         var blockResult: AppResult<Unit> = AppResult.Success(Unit)
         var reportResult: AppResult<Unit> = AppResult.Success(Unit)
+        var userId: String? = "me"
         val calls = mutableListOf<String>()
         val sentDrafts = mutableListOf<MessageDraft>()
 
@@ -84,7 +85,7 @@ class ChatThreadViewModelTest {
         var sendEntered = 0
         var sendRelease: CompletableDeferred<Unit>? = null
 
-        override fun currentUserId(): String? = "me"
+        override fun currentUserId(): String? = userId
 
         override suspend fun getInbox(): AppResult<List<Conversation>> =
             AppResult.Failure(AppError.Unknown)
@@ -234,6 +235,17 @@ class ChatThreadViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `missing session blocks thread data requests`() = runTest {
+        val fake = FakeRepository().apply { userId = null }
+
+        val state = viewModel(fake).uiState.value
+
+        assertEquals(AppError.Unknown, state.error)
+        assertFalse(state.isLoading)
+        assertTrue(fake.calls.isEmpty())
     }
 
     @Test

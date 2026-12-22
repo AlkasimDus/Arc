@@ -155,7 +155,15 @@ class ChatThreadViewModel @Inject constructor(
     private fun load() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
+            // Route arguments are untrusted input; never fetch private thread data
+            // until the current session exists and the backend confirms access.
             me = repository.currentUserId().orEmpty()
+            if (conversationId.isBlank() || me.isBlank()) {
+                _uiState.update {
+                    it.copy(isLoading = false, error = AppError.Unknown)
+                }
+                return@launch
+            }
             val conversation = repository.getConversation(conversationId)
             if (conversation is AppResult.Failure) {
                 _uiState.update { it.copy(isLoading = false, error = conversation.error) }

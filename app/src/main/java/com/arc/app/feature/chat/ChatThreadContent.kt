@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +107,10 @@ fun ChatThreadContent(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.isLoading -> ThreadSkeleton()
-                state.error != null -> ThreadError(onRetry = { onIntent(ChatThreadIntent.Retry) })
+                state.error != null -> ThreadError(
+                    error = state.error,
+                    onRetry = { onIntent(ChatThreadIntent.Retry) },
+                )
                 else -> Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
@@ -344,7 +349,9 @@ private fun MessageRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
+                    .sizeIn(minHeight = 48.dp)
                     .clickable(onClick = onRetry)
+                    .semantics { role = Role.Button }
                     .padding(top = 2.dp),
             ) {
                 Icon(
@@ -410,19 +417,28 @@ private fun VoiceBubbleBody(message: ChatMessageUi) {
                 VoiceAvatar()
                 Spacer(modifier = Modifier.width(8.dp))
             }
-            IconButton(onClick = { /* playback wiring — Phase 6 */ }) {
-                if (voice.isPlaying) {
-                    ChatPauseIcon(
-                        modifier = Modifier.size(24.dp),
-                        tint = Color(ArcColors.ORANGE_500),
-                        contentDescription = playLabel,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = playLabel,
-                        tint = Color(ArcColors.TEXT_ON_DARK),
-                    )
+            if (voice.isUnavailable) {
+                Text(
+                    text = stringResource(R.string.chat_voice_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(ArcColors.TEXT_ON_DARK),
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                IconButton(onClick = { /* playback wiring — Phase 6 */ }) {
+                    if (voice.isPlaying) {
+                        ChatPauseIcon(
+                            modifier = Modifier.size(24.dp),
+                            tint = Color(ArcColors.ORANGE_500),
+                            contentDescription = playLabel,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = playLabel,
+                            tint = Color(ArcColors.TEXT_ON_DARK),
+                        )
+                    }
                 }
             }
             VoiceWaveform(
@@ -688,15 +704,24 @@ private fun ThreadSkeleton() {
 }
 
 @Composable
-private fun ThreadError(onRetry: () -> Unit) {
+private fun ThreadError(error: AppError, onRetry: () -> Unit) {
+    val message = when (error) {
+        is AppError.Http -> if (error.statusCode == 403 || error.statusCode == 404) {
+            stringResource(R.string.chat_unavailable)
+        } else {
+            stringResource(R.string.error_network)
+        }
+        AppError.Network -> stringResource(R.string.error_network)
+        AppError.Serialization, AppError.Unknown -> stringResource(R.string.chat_unavailable)
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(24.dp),
     ) {
         Text(
-            text = stringResource(R.string.error_network),
+            text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )

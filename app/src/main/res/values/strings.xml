@@ -149,10 +149,12 @@
     <string name="chat_voice_too_short">Voice messages run from 1 to 60 seconds.</string>
     <string name="chat_loading_more">Loading earlier messages</string>
     <string name="chat_voice_play">Play voice message</string>
+    <string name="chat_voice_unavailable">Audio unavailable. This voice message may have expired.</string>
 
     <!-- Chat core messaging (Phase 4) -->
     <string name="chat_today">Today</string>
     <string name="chat_thread_empty">Send the first message.</string>
+    <string name="chat_unavailable">This conversation is unavailable.</string>
     <string name="chat_send_failed">Message not sent. Tap the message to retry.</string>
     <string name="chat_rate_limited">You are sending messages too quickly. Take a break.</string>
     <string name="chat_too_long">Messages are limited to 1000 characters.</string>
