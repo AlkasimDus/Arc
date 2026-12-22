@@ -34,6 +34,16 @@ multi-device or production-DB tests** (not authorized/performed).
   reconnect retry uploads once and inserts once; duplicate retry after success
   reuses the object by content (`Reused`) with no re-upload.
 
+## Verification correction (2026-12-22, Agent 7 follow-up)
+
+The CI run originally cited for this work (Arc App Build Gate 51065367082,
+"275/275 @ b717f0e") always checks out pinned commit `6df1452f...` — it never
+tested this branch. Branch-head verification was completed later via the
+Phase 6 head gate run 51079477850 @ `ee286c00a91e27109abf0af031c5fe020c17de2b`:
+files=65 total=434 passed=434 failed=0, including these ARC-2/ARC-6 tests
+(adapted to the merged-master ViewModel APIs after syncing this branch with
+origin/master). The unit-level scope and limitations below are unchanged.
+
 ## Limitations
 
 Unit tests over fakes; no real devices, network fault injection, or live

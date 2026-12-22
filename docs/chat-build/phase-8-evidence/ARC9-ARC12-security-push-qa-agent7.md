@@ -67,6 +67,18 @@ Pinned contract for the future implementation:
 
 ## Verification
 
-Baseline (post-sync `7f691ac`): Arc App Build Gate run 51068226444 — success.
-Final counts for this commit are recorded on ARC-9/ARC-12 from run annotations.
+Phase 6 head build & test gate (checks out the triggering branch head) run
+51079477850 @ `ee286c00a91e27109abf0af031c5fe020c17de2b` — annotations:
+files=65 total=434 passed=434 failed=0 errors=0 skipped=0 (compile=0 test=0).
+This includes all 23 ARC-9/ARC-12 tests plus the earlier ARC-2/ARC-6 chaos
+tests, adapted to the merged-master ViewModel (voice-stack constructor
+collaborators, persisted draft journal requirement in transmitVoice,
+canonical-UUID voice key segments, VoiceSendFailureReason vocabulary,
+voiceSendStates under uiState).
+
+CI correctness note: the "Arc App Build Gate" workflow always checks out the
+pinned commit `6df1452f...` regardless of dispatch ref — it does NOT test
+branch heads. Earlier dispatches in this session therefore verified only
+that pinned tree. All branch-head verification above uses the head gate.
+
 No production database changes; no live device runs performed.
