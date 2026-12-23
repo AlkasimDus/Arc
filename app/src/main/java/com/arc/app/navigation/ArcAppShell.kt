@@ -72,25 +72,43 @@ fun ArcAppShell(
     val defaultFriendMatchController = rememberFriendMatchUiController()
     val fmController = friendMatchController ?: defaultFriendMatchController
 
+    val friendMatchNavigate: (String) -> Unit = { target -> navController.navigate(target) }
+    val friendMatchBack: () -> Unit = { navController.popBackStack() }
+    val overlaySettingsLauncher: () -> Unit = {
+        runCatching { context.startActivity(overlaySettingsIntent(context)) }
+    }
+    val overlayStoreLauncher: () -> Unit = {
+        val packageId = fmController.uiState.value.overlayOnboarding.config.efootballPackageId
+        gameStoreIntent(packageId)?.let { runCatching { context.startActivity(it) } }
+    }
+    val overlayPermissionProvider: () -> Boolean = {
+        com.arc.app.feature.friendmatch.overlay.onboarding.isOverlayPermissionGranted(context)
+    }
     val friendMatchScreen: @Composable (String) -> Unit = { route ->
-        FriendMatchRouteScreen(
-            route = route,
-            controller = fmController,
-            onNavigate = { target -> navController.navigate(target) },
-            onBack = { navController.popBackStack() },
-            isAuthenticated = isFriendMatchAuthenticated,
-            onLogin = onFriendMatchLogin,
-            overlaySettingsLauncher = {
-                runCatching { context.startActivity(overlaySettingsIntent(context)) }
-            },
-            overlayStoreLauncher = {
-                val packageId = fmController.uiState.value.overlayOnboarding.config.efootballPackageId
-                gameStoreIntent(packageId)?.let { runCatching { context.startActivity(it) } }
-            },
-            overlayPermissionProvider = {
-                com.arc.app.feature.friendmatch.overlay.onboarding.isOverlayPermissionGranted(context)
-            },
-        )
+        if (FriendMatchRoutes.baseRoute(route) == FriendMatchRoutes.HOME) {
+            FriendliesScreen(
+                controller = fmController,
+                onNavigate = friendMatchNavigate,
+                onBack = friendMatchBack,
+                isAuthenticated = isFriendMatchAuthenticated,
+                onLogin = onFriendMatchLogin,
+                overlaySettingsLauncher = overlaySettingsLauncher,
+                overlayStoreLauncher = overlayStoreLauncher,
+                overlayPermissionProvider = overlayPermissionProvider,
+            )
+        } else {
+            FriendMatchRouteScreen(
+                route = route,
+                controller = fmController,
+                onNavigate = friendMatchNavigate,
+                onBack = friendMatchBack,
+                isAuthenticated = isFriendMatchAuthenticated,
+                onLogin = onFriendMatchLogin,
+                overlaySettingsLauncher = overlaySettingsLauncher,
+                overlayStoreLauncher = overlayStoreLauncher,
+                overlayPermissionProvider = overlayPermissionProvider,
+            )
+        }
     }
 
     Scaffold(
@@ -136,7 +154,7 @@ fun ArcAppShell(
                 tournamentsContent { route -> navController.navigate(route) }
             }
             composable(TopLevelDestination.Friendlies.route) {
-                FriendliesScreen(onOpenFriendMatch = { navController.navigate(FriendMatchRoutes.HOME) })
+                friendMatchScreen(FriendMatchRoutes.HOME)
             }
             composable(TopLevelDestination.Chat.route) {
                 chatContent { route -> navController.navigate(route) }

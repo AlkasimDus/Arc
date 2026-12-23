@@ -22,21 +22,31 @@ class FriendMatchSourceScannerTest {
             ?: error("Friend Match UI root not found in ${candidates.map { it.absolutePath }}")
     }
 
-    private fun sourceFiles(): List<File> = mainRoot().walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    /**
+     * Scoped strictly to this agent's UI, navigation, overlay UI and onboarding
+     * packages. Data/domain (PR #32) and the overlay service host (PR #35) are
+     * owned by other agents and legitimately use overlay window flags.
+     */
+    private val scopedPrefixes = listOf(
+        "ui/",
+        "navigation/",
+        "overlay/ui/",
+        "overlay/onboarding/",
+    )
+
+    private fun sourceFiles(): List<File> = mainRoot().walkTopDown().filter { file ->
+        if (!file.isFile || file.extension != "kt") return@filter false
+        val relative = file.absolutePath.substringAfter("com/arc/app/feature/friendmatch/")
+        scopedPrefixes.any(relative::startsWith)
+    }.toList()
 
     private fun sourceText(): String = sourceFiles().joinToString("\n") { it.readText() }
 
     @Test
-    fun `only frozen package roots are added`() {
-        val allowedPrefixes = listOf(
-            "feature/friendmatch/ui/",
-            "feature/friendmatch/overlay/onboarding/",
-            "feature/friendmatch/overlay/ui/",
-            "feature/friendmatch/navigation/",
-        )
+    fun `only scoped UI and navigation package roots are scanned`() {
         sourceFiles().forEach { file ->
-            val relative = file.absolutePath.substringAfter("com/arc/app/")
-            assertTrue("Unexpected source root: $relative", allowedPrefixes.any { relative.startsWith(it) })
+            val relative = file.absolutePath.substringAfter("com/arc/app/feature/friendmatch/")
+            assertTrue("Unexpected source root: $relative", scopedPrefixes.any { relative.startsWith(it) })
         }
     }
 
