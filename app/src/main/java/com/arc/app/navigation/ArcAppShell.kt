@@ -13,9 +13,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
@@ -27,6 +27,12 @@ import com.arc.app.feature.chat.ChatRoutes
 import com.arc.app.feature.chat.ChatScreen
 import com.arc.app.feature.chat.ChatThreadScreen
 import com.arc.app.feature.friendlies.FriendliesScreen
+import com.arc.app.feature.friendmatch.navigation.FriendMatchRouteScreen
+import com.arc.app.feature.friendmatch.navigation.FriendMatchRoutes
+import com.arc.app.feature.friendmatch.overlay.onboarding.gameStoreIntent
+import com.arc.app.feature.friendmatch.overlay.onboarding.overlaySettingsIntent
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchUiController
+import com.arc.app.feature.friendmatch.ui.common.rememberFriendMatchUiController
 import com.arc.app.feature.home.HomeScreen
 import com.arc.app.feature.profile.ProfileScreen
 import com.arc.app.feature.championleague.ChampionLeagueScreen
@@ -42,7 +48,8 @@ import com.arc.app.feature.tournaments.TournamentsScreen
  *
  * [tournamentsContent] is a test seam: Robolectric shell tests substitute a
  * deterministic stub so they never construct Hilt graphs or hit the network,
- * while production uses the real [TournamentsScreen].
+ * while production uses the real [TournamentsScreen]. [friendMatchController]
+ * is the equivalent seam for Friend Match route tests.
  */
 @Composable
 fun ArcAppShell(
@@ -53,10 +60,37 @@ fun ArcAppShell(
         ChatScreen(onNavigate = onNavigate)
     },
     onSignOut: () -> Unit = {},
+    friendMatchController: FriendMatchUiController? = null,
+    isFriendMatchAuthenticated: Boolean = true,
+    onFriendMatchLogin: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val context = LocalContext.current
+    val defaultFriendMatchController = rememberFriendMatchUiController()
+    val fmController = friendMatchController ?: defaultFriendMatchController
+
+    val friendMatchScreen: @Composable (String) -> Unit = { route ->
+        FriendMatchRouteScreen(
+            route = route,
+            controller = fmController,
+            onNavigate = { target -> navController.navigate(target) },
+            onBack = { navController.popBackStack() },
+            isAuthenticated = isFriendMatchAuthenticated,
+            onLogin = onFriendMatchLogin,
+            overlaySettingsLauncher = {
+                runCatching { context.startActivity(overlaySettingsIntent(context)) }
+            },
+            overlayStoreLauncher = {
+                val packageId = fmController.uiState.value.overlayOnboarding.config.efootballPackageId
+                gameStoreIntent(packageId)?.let { runCatching { context.startActivity(it) } }
+            },
+            overlayPermissionProvider = {
+                com.arc.app.feature.friendmatch.overlay.onboarding.isOverlayPermissionGranted(context)
+            },
+        )
+    }
 
     Scaffold(
         bottomBar = {
@@ -100,7 +134,9 @@ fun ArcAppShell(
             composable(TopLevelDestination.Tournaments.route) {
                 tournamentsContent { route -> navController.navigate(route) }
             }
-            composable(TopLevelDestination.Friendlies.route) { FriendliesScreen() }
+            composable(TopLevelDestination.Friendlies.route) {
+                FriendliesScreen(onOpenFriendMatch = { navController.navigate(FriendMatchRoutes.HOME) })
+            }
             composable(TopLevelDestination.Chat.route) {
                 chatContent { route -> navController.navigate(route) }
             }
@@ -131,6 +167,35 @@ fun ArcAppShell(
                     onBack = { navController.popBackStack() },
                 )
             }
+            // Friend Match routes (contract §7) — guarded by auth and current
+            // server-backed membership inside FriendMatchRouteScreen.
+            composable(FriendMatchRoutes.HOME) { friendMatchScreen(FriendMatchRoutes.HOME) }
+            composable(FriendMatchRoutes.ROOMS) { friendMatchScreen(FriendMatchRoutes.ROOMS) }
+            composable(FriendMatchRoutes.ROOM_DETAIL) { entry ->
+                friendMatchScreen(
+                    FriendMatchRoutes.roomDetail(entry.arguments?.getString(FriendMatchRoutes.ARG_LISTING_ID).orEmpty()),
+                )
+            }
+            composable(FriendMatchRoutes.CREATE_ROOM) { friendMatchScreen(FriendMatchRoutes.CREATE_ROOM) }
+            composable(FriendMatchRoutes.REQUESTS) { friendMatchScreen(FriendMatchRoutes.REQUESTS) }
+            composable(FriendMatchRoutes.REQUEST_DETAIL) { entry ->
+                friendMatchScreen(
+                    FriendMatchRoutes.requestDetail(entry.arguments?.getString(FriendMatchRoutes.ARG_REQUEST_ID).orEmpty()),
+                )
+            }
+            composable(FriendMatchRoutes.LOBBY) { entry ->
+                friendMatchScreen(
+                    FriendMatchRoutes.lobby(entry.arguments?.getString(FriendMatchRoutes.ARG_SESSION_ID).orEmpty()),
+                )
+            }
+            composable(FriendMatchRoutes.HISTORY) { friendMatchScreen(FriendMatchRoutes.HISTORY) }
+            composable(FriendMatchRoutes.STATS) { friendMatchScreen(FriendMatchRoutes.STATS) }
+            composable(FriendMatchRoutes.FRIEND_PROFILE) { entry ->
+                friendMatchScreen(
+                    FriendMatchRoutes.friendProfile(entry.arguments?.getString(FriendMatchRoutes.ARG_USER_ID).orEmpty()),
+                )
+            }
+            composable(FriendMatchRoutes.SETTINGS) { friendMatchScreen(FriendMatchRoutes.SETTINGS) }
         }
     }
 }
