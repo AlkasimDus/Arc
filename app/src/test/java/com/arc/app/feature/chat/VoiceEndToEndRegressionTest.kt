@@ -42,6 +42,7 @@ import com.arc.app.feature.chat.voice.VoiceRecorderEngine
 import com.arc.app.feature.chat.voice.VoiceSessionState
 import com.arc.app.feature.chat.voice.VoiceStartupResult
 import com.arc.app.feature.chat.voice.VoiceWriterLease
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -192,6 +193,7 @@ class VoiceEndToEndRegressionTest {
     private class TestDraftRepository(private val root: File) : VoiceDraftRepository {
         var stored: VoiceDraftMetadata? = null
         var saveError: Exception? = null
+        val cleared = CompletableDeferred<Unit>()
         override fun createRecordingFile(
             accountId: String,
             conversationId: String,
@@ -207,6 +209,7 @@ class VoiceEndToEndRegressionTest {
         override suspend fun clear(accountId: String, conversationId: String) {
             if (stored?.accountId == accountId && stored?.conversationId == conversationId) {
                 stored = null
+                cleared.complete(Unit)
             }
         }
     }
@@ -521,6 +524,9 @@ class VoiceEndToEndRegressionTest {
             assertFalse(vm.uiState.value.voiceHandoffRetryAvailable)
             val messageId = fake.voiceInserts.single().id
             assertEquals(listOf("$convId/$messageId.m4a"), storage.uploadCalls)
+            // Sent is emitted before the final disk/journal cleanup on Dispatchers.IO.
+            // Await the repository boundary rather than racing that cleanup with the assertion.
+            drafts.cleared.await()
             assertNull(drafts.stored)
         }
 }

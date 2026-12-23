@@ -109,9 +109,22 @@ jobs:
           while IFS='|' read -r jar version; do
             destination="$cache_dir/$jar"
             if [[ ! -s "$destination" ]]; then
-
-                "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}" \
-              || { echo "::error title=Robolectric SDK missing::Could not download $jar"; exit 1; }
+              download_url="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}"
+              temp_file="${destination}.tmp"
+              retries=0
+              until curl -fsSL --connect-timeout 15 --max-time 180 \
+                -o "$temp_file" "$download_url" && test -s "$temp_file"; do
+                rm -f "$temp_file"
+                if (( retries >= 3 )); then
+                  echo "::error title=Robolectric SDK missing::Could not download $jar after 3 retries"
+                  exit 1
+                fi
+                retries=$((retries + 1))
+                delay=$((retries * 2))
+                echo "Download failed for $jar; retry ${retries}/3 in ${delay}s"
+                sleep "$delay"
+              done
+              mv "$temp_file" "$destination"
             fi
             test -s "$destination"
             echo "Cached $jar ($(wc -c < "$destination") bytes)"
