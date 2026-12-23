@@ -203,6 +203,48 @@ begin
     to_regclass('public.fm_code_reveal_audits') is not null
       and to_regclass('public.fm_code_reveal_audit') is null,
     'code-reveal audit table is the unified plural name only');
+  perform pg_temp.assert_true(
+    exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'fm_code_reveal_audits'
+               and column_name = 'attempt_id')
+      and not exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'fm_code_reveal_audits'
+               and column_name = 'reveal_attempt_id'),
+    'code-reveal audit table uses attempt_id, not reveal_attempt_id');
+end $$;
+
+-- ── 7. When Agent 2's RPCs exist, every wrapper must have installed ─────
+-- Fails if any of the seven rate-limit / block wrappers was skipped:
+-- each base function must have its *_impl counterpart renamed behind it.
+do $$
+declare
+  v_bases text;
+  v_impls text;
+begin
+  select string_agg(p.proname, ', ') into v_bases
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname in ('fm_set_ready', 'fm_get_game_code', 'fm_submit_result',
+                       'fm_confirm_result', 'fm_dispute_result', 'fm_join_listing',
+                       'fm_accept_request');
+  if v_bases is not null then
+    select string_agg(p.proname, ', ') into v_impls
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('fm_set_ready_impl', 'fm_get_game_code_impl',
+                         'fm_submit_result_impl', 'fm_confirm_result_impl',
+                         'fm_dispute_result_impl', 'fm_join_listing_impl',
+                         'fm_accept_request_impl');
+    perform pg_temp.assert_true(v_impls is not null
+      and v_impls like '%fm_set_ready_impl%'
+      and v_impls like '%fm_get_game_code_impl%'
+      and v_impls like '%fm_submit_result_impl%'
+      and v_impls like '%fm_confirm_result_impl%'
+      and v_impls like '%fm_dispute_result_impl%'
+      and v_impls like '%fm_join_listing_impl%'
+      and v_impls like '%fm_accept_request_impl%',
+      'all rate-limit/block wrappers installed (no wrapper skipped)');
+  end if;
 end $$;
 
 rollback;

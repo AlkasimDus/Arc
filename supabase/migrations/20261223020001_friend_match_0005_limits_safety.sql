@@ -250,9 +250,9 @@ CREATE TABLE IF NOT EXISTS public.fm_code_reveal_audits (
   user_id uuid NOT NULL,
   session_id uuid NOT NULL,
   game_no smallint NOT NULL,
-  reveal_attempt_id uuid NOT NULL,
+  attempt_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, reveal_attempt_id)
+  PRIMARY KEY (user_id, attempt_id)
 );
 
 CREATE INDEX IF NOT EXISTS fm_code_reveal_audits_session_idx
@@ -777,29 +777,31 @@ BEGIN
 
   -- Canonical sync (Agent 2's 0001): public.push_tokens (user_id, token)
   -- has no device_id / is_active, so rotation deletes this device's
-  -- previous token row and inserts the new one. Best-effort only.
-  BEGIN
-    IF to_regclass('public.push_tokens') IS NOT NULL
-       AND EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
-                      AND column_name = 'user_id')
-       AND EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
-                      AND column_name = 'token')
-       AND EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
-                      AND column_name = 'platform') THEN
-      IF v_old_token IS NOT NULL AND v_old_token <> p_token THEN
-        EXECUTE 'DELETE FROM public.push_tokens WHERE user_id = $1 AND token = $2'
-          USING v_caller, v_old_token;
-      END IF;
-      EXECUTE 'INSERT INTO public.push_tokens (user_id, token, platform) VALUES ($1, $2, ''android'')
-               ON CONFLICT (user_id, token) DO NOTHING'
-        USING v_caller, p_token;
+  -- previous token row and inserts the new one. The token is purged
+  -- from every other user first so a token transferred between accounts
+  -- never stays live under the previous owner. Sync errors are NOT
+  -- swallowed: a canonical-store failure aborts the registration so the
+  -- shadow and canonical stores cannot silently diverge.
+  IF to_regclass('public.push_tokens') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                    AND column_name = 'user_id')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                    AND column_name = 'token')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                    AND column_name = 'platform') THEN
+    EXECUTE 'DELETE FROM public.push_tokens WHERE token = $1 AND user_id <> $2'
+      USING p_token, v_caller;
+    IF v_old_token IS NOT NULL AND v_old_token <> p_token THEN
+      EXECUTE 'DELETE FROM public.push_tokens WHERE user_id = $1 AND token = $2'
+        USING v_caller, v_old_token;
     END IF;
-  EXCEPTION WHEN OTHERS THEN
-    NULL;
-  END;
+    EXECUTE 'INSERT INTO public.push_tokens (user_id, token, platform) VALUES ($1, $2, ''android'')
+             ON CONFLICT (user_id, token) DO NOTHING'
+      USING v_caller, p_token;
+  END IF;
 
   v_result := public.fm_ok(jsonb_build_object('changed', true));
   INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
@@ -849,24 +851,22 @@ BEGIN
    WHERE user_id = v_caller AND device_id = p_device_id;
 
   -- Canonical sync (Agent 2's 0001): drop this device's token row from
-  -- public.push_tokens. Best-effort only.
-  BEGIN
-    IF to_regclass('public.push_tokens') IS NOT NULL
-       AND EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
-                      AND column_name = 'user_id')
-       AND EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
-                      AND column_name = 'token') THEN
-      EXECUTE 'DELETE FROM public.push_tokens
-                WHERE user_id = $1 AND token IN
-                      (SELECT token FROM public.fm_push_tokens
-                        WHERE user_id = $1 AND device_id = $2)'
-        USING v_caller, p_device_id;
-    END IF;
-  EXCEPTION WHEN OTHERS THEN
-    NULL;
-  END;
+  -- public.push_tokens. Sync errors are NOT swallowed: a canonical-store
+  -- failure aborts the deactivation so the shadow and canonical stores
+  -- cannot silently diverge.
+  IF to_regclass('public.push_tokens') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                    AND column_name = 'user_id')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                    AND column_name = 'token') THEN
+    EXECUTE 'DELETE FROM public.push_tokens
+              WHERE user_id = $1 AND token IN
+                    (SELECT token FROM public.fm_push_tokens
+                      WHERE user_id = $1 AND device_id = $2)'
+      USING v_caller, p_device_id;
+  END IF;
 
   v_result := public.fm_ok(jsonb_build_object('changed', true));
   INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
@@ -1055,7 +1055,7 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'fm_set_ready'
        AND p.pronargs = 3
-       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'boolean'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+       AND p.proargtypes[0] = 'uuid'::regtype AND p.proargtypes[1] = 'boolean'::regtype AND p.proargtypes[2] = 'uuid'::regtype)
     INTO v_exists;
   SELECT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -1097,7 +1097,7 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'fm_get_game_code'
        AND p.pronargs = 3
-       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+       AND p.proargtypes[0] = 'uuid'::regtype AND p.proargtypes[1] = 'integer'::regtype AND p.proargtypes[2] = 'uuid'::regtype)
     INTO v_exists;
   SELECT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -1106,9 +1106,9 @@ BEGIN
   IF NOT v_exists OR v_wrapped THEN
     RETURN;
   END IF;
-  EXECUTE 'ALTER FUNCTION public.fm_get_game_code(uuid, smallint, uuid) RENAME TO fm_get_game_code_impl';
+  EXECUTE 'ALTER FUNCTION public.fm_get_game_code(uuid, integer, uuid) RENAME TO fm_get_game_code_impl';
   EXECUTE $wrap$
-    CREATE OR REPLACE FUNCTION public.fm_get_game_code(p_session_id uuid, p_game_no smallint, p_reveal_attempt_id uuid)
+    CREATE OR REPLACE FUNCTION public.fm_get_game_code(p_session_id uuid, p_game_no integer, p_reveal_attempt_id uuid)
     RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
     DECLARE
       v_caller uuid := auth.uid();
@@ -1120,7 +1120,7 @@ BEGIN
       -- Replay of a distinct reveal attempt is idempotent (contract
       -- section 4): delegate without consuming rate-limit budget.
       IF EXISTS (SELECT 1 FROM public.fm_code_reveal_audits
-                  WHERE user_id = v_caller AND reveal_attempt_id = p_reveal_attempt_id) THEN
+                  WHERE user_id = v_caller AND attempt_id = p_reveal_attempt_id) THEN
         RETURN public.fm_get_game_code_impl(p_session_id, p_game_no, p_reveal_attempt_id);
       END IF;
       v_guard := public.fm_rate_limit_guard(v_caller, 'get_game_code', p_session_id);
@@ -1131,9 +1131,9 @@ BEGIN
     END;
     $body$;
   $wrap$;
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_get_game_code_impl(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_get_game_code(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_get_game_code(uuid, smallint, uuid) TO authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_get_game_code_impl(uuid, integer, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_get_game_code(uuid, integer, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_get_game_code(uuid, integer, uuid) TO authenticated';
 END $$;
 
 DO $$
@@ -1145,7 +1145,7 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'fm_submit_result'
        AND p.pronargs = 5
-       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'smallint'::regtype AND p.proargtypes[4] = 'smallint'::regtype AND p.proargtypes[5] = 'uuid'::regtype)
+       AND p.proargtypes[0] = 'uuid'::regtype AND p.proargtypes[1] = 'integer'::regtype AND p.proargtypes[2] = 'integer'::regtype AND p.proargtypes[3] = 'integer'::regtype AND p.proargtypes[4] = 'uuid'::regtype)
     INTO v_exists;
   SELECT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -1154,9 +1154,9 @@ BEGIN
   IF NOT v_exists OR v_wrapped THEN
     RETURN;
   END IF;
-  EXECUTE 'ALTER FUNCTION public.fm_submit_result(uuid, smallint, smallint, smallint, uuid) RENAME TO fm_submit_result_impl';
+  EXECUTE 'ALTER FUNCTION public.fm_submit_result(uuid, integer, integer, integer, uuid) RENAME TO fm_submit_result_impl';
   EXECUTE $wrap$
-    CREATE OR REPLACE FUNCTION public.fm_submit_result(p_session_id uuid, p_game_no smallint, p_host_score smallint, p_joiner_score smallint, p_idempotency_key uuid)
+    CREATE OR REPLACE FUNCTION public.fm_submit_result(p_session_id uuid, p_game_no integer, p_host_score integer, p_joiner_score integer, p_idempotency_key uuid)
     RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
     DECLARE
       v_caller uuid := auth.uid();
@@ -1173,9 +1173,9 @@ BEGIN
     END;
     $body$;
   $wrap$;
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_submit_result_impl(uuid, smallint, smallint, smallint, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_submit_result(uuid, smallint, smallint, smallint, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_submit_result(uuid, smallint, smallint, smallint, uuid) TO authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_submit_result_impl(uuid, integer, integer, integer, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_submit_result(uuid, integer, integer, integer, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_submit_result(uuid, integer, integer, integer, uuid) TO authenticated';
 END $$;
 
 DO $$
@@ -1187,7 +1187,7 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'fm_confirm_result'
        AND p.pronargs = 3
-       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+       AND p.proargtypes[0] = 'uuid'::regtype AND p.proargtypes[1] = 'integer'::regtype AND p.proargtypes[2] = 'uuid'::regtype)
     INTO v_exists;
   SELECT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -1196,9 +1196,9 @@ BEGIN
   IF NOT v_exists OR v_wrapped THEN
     RETURN;
   END IF;
-  EXECUTE 'ALTER FUNCTION public.fm_confirm_result(uuid, smallint, uuid) RENAME TO fm_confirm_result_impl';
+  EXECUTE 'ALTER FUNCTION public.fm_confirm_result(uuid, integer, uuid) RENAME TO fm_confirm_result_impl';
   EXECUTE $wrap$
-    CREATE OR REPLACE FUNCTION public.fm_confirm_result(p_session_id uuid, p_game_no smallint, p_idempotency_key uuid)
+    CREATE OR REPLACE FUNCTION public.fm_confirm_result(p_session_id uuid, p_game_no integer, p_idempotency_key uuid)
     RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
     DECLARE
       v_caller uuid := auth.uid();
@@ -1215,9 +1215,9 @@ BEGIN
     END;
     $body$;
   $wrap$;
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_confirm_result_impl(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_confirm_result(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_confirm_result(uuid, smallint, uuid) TO authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_confirm_result_impl(uuid, integer, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_confirm_result(uuid, integer, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_confirm_result(uuid, integer, uuid) TO authenticated';
 END $$;
 
 DO $$
@@ -1229,7 +1229,7 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'fm_dispute_result'
        AND p.pronargs = 4
-       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'text'::regtype AND p.proargtypes[4] = 'uuid'::regtype)
+       AND p.proargtypes[0] = 'uuid'::regtype AND p.proargtypes[1] = 'integer'::regtype AND p.proargtypes[2] = 'text'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
     INTO v_exists;
   SELECT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -1238,9 +1238,9 @@ BEGIN
   IF NOT v_exists OR v_wrapped THEN
     RETURN;
   END IF;
-  EXECUTE 'ALTER FUNCTION public.fm_dispute_result(uuid, smallint, text, uuid) RENAME TO fm_dispute_result_impl';
+  EXECUTE 'ALTER FUNCTION public.fm_dispute_result(uuid, integer, text, uuid) RENAME TO fm_dispute_result_impl';
   EXECUTE $wrap$
-    CREATE OR REPLACE FUNCTION public.fm_dispute_result(p_session_id uuid, p_game_no smallint, p_reason text, p_idempotency_key uuid)
+    CREATE OR REPLACE FUNCTION public.fm_dispute_result(p_session_id uuid, p_game_no integer, p_reason text, p_idempotency_key uuid)
     RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
     DECLARE
       v_caller uuid := auth.uid();
@@ -1257,9 +1257,9 @@ BEGIN
     END;
     $body$;
   $wrap$;
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_dispute_result_impl(uuid, smallint, text, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_dispute_result(uuid, smallint, text, uuid) FROM PUBLIC, anon, authenticated';
-  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_dispute_result(uuid, smallint, text, uuid) TO authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_dispute_result_impl(uuid, integer, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_dispute_result(uuid, integer, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_dispute_result(uuid, integer, text, uuid) TO authenticated';
 END $$;
 
 -- Join / accept block wrappers: reject blocked pairs with the generic
@@ -1273,7 +1273,7 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'fm_join_listing'
        AND p.pronargs = 3
-       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'text'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+       AND p.proargtypes[0] = 'uuid'::regtype AND p.proargtypes[1] = 'text'::regtype AND p.proargtypes[2] = 'uuid'::regtype)
     INTO v_exists;
   SELECT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -1328,7 +1328,7 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'fm_accept_request'
        AND p.pronargs = 3
-       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'text'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+       AND p.proargtypes[0] = 'uuid'::regtype AND p.proargtypes[1] = 'text'::regtype AND p.proargtypes[2] = 'uuid'::regtype)
     INTO v_exists;
   SELECT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
