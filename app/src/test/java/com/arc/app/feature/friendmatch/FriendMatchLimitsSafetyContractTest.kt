@@ -20,12 +20,21 @@ class FriendMatchLimitsSafetyContractTest {
         FriendMatchRepoFiles.normalized(path)
 
     @Test
-    fun `push token lifecycle is server owned and never echoes tokens`() {
-        val sql = repoNormalized("supabase/migrations/20261223020001_friend_match_0005_limits_safety.sql")
-        assertTrue(sql.contains("fm_register_push_token"))
-        assertTrue(sql.contains("fm_deactivate_push_token"))
-        assertTrue(sql.contains("fm_push_tokens"))
-        assertTrue(sql.contains("'android'"))
+    fun `dispatcher is server only with jwt verification and secret free payloads`() {
+        val config = repoText("supabase/config.toml")
+        assertTrue(config.contains("[functions.friend-match-notifications]"))
+        assertTrue(config.contains("verify_jwt = true"))
+        val dispatcher = repoText("supabase/functions/friend-match-notifications/index.ts")
+        assertTrue(dispatcher.contains("service_role"))
+        assertTrue(dispatcher.contains("fm_claim_notification"))
+        assertTrue(dispatcher.contains("SUPPRESSED_FOREGROUND"))
+        assertTrue(dispatcher.contains("FCM"))
+        val builder = repoText("supabase/functions/_shared/friend-match-push-payload.mjs")
+        assertTrue(builder.contains("friendMatchDedupeKey"))
+        assertTrue(builder.contains("assertNoSecretKeys"))
+        // No room code / password may appear as a payload field in the builder.
+        assertFalse(Regex("room_code\\s*:").containsMatchIn(builder))
+        assertFalse(Regex("password\\s*:").containsMatchIn(builder))
     }
 
 }
