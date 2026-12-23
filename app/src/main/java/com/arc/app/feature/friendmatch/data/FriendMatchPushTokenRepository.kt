@@ -2,6 +2,7 @@ package com.arc.app.feature.friendmatch.data
 
 import com.arc.app.core.domain.AppError
 import com.arc.app.core.domain.AppResult
+import com.arc.app.core.domain.toAppError
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
