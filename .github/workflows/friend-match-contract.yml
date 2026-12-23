@@ -202,7 +202,7 @@ jobs:
                   line = raw.strip()
                   if not line:
                       continue
-                  if (path.endswith('gradle-test.txt') and re.search(r'(\.kt:|Assertion|FAILED|Exception|Caused by|expected|but was)', line)) or re.search(r'(^e: |^w: |FAILED|error:|Compilation error|Unresolved reference|Type mismatch|Cannot access|Lint found|lintDebug failed|compileDebugUnitTestKotlin failed|testDebugUnitTest failed|Execution failed for task|AssertionError|AssertionFailedError|expected:|but was:|Expected <|Actual <|Failed to find|Failed to perform|java\.lang\.|NoSuchElementException|IllegalStateException|NullPointerException|TimeoutException|androidx\.compose\.ui\.test)', line):
+                  if (path.endswith('gradle-test.txt') and re.search(r'(FM_DEBUG|FM_SEMANTICS|Style|Text|Button|clickable|\.kt:|Assertion|FAILED|Exception|Caused by|expected|but was)', line)) or re.search(r'(^e: |^w: |FAILED|error:|Compilation error|Unresolved reference|Type mismatch|Cannot access|Lint found|lintDebug failed|compileDebugUnitTestKotlin failed|testDebugUnitTest failed|Execution failed for task|AssertionError|AssertionFailedError|expected:|but was:|Expected <|Actual <|Failed to find|Failed to perform|java\.lang\.|NoSuchElementException|IllegalStateException|NullPointerException|TimeoutException|androidx\.compose\.ui\.test)', line):
                       key = re.sub(r'\s+', ' ', line)[:240]
                       if key not in seen:
                           seen.add(key)
