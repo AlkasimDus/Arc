@@ -10,22 +10,25 @@ The task named `feature-design-v0.2.md` and `docs/MULTI_AGENT_PLAYBOOK.md`, but 
 
 The Kotlin/Jetpack Compose + Supabase (`supabase-kt`) stack remains provisional pending Open Question 5. This contract does not add Firebase, select a remote-config vendor, automate/read eFootball, or request Konami credentials.
 
-### Provisional Android and Supabase file boundaries
+### Frozen Android and Supabase file boundaries
 
-The repository already has the Android `:app` module and Supabase project root. New feature code should follow these provisional boundaries until the source design and Open Question 5 are reconciled:
+The repository roots are `app/src/main/java/com/arc/app/` and `app/src/test/java/com/arc/app/`, alongside `supabase/migrations/` and `supabase/functions/`. Do not introduce an `apps/android/` tree. The Friend Match feature uses this package-by-feature layout:
 
-- `app/src/main/java/com/arc/app/feature/friendmatch/domain/`: pure Kotlin domain types, validation, and state/rule decisions; no Android or Supabase SDK imports.
-- `app/src/main/java/com/arc/app/feature/friendmatch/data/`: RPC/realtime DTOs, serializers, repository interfaces/implementations, and mapping; no UI state authority.
-- `app/src/main/java/com/arc/app/feature/friendmatch/ui/`: Compose screens, route-level ViewModels, and reusable feature components.
-- `app/src/main/java/com/arc/app/feature/friendmatch/overlay/`: permission flow, foreground-service lifecycle, and overlay presentation adapter; it must follow §8 and never become server authority.
-- `app/src/main/java/com/arc/app/feature/friendmatch/navigation/`: feature route constants/arguments; register them with the existing `app/src/main/java/com/arc/app/navigation/ArcAppShell.kt`.
-- `app/src/main/java/com/arc/app/core/config/FriendMatchRemoteConfigKeys.kt` and `app/src/main/res/raw/friend_match_remote_config_defaults.json`: provider-neutral key names and fail-closed defaults.
-- `app/src/test/java/com/arc/app/feature/friendmatch/`: JVM/domain, repository-contract, and UI tests.
-- `supabase/migrations/`: ordered, timestamped schema, constraints, indexes, RLS/grants, and transactional RPC changes. Do not place service credentials or secrets here.
-- `supabase/functions/friend-match-notifications/`: optional server-only notification dispatch boundary if the approved push implementation uses Supabase Edge Functions; provider keys belong in Supabase secrets, never in the repo or APK.
-- `supabase/tests/`: cross-user RLS/RPC, secret exposure, concurrency, transition, and expiry checks.
+- `app/src/main/java/com/arc/app/feature/friendmatch/domain/`: pure Kotlin domain DTOs, validation, series rules, and state decisions; no Android or Supabase SDK imports.
+- `app/src/main/java/com/arc/app/feature/friendmatch/data/`: RPC/realtime wire DTOs, serializers, repository interfaces/implementations, and domain mapping; no UI state authority.
+- `app/src/main/java/com/arc/app/feature/friendmatch/ui/`: Compose screens, reusable UI components, and route-level ViewModels.
+- `app/src/main/java/com/arc/app/feature/friendmatch/overlay/`: overlay permission/onboarding and bubble/panel UI adapters; it follows §8 and never becomes server authority.
+- `app/src/main/java/com/arc/app/feature/friendmatch/service/`: foreground-service lifecycle, active-session notification handling, and the explicit user-initiated eFootball package launch. Push/realtime events must not start the service or launch the game.
+- `app/src/main/java/com/arc/app/feature/friendmatch/navigation/`: feature route constants/arguments; register them in the existing `app/src/main/java/com/arc/app/navigation/ArcAppShell.kt` and apply the guards in §7.
+- `app/src/main/java/com/arc/app/core/config/FriendMatchRemoteConfigKeys.kt` and `app/src/main/res/raw/friend_match_remote_config_defaults.json`: provider-neutral config keys and safe defaults.
 
-This Wave 1 change establishes the contract/config/CI boundaries; it does not add Friend Match tables, RPC implementations, Edge Functions, or feature screens.
+Tests mirror the feature packages under `app/src/test/java/com/arc/app/feature/friendmatch/`: `domain/` for rules/state, `data/` for DTO/repository contracts, `ui/` for Compose behavior, `overlay/` for permission/privacy behavior, `service/` for lifecycle/launch behavior, and `navigation/` for route/membership guards. Keep these JVM/Robolectric tests in the existing `:app` module; do not create a parallel Android root or module for Friend Match.
+
+- `supabase/migrations/<14-digit-timestamp>_friend_match_<slice>.sql`: ordered schema, constraints, indexes, RLS/grants, transactional RPCs, and expiry changes. Keep schema/RPC/security slices in timestamp order; never add service credentials or secrets.
+- `supabase/functions/friend-match-notifications/index.ts`: server-only notification dispatcher when the approved push implementation uses Supabase Edge Functions. Provider keys belong in Supabase secrets, never in the repo or APK.
+- `supabase/tests/friend_match_rls.sql`, `supabase/tests/friend_match_rpc.sql`, `supabase/tests/friend_match_concurrency.sql`, and `supabase/tests/friend_match_expiry.sql`: cross-user access/secret tests, RPC contract tests, concurrency tests, and expiry/timeout tests.
+
+These paths are frozen for the implementation waves. This Wave 1 change establishes contract/config/CI boundaries; it does not add Friend Match tables, RPC implementations, Edge Functions, or feature screens. The Kotlin/Compose + Supabase stack itself remains provisional pending Open Question 5.
 
 ## 1. Wire conventions and authorization
 

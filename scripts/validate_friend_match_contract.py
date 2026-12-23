@@ -103,7 +103,7 @@ def validate_contract() -> None:
         "## 9. Remote-config key contract",
         "## 11. Linear task-to-issue mapping",
     ]
-    required_sections.append("### Provisional Android and Supabase file boundaries")
+    required_sections.append("### Frozen Android and Supabase file boundaries")
     for section in required_sections:
         if section not in text:
             fail(f"contract missing section: {section}")
@@ -129,6 +129,12 @@ def validate_contract() -> None:
         "arc://friend-match/sessions/{session_id}",
         "OverlaySurface",
         "OverlayPanel",
+        "app/src/main/java/com/arc/app/feature/friendmatch/ui/",
+        "app/src/main/java/com/arc/app/feature/friendmatch/service/",
+        "app/src/test/java/com/arc/app/feature/friendmatch/",
+        "supabase/migrations/<14-digit-timestamp>_friend_match_<slice>.sql",
+        "supabase/functions/friend-match-notifications/index.ts",
+        "supabase/tests/friend_match_rls.sql",
     ):
         if marker not in text:
             fail(f"contract missing required route/state marker: {marker}")
