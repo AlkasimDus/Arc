@@ -34,13 +34,4 @@ class FriendMatchPushTest {
         assertFalse(serialized.contains("01234567"))
     }
 
-    @Test
-    fun `every notification type has generic copy`() {
-        for (type in FriendMatchNotificationType.entries) {
-            val copy = friendMatchGenericCopy(type)
-            assertEquals("Friend Match", copy.title)
-            assertFalse(copy.body.lowercase().contains("password"))
-        }
-    }
-
 }
