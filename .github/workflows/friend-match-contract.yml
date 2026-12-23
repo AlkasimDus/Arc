@@ -182,6 +182,31 @@ jobs:
           fi
           exit "$rc"
 
+      - name: Emit compact Android diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          python3 - <<'PY'
+          import glob, re, pathlib
+          seen = set()
+          lines = []
+          for path in sorted(glob.glob('arc-build-evidence/gradle-*.txt')):
+              for raw in pathlib.Path(path).read_text(errors='replace').splitlines():
+                  line = raw.strip()
+                  if not line:
+                      continue
+                  if re.search(r'(^e: |^w: |FAILED|error:|Compilation error|Unresolved reference|Type mismatch|Cannot access|Lint found|lintDebug failed|compileDebugUnitTestKotlin failed|testDebugUnitTest failed|Execution failed for task)', line):
+                      key = re.sub(r'\s+', ' ', line)[:240]
+                      if key not in seen:
+                          seen.add(key)
+                          lines.append((path, key))
+          for path, line in lines[:24]:
+              safe = line.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f'::error title=Android diagnostic ({pathlib.Path(path).name})::{safe[:400]}')
+          print(f'::notice title=Android diagnostics::emitted {len(lines)} unique lines')
+          PY
+
       - name: Enforce Android check outcomes
         if: always()
         env:
