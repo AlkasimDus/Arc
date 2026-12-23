@@ -16,6 +16,10 @@ data class ChatVoiceUi(
     val isPlaying: Boolean = false,
     /** Playback failed; the play control remains available as an inline retry. */
     val playbackFailed: Boolean = false,
+    /** Typed playback failure, retained for retry/reporting instead of opaque DOWNLOAD_FAILED. */
+    val playbackFailureReason: String? = null,
+    /** A temporary media URL expired or the audio is no longer available. */
+    val isUnavailable: Boolean = false,
 )
 
 /** Local send lifecycle; it never implies server delivery until [VoiceSendState.Sent]. */
@@ -113,6 +117,11 @@ data class ChatThreadUiState(
     /** Voice queue/send state keyed by the immutable client message UUID. */
     val voiceSendStates: Map<String, VoiceSendState> = emptyMap(),
     val inputText: String = "",
+    /** Mic is enabled only after auth and active-conversation membership resolve. */
+    val canRecordVoice: Boolean = false,
+    /** A locally retained recording needs an explicit retry of its queue handoff. */
+    val voiceHandoffRetryAvailable: Boolean = false,
+    val voiceHandoffRetrying: Boolean = false,
     /** Recording strip visible (SCR-23) — replaces the input row. */
     val isRecording: Boolean = false,
     val recordSeconds: Int = 0,
@@ -154,6 +163,7 @@ sealed interface ChatThreadIntent {
     data object CancelRecording : ChatThreadIntent
     data object LockRecording : ChatThreadIntent
     data object SendRecording : ChatThreadIntent
+    data object RetryVoiceHandoff : ChatThreadIntent
 
     // ── Phase 4 wiring ──
     /** Older-history page (FR-CH-02) — fired when the list is at the top. */

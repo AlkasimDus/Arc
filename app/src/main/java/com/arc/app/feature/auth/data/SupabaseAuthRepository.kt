@@ -10,6 +10,7 @@ import io.github.jan.supabase.auth.exception.AuthErrorCode
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.exception.AuthWeakPasswordException
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.StateFlow
 import java.io.IOException
@@ -47,6 +48,17 @@ class SupabaseAuthRepository(
         }
 
     override suspend fun signOut(): AuthResult<Unit> {
+        // Best-effort unlink before clearing the session: push_tokens RLS
+        // permits deletion of the caller's rows only. Local sign-out always
+        // follows, even when the device is offline.
+        runCatching {
+            val userId = supabase.auth.currentUserOrNull()?.id
+            if (userId != null) {
+                supabase.from("push_tokens").delete {
+                    filter { eq("user_id", userId) }
+                }
+            }
+        }
         return when (val result = guard { supabase.auth.signOut(SignOutScope.GLOBAL) }) {
             is AuthResult.Success -> result
             // Network/HTTP failure must not strand the user inside the app:
