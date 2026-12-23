@@ -107,7 +107,9 @@ class FriendMatchGuardsTest {
         val open = RoomListingCardUi(listingId = uuid, status = ListingStatusUi.OPEN)
         assertTrue(guardListingAvailability(open, "user-1") is RouteAccess.Allowed)
         assertEquals(RouteAccess.GenericUnavailable, guardListingAvailability(open.copy(status = ListingStatusUi.CLAIMED), "user-1"))
-        assertEquals(RouteAccess.GenericUnavailable, guardListingAvailability(open, "stranger"))
+        // Open listings are joinable by any authenticated player; membership is checked on the session.
+        assertTrue(guardListingAvailability(open, "stranger") is RouteAccess.Allowed)
+        assertEquals(RouteAccess.GenericUnavailable, guardListingAvailability(open, ""))
     }
 
     @Test

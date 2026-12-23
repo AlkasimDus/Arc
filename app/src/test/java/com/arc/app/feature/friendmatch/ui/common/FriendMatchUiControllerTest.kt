@@ -47,6 +47,7 @@ class FriendMatchUiControllerTest {
         assertEquals("l1", join.listingId)
         assertEquals("join-key-1", join.idempotencyKey)
         assertEquals("s1", controller.uiState.value.activeSession?.sessionId)
+        controller.onIntent(FriendMatchIntent.CreateRoom(CreateRoomIntent.SetPlatformConfirmed(true)))
         controller.onIntent(FriendMatchIntent.CreateRoom(CreateRoomIntent.Submit("create-key-1")))
         val create = gateway.calls.filterIsInstance<FriendMatchRequest.CreateListing>().single()
         assertEquals("create-key-1", create.input.idempotencyKey)
@@ -62,7 +63,7 @@ class FriendMatchUiControllerTest {
             )
         }
         val controller = DefaultFriendMatchUiController(gateway, scope)
-        controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.Load))
+        controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.Join("l1", "join-key")))
         val failure = controller.uiState.value.rooms.inlineFailure
         assertTrue(failure is FriendMatchFailure.Rpc)
         assertEquals(FriendMatchErrorCode.ROOM_EXPIRED, (failure as FriendMatchFailure.Rpc).error.code)

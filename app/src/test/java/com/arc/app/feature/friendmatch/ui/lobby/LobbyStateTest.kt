@@ -164,7 +164,7 @@ class MatchLobbyContentTest {
                 )
             }
         }
-        compose.onNodeWithText("BO3 · DREAM_TEAM · Game 1 of 3").assertExists()
+        compose.onNodeWithText("BO3 · DREAM TEAM · Game 1 of 3").assertExists()
         compose.onNodeWithContentDescription("Ready check status").assertExists()
         compose.onNodeWithContentDescription("Mark yourself ready to play").performClick()
         assertTrue(intents.any { it is LobbyIntent.SetReady && it.ready })

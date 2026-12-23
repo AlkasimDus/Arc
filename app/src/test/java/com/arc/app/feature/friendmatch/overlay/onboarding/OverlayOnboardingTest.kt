@@ -43,8 +43,11 @@ class OverlayOnboardingTest {
 
     @Test
     fun `revocation detected on settings return uses manual fallback`() {
-        val denied = OverlayOnboardingUiState(permissionStatus = OverlayPermissionStatus.DENIED)
-        val revoked = reduceOverlayOnboarding(denied, OverlayOnboardingIntent.RefreshPermission, false)
+        val previouslyGranted = OverlayOnboardingUiState(
+            permissionStatus = OverlayPermissionStatus.GRANTED,
+            permissionCheckedOnReturn = true,
+        )
+        val revoked = reduceOverlayOnboarding(previouslyGranted, OverlayOnboardingIntent.RefreshPermission, false)
         assertEquals(OverlayPermissionStatus.REVOKED, revoked.permissionStatus)
         assertEquals(JoinMethodUi.MANUAL, revoked.joinMethod)
     }

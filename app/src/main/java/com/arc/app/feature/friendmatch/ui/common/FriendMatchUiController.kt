@@ -55,7 +55,18 @@ fun reduceFriendMatchUi(state: FriendMatchUiState, intent: FriendMatchIntent): F
     is FriendMatchIntent.Rooms -> state.copy(rooms = reduceRoomBoard(state.rooms, intent.intent))
     is FriendMatchIntent.CreateRoom -> state.copy(createRoom = reduceCreateRoom(state.createRoom, intent.intent))
     is FriendMatchIntent.Requests -> state.copy(requests = reduceRequests(state.requests, intent.intent))
-    is FriendMatchIntent.Lobby -> state.copy(lobby = reduceLobby(state.lobby, intent.intent))
+    is FriendMatchIntent.Lobby -> {
+        val clearSecrets = when (intent.intent) {
+            LobbyIntent.Backgrounded, LobbyIntent.AutoHideCode,
+            is LobbyIntent.OpenSession, is LobbyIntent.Leave, is LobbyIntent.Close -> true
+            else -> false
+        }
+        state.copy(
+            lobby = reduceLobby(state.lobby, intent.intent),
+            // Secrets are memory only: clear on background, auto-hide, or session end.
+            overlaySecrets = if (clearSecrets) OverlaySecretMemory() else state.overlaySecrets,
+        )
+    }
     is FriendMatchIntent.History -> state.copy(history = reduceHistory(state.history, intent.intent))
     is FriendMatchIntent.Stats -> state.copy(stats = reduceStats(state.stats, intent.intent))
     is FriendMatchIntent.OpenHeadToHead -> state.copy(

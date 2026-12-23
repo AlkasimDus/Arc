@@ -85,7 +85,8 @@ object FriendMatchDeepLinks {
         val slash = authorityAndPath.indexOf('/')
         val host = if (slash < 0) authorityAndPath else authorityAndPath.take(slash)
         val path = if (slash < 0) "" else authorityAndPath.drop(slash + 1)
-        val query = if (queryStart in 0 until bodyEnd) rest.substring(queryStart + 1, bodyEnd) else ""
+        val queryEnd = fragmentStart.takeIf { it > queryStart } ?: rest.length
+        val query = if (queryStart >= 0) rest.substring(queryStart + 1, queryEnd) else ""
         val fragment = if (fragmentStart >= 0) rest.drop(fragmentStart + 1) else ""
         return ParsedLink(scheme, host, path.split('/').filter { it.isNotEmpty() }, query, fragment)
     }

@@ -96,7 +96,8 @@ class OverlayWidgetStateMachineTest {
 
     @Test
     fun `reveal auto hides after 30 seconds and end session needs confirmation`() {
-        val (panel, _) = reduceOverlay(active, OverlaySecretMemory(), OverlayAction.START_SERVICE, config, true, true, 1000L)
+        val (bubble, _) = reduceOverlay(active, OverlaySecretMemory(), OverlayAction.START_SERVICE, config, true, true, 1000L)
+        val (panel, _) = reduceOverlay(bubble, OverlaySecretMemory(), OverlayAction.EXPAND, config, true, true, 1500L)
         val serverActions = mutableListOf<OverlayAction>()
         val (revealed, secrets) = reduceOverlay(
             panel, OverlaySecretMemory(), OverlayAction.REVEAL_CODE, config, true, true, 10_000L,
