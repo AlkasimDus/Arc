@@ -237,4 +237,9 @@
     <string name="fm_overlay_game_failed">Couldn\'t open eFootball</string>
     <string name="fm_overlay_open_arc">Open Arc</string>
     <string name="fm_overlay_hide">Hide</string>
+
+    <!-- Friend Match board (ARC-31) -->
+    <string name="fm_board_expired">Expired</string>
+    <string name="fm_board_expires_minutes">Expires in %1$d min</string>
+    <string name="fm_board_expires_soon">Expires in under a minute</string>
 </resources>
