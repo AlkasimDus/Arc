@@ -76,9 +76,16 @@ class ArcShellTest {
     }
 
     @Test
-    fun tappingFriendliesOpensItsEmptyState() {
+    fun tappingFriendliesOpensFriendMatchHubDirectly() {
         setShell()
         compose.onNodeWithText("Friendlies").performClick()
-        compose.onNodeWithText("No open matches").assertExists()
+        compose.onNodeWithText("Create room").assertExists()
+        compose.onNodeWithText("Find match").assertExists()
+        compose.onNodeWithText("Rooms").assertExists()
+        compose.onNodeWithText("Match requests").assertExists()
+        compose.onNodeWithText("Friends").assertExists()
+        compose.onNodeWithText("My matches").assertExists()
+        compose.onNodeWithText("No open matches").assertDoesNotExist()
+        compose.onNodeWithText("Friend Match (1v1 eFootball)").assertDoesNotExist()
     }
 }
