@@ -125,4 +125,16 @@ class PushRoutingContractTest {
         assertTrue(contract.contains("notification links route through these same guards"))
         assertTrue(contract.contains("never put a room code, password, push token, auth token, or private payload in a path/query"))
     }
+
+    @Test
+    fun `notification entity types and secret-free log hygiene stay frozen`() {
+        val contract = normalizedContract
+        // Frozen PushEntityType discriminator set (§2) — every notification
+        // matrix row must route through one of these four entity kinds.
+        assertTrue(contract.contains("`listing`, `request`, `session`, `friend_request`"))
+        // §10 abuse/privacy invariant: room secrets are banned from push,
+        // deep links AND logs — not just the payload shape.
+        assertTrue(contract.contains("room secret in push/deep link/log"))
+        assertTrue(contract.contains("push tokens are private device data"))
+    }
 }

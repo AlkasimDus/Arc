@@ -76,4 +76,16 @@ class ManifestPrivacyAuditTest {
             offenders.isEmpty(),
         )
     }
+
+    @Test
+    fun `overlay audit doc pins window flags and revocation fallback`() {
+        // Runtime lifecycle tests are blocked on ARC-28/32/33, so pin the
+        // audit doc itself: the tripwire above forces whoever adds overlay
+        // code to keep these requirements (and this test) in sync.
+        val audit = FriendMatchRepoFiles.file("docs/security/overlay-audit.md").readText()
+        assertTrue(audit.contains("FLAG_SECURE is not absolute"))
+        assertTrue(audit.contains("defense-in-depth"))
+        assertTrue(audit.contains("filterTouchesWhenObscured = true"))
+        assertTrue(audit.contains("Permission revoked mid-session"))
+    }
 }

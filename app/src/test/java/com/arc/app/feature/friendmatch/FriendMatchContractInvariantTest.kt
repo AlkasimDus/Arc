@@ -111,4 +111,19 @@ class FriendMatchContractInvariantTest {
         assertFalse("kill switch must fail closed", keys.contains("DEFAULT_OVERLAY_KILL_SWITCH = false"))
         assertFalse(keys.contains("DEFAULT_OVERLAY_ENABLED = true"))
     }
+
+    @Test
+    fun `realtime and caller scoped surfaces stay isolated`() {
+        // Zero realtime secret leaks (§6) and per-caller privacy of
+        // history/stats/friends/reports (§3) — cross-user isolation for the
+        // games/stats/blocks/notifications surfaces, pinned at contract level
+        // until runtime probes land with the schema (ARC-26/19/22).
+        assertTrue(contract.contains("realtime updates communicate state and timestamps only"))
+        assertTrue(contract.contains("history is private to the caller"))
+        assertTrue(contract.contains("push tokens are private device data"))
+        assertTrue(contract.contains("`fm_register_push_token` never echoes the token"))
+        assertTrue(contract.contains("visible only to the other participant and moderators"))
+        assertTrue(contract.contains("friend dtos never reveal a block or report record"))
+        assertTrue(contract.contains("the caller receives only friend requests addressed to them and their own sent requests"))
+    }
 }
