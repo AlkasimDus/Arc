@@ -167,9 +167,9 @@ class MatchLobbyContentTest {
         compose.onNodeWithText("BO3 · DREAM TEAM · Game 1 of 3").assertExists()
         compose.onNodeWithContentDescription("Ready check status").assertExists()
         compose.onNodeWithContentDescription("Mark yourself ready to play").performClick()
-        assertTrue(intents.any { it is LobbyIntent.SetReady && it.ready })
+        compose.waitUntil { intents.any { it is LobbyIntent.SetReady && it.ready } }
         compose.onNodeWithText("Ready when you are").performClick()
-        assertTrue(intents.any { it is LobbyIntent.QuickChatSelected })
+        compose.waitUntil { intents.any { it is LobbyIntent.QuickChatSelected } }
     }
 
     @Test
@@ -201,7 +201,7 @@ class MatchLobbyContentTest {
         }
         compose.onNodeWithText("•••• ••••").assertExists()
         compose.onNodeWithText("Reveal code").performClick()
-        assertTrue(intents.any { it is LobbyIntent.RevealCode })
+        compose.waitUntil { intents.any { it is LobbyIntent.RevealCode } }
         compose.onNodeWithText("I'm in the room").assertExists()
     }
 }

@@ -119,12 +119,12 @@ class RoomBoardContentTest {
         }
         compose.onNodeWithText("BO3").assertExists()
         compose.onNodeWithText("BO5").performClick()
-        assertTrue(intents.any { it is RoomBoardIntent.SetFormat && it.format == SeriesFormatUi.BO5 })
+        compose.waitUntil { intents.any { it is RoomBoardIntent.SetFormat && it.format == SeriesFormatUi.BO5 } }
         compose.onNodeWithText("KatsinaHost").assertExists()
         compose.onNodeWithText("EFOOTBALL_ANDROID · BO3 · DREAM_TEAM").assertExists()
         compose.onNodeWithText("Time left (estimate): 13:30").assertExists()
         compose.onNodeWithContentDescription("Join KatsinaHost's room").performClick()
-        assertEquals(listOf("listing-1"), joined)
+        compose.waitUntil { joined == listOf("listing-1") }
         // Room board DTO has no room_code/room_password fields at all.
         compose.onNodeWithText("room_code").assertDoesNotExist()
         compose.onNodeWithText("room_password").assertDoesNotExist()
@@ -147,6 +147,6 @@ class RoomBoardContentTest {
         }
         compose.onNodeWithText("No open rooms").assertExists()
         compose.onNodeWithText("Create room").performClick()
-        assertTrue(created)
+        compose.waitUntil { created }
     }
 }
