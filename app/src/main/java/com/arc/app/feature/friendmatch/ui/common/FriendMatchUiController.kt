@@ -216,7 +216,7 @@ private fun applyServerError(
     ServerOperation.CANCEL_REQUEST,
     ServerOperation.RESPOND_FRIEND_REQUEST -> state.copy(requests = reduceRequests(state.requests, RequestsIntent.ActionFailed(failure)))
     else -> when (operation) {
-        ServerOperation.GET_HISTORY -> state.copy(history = reduceHistory(state.history, HistoryIntent.Failed(failure)))
+        ServerOperation.GET_MY_HISTORY -> state.copy(history = reduceHistory(state.history, HistoryIntent.Failed(failure)))
         ServerOperation.GET_MY_STATS -> state.copy(stats = reduceStats(state.stats, StatsIntent.Failed(failure)))
         ServerOperation.GET_HEAD_TO_HEAD -> state.copy(headToHead = state.headToHead.copy(isLoading = false, failure = failure))
         ServerOperation.LIST_FRIENDS_AND_REQUESTS,
