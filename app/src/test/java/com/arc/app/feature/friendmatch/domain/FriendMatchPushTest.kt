@@ -31,6 +31,25 @@ class FriendMatchPushTest {
     }
 
     @Test
+    fun `payload is secret free and carries only routing plus generic copy`() {
+        val payload = FriendMatchPushPayload.build(
+            notificationId = notification,
+            recipientId = recipient,
+            type = FriendMatchNotificationType.IN_GAME_REMINDER,
+            entityType = FriendMatchPushEntityType.SESSION,
+            entityId = session,
+            stateTransition = "host_code_reminder_60s",
+        )
+        assertEquals("arc://friend-match/sessions/$session", payload.deepLink)
+        assertEquals("Friend Match", payload.title)
+        assertEquals("Your match is still waiting. Open the lobby when ready.", payload.body)
+        val serialized = payload.toString().lowercase()
+        assertFalse(serialized.contains("password"))
+        assertFalse(serialized.contains("room_code"))
+        assertFalse(serialized.contains("01234567"))
+    }
+
+    @Test
     fun `every notification type has generic copy`() {
         for (type in FriendMatchNotificationType.entries) {
             val copy = friendMatchGenericCopy(type)
