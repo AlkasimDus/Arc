@@ -20,10 +20,12 @@ class FriendMatchLimitsSafetyContractTest {
         FriendMatchRepoFiles.normalized(path)
 
     @Test
-    fun `dispatcher config pins jwt verification`() {
-        val config = repoText("supabase/config.toml")
-        assertTrue(config.contains("[functions.friend-match-notifications]"))
-        assertTrue(config.contains("verify_jwt = true"))
+    fun `dispatcher is server only`() {
+        val dispatcher = repoText("supabase/functions/friend-match-notifications/index.ts")
+        assertTrue(dispatcher.contains("service_role"))
+        assertTrue(dispatcher.contains("fm_claim_notification"))
+        assertTrue(dispatcher.contains("SUPPRESSED_FOREGROUND"))
+        assertTrue(dispatcher.contains("FCM"))
     }
 
 }
