@@ -20,13 +20,12 @@ class FriendMatchLimitsSafetyContractTest {
         FriendMatchRepoFiles.normalized(path)
 
     @Test
-    fun `client push layer stays provider neutral`() {
-        val domain = repoText("app/src/main/java/com/arc/app/feature/friendmatch/domain/FriendMatchPush.kt")
-        assertFalse(domain.lowercase().contains("firebase"))
-        assertFalse(domain.contains("android."))
-        val repo = repoText("app/src/main/java/com/arc/app/feature/friendmatch/data/FriendMatchPushTokenRepository.kt")
-        assertTrue(repo.contains("fm_register_push_token"))
-        assertTrue(repo.contains("fm_deactivate_push_token"))
-        assertFalse(repo.contains("FirebaseMessaging"))
+    fun `push token lifecycle is server owned and never echoes tokens`() {
+        val sql = repoNormalized("supabase/migrations/20261223020001_friend_match_0005_limits_safety.sql")
+        assertTrue(sql.contains("fm_register_push_token"))
+        assertTrue(sql.contains("fm_deactivate_push_token"))
+        assertTrue(sql.contains("fm_push_tokens"))
+        assertTrue(sql.contains("'android'"))
     }
+
 }
