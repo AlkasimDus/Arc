@@ -304,12 +304,21 @@ BEGIN
   IF NOT FOUND THEN RETURN NULL; END IF;
   IF v_s.expires_at IS NULL OR v_s.expires_at > now() THEN RETURN v_s; END IF;
   IF v_s.status IN ('COMPLETED', 'CANCELED', 'EXPIRED', 'DISPUTED') THEN
-    RETURN v_s; -- DISPUTED has no automatic timeout (§6).
+    -- Already terminal: sweep any lingering secret for CANCELED/EXPIRED
+    -- sessions so dead secrets never linger (defense in depth; the
+    -- transition sites already delete, see below). DISPUTED is not
+    -- terminal and has no automatic timeout (§6).
+    IF v_s.status IN ('CANCELED', 'EXPIRED') THEN
+      DELETE FROM public.game_secrets WHERE session_id = p_session_id;
+    END IF;
+    RETURN v_s;
   END IF;
   IF v_s.status IN ('READY_CHECK', 'CODE_EXCHANGE', 'NEXT_GAME_READY') THEN
     UPDATE public.fm_sessions
        SET status = 'EXPIRED', expires_at = now(), updated_at = now()
      WHERE session_id = p_session_id RETURNING * INTO v_s;
+    -- Session is dead: drop its secrets immediately.
+    DELETE FROM public.game_secrets WHERE session_id = p_session_id;
     RETURN v_s;
   END IF;
   -- IN_GAME / RESULT_PENDING: void the current attempt and retry the
@@ -1013,8 +1022,11 @@ BEGIN
   IF v_s.host_id <> auth.uid() AND v_s.joiner_id <> auth.uid() THEN
     RETURN public.fm_err('NOT_PARTICIPANT', 'This session is unavailable.');
   END IF;
-  IF v_s.status = 'EXPIRED' THEN
-    RETURN public.fm_err('INVALID_STATE', 'This session has expired.');
+  -- Terminal sessions never reveal a code, regardless of whether a
+  -- secret row somehow still exists ('ABANDONED' is reserved for
+  -- future terminal states and guarded here defensively).
+  IF v_s.status IN ('CANCELED', 'COMPLETED', 'ABANDONED', 'EXPIRED') THEN
+    RETURN public.fm_err('INVALID_STATE', 'This session has ended.');
   END IF;
   IF p_game_no IS NULL OR p_game_no <> v_s.current_game_no
      OR p_game_no < 1 OR p_game_no > v_s.max_games THEN
