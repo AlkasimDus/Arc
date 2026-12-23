@@ -8,9 +8,13 @@
 --
 -- Covers, standalone of Agent 2's core RPCs: fm_rate_limit_guard
 -- boundaries, fm_block_user / fm_unblock_user (bidirectional, BLOCKED
--- helper), fm_report_user (FAKE_RESULT intake, category validation,
--- abuse cooldown), and fm_register_push_token / fm_deactivate_push_token
--- (rotation, no token echo, owner-only deactivation).
+-- helper, canonical public.blocks shadow when present), fm_report_user
+-- (FAKE_RESULT intake, category validation, abuse cooldown, canonical
+-- public.reports shadow when present), and fm_register_push_token /
+-- fm_deactivate_push_token (rotation, no token echo, owner-only
+-- deactivation, canonical public.push_tokens sync when present).
+-- Also asserts the rate-limit wrappers stay inert when Agent 2's RPCs
+-- have not landed yet (no *_impl functions are created).
 --
 -- Run (after prerequisites exist):
 --   psql "$NONPROD_DATABASE_URL" -v ON_ERROR_STOP=1 \
@@ -109,6 +113,20 @@ begin
     public.fm_is_blocked_between('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111'),
     'block visible from blocked side (bidirectional)');
   perform pg_temp.assert_true(
+    public.fm_blocked('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111'),
+    'fm_blocked() alias mirrors the bidirectional check');
+  perform pg_temp.assert_true(
+    public.fm_assert_not_blocked('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111')
+      ->'error'->>'code' = 'BLOCKED',
+    'fm_assert_not_blocked returns the generic BLOCKED envelope');
+  if to_regclass('public.blocks') is not null then
+    perform pg_temp.assert_true(
+      exists (select 1 from public.blocks
+               where blocker_id = '11111111-1111-4111-8111-111111111111'
+                 and blocked_id = '22222222-2222-4222-8222-222222222222'),
+      'canonical public.blocks row written when the table exists');
+  end if;
+  perform pg_temp.assert_true(
     not public.fm_is_blocked_between('11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333333'),
     'unrelated pair is not blocked');
   r := public.fm_unblock_user('22222222-2222-4222-8222-222222222222', gen_random_uuid());
@@ -164,6 +182,27 @@ begin
   perform pg_temp.act_as('authenticated', '11111111-1111-4111-8111-111111111111');
   r := public.fm_deactivate_push_token('aaaa1111-1111-4111-8111-111111111111', gen_random_uuid());
   perform pg_temp.assert_true((r->>'ok')::boolean, 'owner deactivation accepted');
+end $$;
+
+-- ── 6. Rate-limit wrappers are inert without Agent 2's RPCs ─────────────
+-- (When 20261223010004 has landed, the DO blocks rename the originals to
+-- *_impl and wrap them; here they must have created nothing.)
+do $$
+declare v_impls text;
+begin
+  select string_agg(p.proname, ', ') into v_impls
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname in ('fm_set_ready_impl', 'fm_get_game_code_impl',
+                       'fm_submit_result_impl', 'fm_confirm_result_impl',
+                       'fm_dispute_result_impl', 'fm_join_listing_impl',
+                       'fm_accept_request_impl');
+  perform pg_temp.assert_true(v_impls is null,
+    'no *_impl wrappers created before Agent 2 RPCs exist');
+  perform pg_temp.assert_true(
+    to_regclass('public.fm_code_reveal_audits') is not null
+      and to_regclass('public.fm_code_reveal_audit') is null,
+    'code-reveal audit table is the unified plural name only');
 end $$;
 
 rollback;

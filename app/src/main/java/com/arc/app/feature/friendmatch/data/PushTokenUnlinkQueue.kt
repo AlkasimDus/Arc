@@ -20,7 +20,7 @@ class PushTokenUnlinkQueue {
     private val entries = mutableListOf<PushTokenUnlinkEntry>()
 
     fun enqueue(userId: UUID, token: String) {
-        require(userId != null && token.isNotBlank()) { "user and token required" }
+        require(token.isNotBlank()) { "token required" }
         if (entries.none { it.userId == userId && it.token == token }) {
             entries += PushTokenUnlinkEntry(userId, token)
         }

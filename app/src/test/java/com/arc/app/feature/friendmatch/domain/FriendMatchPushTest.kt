@@ -1,6 +1,7 @@
 package com.arc.app.feature.friendmatch.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
@@ -71,9 +72,9 @@ class FriendMatchPushTest {
 
     @Test
     fun `foreground suppression only fires on the same entity`() {
-        assertEquals(true, shouldSuppressForForeground(session, session))
-        assertEquals(false, shouldSuppressForForeground(session, recipient))
-        assertEquals(false, shouldSuppressForForeground(session, null))
+        assertTrue(shouldSuppressForForeground(session, session))
+        assertFalse(shouldSuppressForForeground(session, recipient))
+        assertFalse(shouldSuppressForForeground(session, null))
     }
 
     @Test

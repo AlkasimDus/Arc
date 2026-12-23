@@ -155,12 +155,27 @@ Deno.serve(async (req) => {
     return json({ dispatched: false, reason: "duplicate", dedupe_key: payload.dedupe_key }, 200);
   }
 
-  const { data: tokens, error: tokenError } = await admin
+  // Active Friend Match tokens first; fall back to the canonical
+  // public.push_tokens store (Agent 2's 0001) when no fm_push_tokens
+  // rows exist for the recipient.
+  let tokens: Array<{ token: string }> | null = null;
+  const fmResult = await admin
     .from("fm_push_tokens")
     .select("token")
     .eq("user_id", recipient_id)
     .eq("is_active", true);
-  if (tokenError || !tokens?.length) {
+  if (!fmResult.error && fmResult.data?.length) {
+    tokens = fmResult.data as Array<{ token: string }>;
+  } else {
+    const canonical = await admin
+      .from("push_tokens")
+      .select("token")
+      .eq("user_id", recipient_id);
+    if (!canonical.error && canonical.data?.length) {
+      tokens = canonical.data as Array<{ token: string }>;
+    }
+  }
+  if (!tokens?.length) {
     await admin.from("fm_notification_deliveries").update({ status: "FAILED" })
       .eq("dedupe_key", payload.dedupe_key);
     return json({ dispatched: false, reason: "no_active_tokens" }, 200);
@@ -188,10 +203,12 @@ Deno.serve(async (req) => {
       }),
     });
     if (response.status === 404 || response.status === 410) {
-      // Provider says the token is invalid: deactivate it, never retry.
+      // Provider says the token is invalid: deactivate it in both
+      // stores, never retry.
       await admin.from("fm_push_tokens")
         .update({ is_active: false, deactivated_at: new Date().toISOString() })
         .eq("token", row.token);
+      await admin.from("push_tokens").delete().eq("token", row.token);
       continue;
     }
     if (!response.ok) {

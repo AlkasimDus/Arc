@@ -54,6 +54,30 @@ class FriendMatchLimitsSafetyContractTest {
     }
 
     @Test
+    fun `guard is actively invoked by rename wrappers for the five actions`() {
+        val sql = repoNormalized("supabase/migrations/20261223020001_friend_match_0005_limits_safety.sql")
+        // Each Agent 2 RPC is renamed to *_impl and re-created as a
+        // guard-first wrapper; impls are revoked from client roles.
+        for (fn in listOf("fm_set_ready", "fm_get_game_code", "fm_submit_result",
+                          "fm_confirm_result", "fm_dispute_result")) {
+            assertTrue("$fn wrapper missing", sql.contains("rename to ${fn}_impl"))
+            assertTrue("$fn impl grant lockdown missing", sql.contains("revoke all on function public.${fn}_impl"))
+        }
+        assertTrue(sql.contains("fm_rate_limit_guard(v_caller, 'tap_play', p_session_id)"))
+        assertTrue(sql.contains("fm_rate_limit_guard(v_caller, 'get_game_code', p_session_id)"))
+        assertTrue(sql.contains("fm_rate_limit_guard(v_caller, 'submit_result', p_session_id)"))
+        assertTrue(sql.contains("fm_rate_limit_guard(v_caller, 'confirm_result', p_session_id)"))
+        assertTrue(sql.contains("fm_rate_limit_guard(v_caller, 'dispute_result', p_session_id)"))
+    }
+
+    @Test
+    fun `code reveal audit table is the unified plural name`() {
+        val sql = repoText("supabase/migrations/20261223020001_friend_match_0005_limits_safety.sql")
+        assertTrue(sql.contains("public.fm_code_reveal_audits"))
+        assertFalse(Regex("fm_code_reveal_audit(?!s)").containsMatchIn(sql))
+    }
+
+    @Test
     fun `blocks are bidirectional and return the generic BLOCKED contract`() {
         val sql = repoNormalized("supabase/migrations/20261223020001_friend_match_0005_limits_safety.sql")
         assertTrue(sql.contains("fm_block_user"))
@@ -64,6 +88,32 @@ class FriendMatchLimitsSafetyContractTest {
         // fm_sessions table exists; discovery paths hide via the helper.
         assertTrue(sql.contains("'canceled'"))
         assertTrue(sql.contains("to_regclass('public.fm_sessions')"))
+    }
+
+    @Test
+    fun `blocks reconcile with the canonical public blocks store`() {
+        val sql = repoNormalized("supabase/migrations/20261223020001_friend_match_0005_limits_safety.sql")
+        assertTrue(sql.contains("fm_blocked"))
+        assertTrue(sql.contains("fm_assert_not_blocked"))
+        assertTrue(sql.contains("to_regclass('public.blocks')"))
+        assertTrue(sql.contains("insert into public.blocks"))
+        assertTrue(sql.contains("delete from public.blocks"))
+        // Canceled sessions lose their game_secrets so codes cannot be revealed.
+        assertTrue(sql.contains("delete from public.game_secrets"))
+        // Discovery hiding: RESTRICTIVE policy on fm_listings + join/accept wrappers.
+        assertTrue(sql.contains("fm_listings_hide_blocked"))
+        assertTrue(sql.contains("rename to fm_join_listing_impl"))
+        assertTrue(sql.contains("rename to fm_accept_request_impl"))
+    }
+
+    @Test
+    fun `reports and push tokens reconcile with canonical stores`() {
+        val sql = repoNormalized("supabase/migrations/20261223020001_friend_match_0005_limits_safety.sql")
+        assertTrue(sql.contains("to_regclass('public.reports')"))
+        assertTrue(sql.contains("insert into public.reports"))
+        assertTrue(sql.contains("to_regclass('public.push_tokens')"))
+        assertTrue(sql.contains("insert into public.push_tokens"))
+        assertTrue(sql.contains("'android'"))
     }
 
     @Test

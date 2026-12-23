@@ -3,37 +3,50 @@
 -- Contract: docs/contracts/friend-match.md v1 (sections 1-5, 10).
 --
 -- ORDERING: runs after Agent 2's core schema/RPC migration
--- 20261223010004 (and after 20261223000000). It is strictly additive and
--- defensive: every object uses IF NOT EXISTS / ON CONFLICT DO NOTHING, and
--- no Agent 2 table or fm_* RPC is redefined here. The only fm_* functions
--- defined by this slice are the ones Agent 3 owns per contract section 4:
+-- 20261223010004 (and after 20261222000000). It is strictly additive and
+-- defensive: every object uses IF NOT EXISTS / ON CONFLICT DO NOTHING,
+-- canonical-table writes are guarded on table/column existence and wrapped
+-- in exception blocks (best-effort shadow writes), and no pre-existing
+-- function body is edited in place -- Agent 2 RPCs are wrapped by rename
+-- (see "Rate-limit wrappers" below) only when their exact contract
+-- signatures already exist. The only fm_* functions defined outright by
+-- this slice are the ones Agent 3 owns per contract section 4:
 -- fm_block_user, fm_unblock_user, fm_report_user, fm_register_push_token,
--- fm_deactivate_push_token. Rate limiting for Agent 2's fm_set_ready
--- (tap_play), fm_get_game_code, fm_confirm_result and fm_dispute_result is
--- enforced server-side through public.fm_rate_limit_guard() (see the
--- "Agent 2 wiring" note below); this migration defines the limits, the
--- transactional guard, and the code-reveal audit table those RPCs call.
+-- fm_deactivate_push_token.
+--
+-- CANONICAL STORES (Agent 2's 0001 / baseline 001-004): public.blocks,
+-- public.reports and public.push_tokens remain the canonical stores.
+-- fm_block_user / fm_unblock_user write to public.blocks (guarded), and
+-- fm_is_blocked_between / fm_blocked() consult public.blocks first, then
+-- the Friend Match mirror public.fm_user_blocks. fm_report_user keeps
+-- full-fidelity Friend Match reports in public.fm_reports and shadows
+-- them into public.reports (category mapped onto the canonical reason
+-- set; the exact Friend Match category is preserved as a note prefix).
+-- fm_register_push_token / fm_deactivate_push_token likewise sync
+-- public.push_tokens (platform 'android', PK (user_id, token)). The
+-- fm_* mirrors exist so this slice still applies where 001-004 have not
+-- run; they are never the sole copy when the canonical tables exist.
+--
+-- RATE-LIMIT WRAPPERS: fm_set_ready (tap_play), fm_get_game_code
+-- (get_game_code), fm_submit_result (submit_result), fm_confirm_result
+-- (confirm_result) and fm_dispute_result (dispute_result) are renamed
+-- to *_impl and re-created as guard-first wrappers by the DO blocks at
+-- the end of this migration, only if their exact section-4 signatures
+-- already exist. fm_join_listing / fm_accept_request get the same
+-- treatment for blocked-pair rejection (generic BLOCKED). Until Agent
+-- 2's functions land the DO blocks are inert no-ops.
 --
 -- NOT APPLIED TO LIVE PRODUCTION. Apply and verify in a non-production
 -- environment first. No secrets or service-role keys belong in this file.
---
--- Agent 2 wiring (first statement of each listed RPC, after auth.uid()
--- and idempotency-replay checks so replays never consume budget):
---   fm_set_ready:      RETURN v_guard IF v_guard := public.fm_rate_limit_guard(v_caller, 'tap_play', p_session_id) IS NOT NULL;
---   fm_get_game_code:  same with 'get_game_code', p_session_id; also insert
---                      into public.fm_code_reveal_audit for distinct
---                      p_reveal_attempt_id values (replay = stored result).
---   fm_confirm_result: same with 'confirm_result', p_session_id.
---   fm_dispute_result: same with 'dispute_result', p_session_id.
--- fm_is_blocked_between(a, b) must gate listing/request discovery, join and
--- accept, and session reads: any hit returns the generic BLOCKED error,
--- never revealing which side blocked.
 --
 -- Privacy invariants: block/report/push tables have RLS enabled with no
 -- client policies and no client table grants. Only SECURITY DEFINER
 -- functions (owned by the migration role) touch them. Push tokens are never
 -- echoed by fm_register_push_token and never leave the server except via
 -- the friend-match-notifications dispatcher (verify_jwt = true).
+-- Blocking a user cancels in-flight sessions between the pair and
+-- deletes their public.game_secrets rows so canceled codes can never
+-- be revealed.
 
 BEGIN;
 
@@ -231,9 +244,9 @@ $$;
 
 -- Audit table for distinct fm_get_game_code reveal attempts (contract
 -- section 4: every distinct p_reveal_attempt_id is audited/rate-limited;
--- a repeated id is idempotent for the same caller). fm_get_game_code
--- (Agent 2) inserts here after the fm_rate_limit_guard check.
-CREATE TABLE IF NOT EXISTS public.fm_code_reveal_audit (
+-- a repeated id is idempotent for the same caller). The fm_get_game_code
+-- wrapper checks this table for replays; the impl inserts here.
+CREATE TABLE IF NOT EXISTS public.fm_code_reveal_audits (
   user_id uuid NOT NULL,
   session_id uuid NOT NULL,
   game_no smallint NOT NULL,
@@ -242,8 +255,8 @@ CREATE TABLE IF NOT EXISTS public.fm_code_reveal_audit (
   PRIMARY KEY (user_id, reveal_attempt_id)
 );
 
-CREATE INDEX IF NOT EXISTS fm_code_reveal_audit_session_idx
-  ON public.fm_code_reveal_audit (session_id, game_no, created_at DESC);
+CREATE INDEX IF NOT EXISTS fm_code_reveal_audits_session_idx
+  ON public.fm_code_reveal_audits (session_id, game_no, created_at DESC);
 
 -- ---------------------------------------------------------------------------
 -- Blocks (contract sections 4-5). Bidirectional: a block in either
@@ -267,15 +280,64 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_blocked boolean;
 BEGIN
   IF p_a IS NULL OR p_b IS NULL OR p_a = p_b THEN
     RETURN false;
+  END IF;
+  -- Canonical store first (Agent 2's 0001): public.blocks. Dynamic SQL
+  -- so this function still creates when 001-004 have not run. The
+  -- fm_user_blocks mirror below covers that case and any shadow miss.
+  IF to_regclass('public.blocks') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'blocks'
+                    AND column_name = 'blocker_id')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'blocks'
+                    AND column_name = 'blocked_id') THEN
+    EXECUTE 'SELECT EXISTS(SELECT 1 FROM public.blocks
+              WHERE (blocker_id = $1 AND blocked_id = $2)
+                 OR (blocker_id = $2 AND blocked_id = $1))'
+      INTO v_blocked USING p_a, p_b;
+    IF v_blocked THEN
+      RETURN true;
+    END IF;
   END IF;
   RETURN EXISTS (
     SELECT 1 FROM public.fm_user_blocks
      WHERE (blocker_id = p_a AND blocked_id = p_b)
         OR (blocker_id = p_b AND blocked_id = p_a)
   );
+END;
+$$;
+
+-- Canonical alias used by discovery/join paths (Agent 2's 0001 naming).
+-- Service-role only: probing arbitrary pairs would leak block state.
+CREATE OR REPLACE FUNCTION public.fm_blocked(p_a uuid, p_b uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  RETURN public.fm_is_blocked_between(p_a, p_b);
+END;
+$$;
+
+-- Returns the generic BLOCKED error envelope when the pair is blocked in
+-- either direction, else NULL. Never reveals which side blocked.
+CREATE OR REPLACE FUNCTION public.fm_assert_not_blocked(p_caller uuid, p_other uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF public.fm_is_blocked_between(p_caller, p_other) THEN
+    RETURN public.fm_err('BLOCKED', 'This match is unavailable.');
+  END IF;
+  RETURN NULL;
 END;
 $$;
 
@@ -307,6 +369,7 @@ DECLARE
   v_stored jsonb;
   v_guard jsonb;
   v_result jsonb;
+  v_canceled uuid[];
 BEGIN
   IF v_caller IS NULL OR p_idempotency_key IS NULL THEN
     RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
@@ -332,15 +395,36 @@ BEGIN
     RETURN v_guard;
   END IF;
 
+  -- Canonical store (Agent 2's 0001). Best-effort: an FK miss against
+  -- profiles must not fail the block; the fm_user_blocks mirror below
+  -- still records it. Dynamic SQL so this creates before 001-004 run.
+  BEGIN
+    IF to_regclass('public.blocks') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'blocks'
+                      AND column_name = 'blocker_id')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'blocks'
+                      AND column_name = 'blocked_id') THEN
+      EXECUTE 'INSERT INTO public.blocks (blocker_id, blocked_id) VALUES ($1, $2)
+               ON CONFLICT (blocker_id, blocked_id) DO NOTHING'
+        USING v_caller, p_user_id;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
   INSERT INTO public.fm_user_blocks (blocker_id, blocked_id)
   VALUES (v_caller, p_user_id)
   ON CONFLICT (blocker_id, blocked_id) DO NOTHING;
 
   -- Cancellation: end any in-flight session between the pair (both
-  -- directions). Guarded on the Agent 2 fm_sessions shape observed in
-  -- supabase/tests (host_id / joiner_id / status); a no-op until that
-  -- table lands. Open listings/requests are hidden, not closed, via
-  -- fm_is_blocked_between in discovery paths.
+  -- directions) and delete its game_secrets rows, so a canceled
+  -- session's codes can never be revealed. Guarded on the Agent 2
+  -- fm_sessions shape observed in supabase/tests (host_id / joiner_id /
+  -- status); a no-op until that table lands. Open listings/requests
+  -- are hidden, not closed, via fm_is_blocked_between in discovery
+  -- paths.
   IF to_regclass('public.fm_sessions') IS NOT NULL
      AND EXISTS (SELECT 1 FROM information_schema.columns
                   WHERE table_schema = 'public' AND table_name = 'fm_sessions'
@@ -350,12 +434,26 @@ BEGIN
                     AND column_name = 'joiner_id')
      AND EXISTS (SELECT 1 FROM information_schema.columns
                   WHERE table_schema = 'public' AND table_name = 'fm_sessions'
-                    AND column_name = 'status') THEN
-    EXECUTE 'UPDATE public.fm_sessions SET status = ''CANCELED''
+                    AND column_name = 'status')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_sessions'
+                    AND column_name = 'session_id') THEN
+    EXECUTE 'SELECT array_agg(session_id) FROM public.fm_sessions
               WHERE ((host_id = $1 AND joiner_id = $2)
                   OR (host_id = $2 AND joiner_id = $1))
                 AND status NOT IN (''COMPLETED'', ''CANCELED'', ''EXPIRED'')'
-      USING v_caller, p_user_id;
+      INTO v_canceled USING v_caller, p_user_id;
+    IF v_canceled IS NOT NULL THEN
+      EXECUTE 'UPDATE public.fm_sessions SET status = ''CANCELED''
+                WHERE session_id = ANY($1)' USING v_canceled;
+      IF to_regclass('public.game_secrets') IS NOT NULL
+         AND EXISTS (SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public' AND table_name = 'game_secrets'
+                        AND column_name = 'session_id') THEN
+        EXECUTE 'DELETE FROM public.game_secrets WHERE session_id = ANY($1)'
+          USING v_canceled;
+      END IF;
+    END IF;
   END IF;
 
   v_result := public.fm_ok(jsonb_build_object('changed', true));
@@ -401,6 +499,21 @@ BEGIN
   IF v_guard IS NOT NULL THEN
     RETURN v_guard;
   END IF;
+
+  BEGIN
+    IF to_regclass('public.blocks') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'blocks'
+                      AND column_name = 'blocker_id')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'blocks'
+                      AND column_name = 'blocked_id') THEN
+      EXECUTE 'DELETE FROM public.blocks WHERE blocker_id = $1 AND blocked_id = $2'
+        USING v_caller, p_user_id;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
 
   DELETE FROM public.fm_user_blocks
    WHERE blocker_id = v_caller AND blocked_id = p_user_id;
@@ -524,6 +637,41 @@ BEGIN
   INSERT INTO public.fm_reports (reporter_id, reported_id, category, session_id, detail)
   VALUES (v_caller, p_user_id, p_category, p_session_id, p_detail);
 
+  -- Canonical shadow (Agent 2's 0001): public.reports has no FAKE_CODE /
+  -- FAKE_RESULT reason, so those map to 'other' and the exact Friend
+  -- Match category is preserved as a note prefix. Best-effort only:
+  -- an FK miss against profiles must not lose the fm_reports row.
+  BEGIN
+    IF to_regclass('public.reports') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'reports'
+                      AND column_name = 'reporter_id')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'reports'
+                      AND column_name = 'reported_id')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'reports'
+                      AND column_name = 'reason')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'reports'
+                      AND column_name = 'context_type') THEN
+      EXECUTE 'INSERT INTO public.reports
+                 (reporter_id, reported_id, reason, note, context_type, context_id, status)
+               VALUES ($1, $2, $3, $4, ''user'', $5, ''open'')
+               ON CONFLICT (id) DO NOTHING'
+        USING v_caller, p_user_id,
+              CASE p_category
+                WHEN 'HARASSMENT' THEN 'harassment'
+                WHEN 'SPAM' THEN 'spam'
+                ELSE 'other'
+              END,
+              left('[' || p_category || '] ' || COALESCE(p_detail, ''), 500),
+              p_session_id;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
   v_result := public.fm_ok(jsonb_build_object('changed', true));
   INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
   VALUES (v_caller, 'fm_report_user', p_idempotency_key, v_result)
@@ -576,6 +724,7 @@ DECLARE
   v_stored jsonb;
   v_guard jsonb;
   v_result jsonb;
+  v_old_token text;
 BEGIN
   IF v_caller IS NULL OR p_idempotency_key IS NULL THEN
     RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
@@ -604,6 +753,10 @@ BEGIN
     RETURN v_guard;
   END IF;
 
+  SELECT token INTO v_old_token
+    FROM public.fm_push_tokens
+   WHERE user_id = v_caller AND device_id = p_device_id;
+
   -- Rotation / transfer: the same token must never stay active for a
   -- different owner or a different device of the same owner.
   UPDATE public.fm_push_tokens
@@ -621,6 +774,32 @@ BEGIN
         is_active = true,
         updated_at = now(),
         deactivated_at = NULL;
+
+  -- Canonical sync (Agent 2's 0001): public.push_tokens (user_id, token)
+  -- has no device_id / is_active, so rotation deletes this device's
+  -- previous token row and inserts the new one. Best-effort only.
+  BEGIN
+    IF to_regclass('public.push_tokens') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                      AND column_name = 'user_id')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                      AND column_name = 'token')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                      AND column_name = 'platform') THEN
+      IF v_old_token IS NOT NULL AND v_old_token <> p_token THEN
+        EXECUTE 'DELETE FROM public.push_tokens WHERE user_id = $1 AND token = $2'
+          USING v_caller, v_old_token;
+      END IF;
+      EXECUTE 'INSERT INTO public.push_tokens (user_id, token, platform) VALUES ($1, $2, ''android'')
+               ON CONFLICT (user_id, token) DO NOTHING'
+        USING v_caller, p_token;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
 
   v_result := public.fm_ok(jsonb_build_object('changed', true));
   INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
@@ -668,6 +847,26 @@ BEGIN
          deactivated_at = COALESCE(deactivated_at, now()),
          updated_at = now()
    WHERE user_id = v_caller AND device_id = p_device_id;
+
+  -- Canonical sync (Agent 2's 0001): drop this device's token row from
+  -- public.push_tokens. Best-effort only.
+  BEGIN
+    IF to_regclass('public.push_tokens') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                      AND column_name = 'user_id')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'push_tokens'
+                      AND column_name = 'token') THEN
+      EXECUTE 'DELETE FROM public.push_tokens
+                WHERE user_id = $1 AND token IN
+                      (SELECT token FROM public.fm_push_tokens
+                        WHERE user_id = $1 AND device_id = $2)'
+        USING v_caller, p_device_id;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
 
   v_result := public.fm_ok(jsonb_build_object('changed', true));
   INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
@@ -776,7 +975,7 @@ $$;
 
 ALTER TABLE public.fm_rate_limits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fm_rate_limit_events ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.fm_code_reveal_audit ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_code_reveal_audits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fm_user_blocks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fm_safety_idempotency ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fm_reports ENABLE ROW LEVEL SECURITY;
@@ -785,7 +984,7 @@ ALTER TABLE public.fm_notification_deliveries ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.fm_rate_limits FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.fm_rate_limit_events FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON TABLE public.fm_code_reveal_audit FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_code_reveal_audits FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.fm_user_blocks FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.fm_safety_idempotency FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.fm_reports FROM PUBLIC, anon, authenticated;
@@ -817,6 +1016,8 @@ REVOKE ALL ON FUNCTION public.fm_err(text, text, integer) FROM PUBLIC, anon, aut
 REVOKE ALL ON FUNCTION public.fm_rate_limit_guard(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fm_prune_rate_limit_events() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fm_is_blocked_between(uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_blocked(uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_assert_not_blocked(uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fm_dedupe_key(uuid, text, text, uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fm_claim_notification(uuid, uuid, uuid, text, text, uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fm_ok(jsonb) TO service_role;
@@ -824,6 +1025,8 @@ GRANT EXECUTE ON FUNCTION public.fm_err(text, text, integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fm_rate_limit_guard(uuid, text, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fm_prune_rate_limit_events() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fm_is_blocked_between(uuid, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_blocked(uuid, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_assert_not_blocked(uuid, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fm_dedupe_key(uuid, text, text, uuid, text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fm_claim_notification(uuid, uuid, uuid, text, text, uuid, text) TO service_role;
 
@@ -832,5 +1035,381 @@ COMMENT ON TABLE public.fm_reports IS 'ARC-20 private moderation queue. Human re
 COMMENT ON TABLE public.fm_push_tokens IS 'ARC-21 private device tokens. Never echoed by RPCs, never in push payloads or logs.';
 COMMENT ON TABLE public.fm_notification_deliveries IS 'ARC-21 dedupe ledger. Claim via fm_claim_notification before sending; duplicate dedupe_keys are suppressed.';
 COMMENT ON FUNCTION public.fm_rate_limit_guard(uuid, text, uuid) IS 'ARC-20 transactional per-user rate limit. Returns NULL when allowed, RATE_LIMITED envelope when exhausted.';
+
+-- ---------------------------------------------------------------------------
+-- Rate-limit wrappers (ARC-20). Agent 2's RPCs already exist when this
+-- migration runs (20261223010004 < 20261223020001), so each DO block
+-- renames the original to *_impl and re-creates the public name as a
+-- guard-first wrapper. The blocks are inert no-ops until the exact
+-- contract signature exists, and skip functions that are already
+-- wrapped (marker: *_impl exists). Impl grants are revoked from client
+-- roles so the guard cannot be bypassed by calling the impl directly.
+-- ---------------------------------------------------------------------------
+
+DO $$
+DECLARE
+  v_exists boolean;
+  v_wrapped boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_set_ready'
+       AND p.pronargs = 3
+       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'boolean'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+    INTO v_exists;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_set_ready_impl')
+    INTO v_wrapped;
+  IF NOT v_exists OR v_wrapped THEN
+    RETURN;
+  END IF;
+  EXECUTE 'ALTER FUNCTION public.fm_set_ready(uuid, boolean, uuid) RENAME TO fm_set_ready_impl';
+  EXECUTE $wrap$
+    CREATE OR REPLACE FUNCTION public.fm_set_ready(p_session_id uuid, p_ready boolean, p_idempotency_key uuid)
+    RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
+    DECLARE
+      v_caller uuid := auth.uid();
+      v_guard jsonb;
+    BEGIN
+      IF v_caller IS NULL THEN
+        RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+      END IF;
+      v_guard := public.fm_rate_limit_guard(v_caller, 'tap_play', p_session_id);
+      IF v_guard IS NOT NULL THEN
+        RETURN v_guard;
+      END IF;
+      RETURN public.fm_set_ready_impl(p_session_id, p_ready, p_idempotency_key);
+    END;
+    $body$;
+  $wrap$;
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_set_ready_impl(uuid, boolean, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_set_ready(uuid, boolean, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_set_ready(uuid, boolean, uuid) TO authenticated';
+END $$;
+
+DO $$
+DECLARE
+  v_exists boolean;
+  v_wrapped boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_get_game_code'
+       AND p.pronargs = 3
+       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+    INTO v_exists;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_get_game_code_impl')
+    INTO v_wrapped;
+  IF NOT v_exists OR v_wrapped THEN
+    RETURN;
+  END IF;
+  EXECUTE 'ALTER FUNCTION public.fm_get_game_code(uuid, smallint, uuid) RENAME TO fm_get_game_code_impl';
+  EXECUTE $wrap$
+    CREATE OR REPLACE FUNCTION public.fm_get_game_code(p_session_id uuid, p_game_no smallint, p_reveal_attempt_id uuid)
+    RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
+    DECLARE
+      v_caller uuid := auth.uid();
+      v_guard jsonb;
+    BEGIN
+      IF v_caller IS NULL THEN
+        RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+      END IF;
+      -- Replay of a distinct reveal attempt is idempotent (contract
+      -- section 4): delegate without consuming rate-limit budget.
+      IF EXISTS (SELECT 1 FROM public.fm_code_reveal_audits
+                  WHERE user_id = v_caller AND reveal_attempt_id = p_reveal_attempt_id) THEN
+        RETURN public.fm_get_game_code_impl(p_session_id, p_game_no, p_reveal_attempt_id);
+      END IF;
+      v_guard := public.fm_rate_limit_guard(v_caller, 'get_game_code', p_session_id);
+      IF v_guard IS NOT NULL THEN
+        RETURN v_guard;
+      END IF;
+      RETURN public.fm_get_game_code_impl(p_session_id, p_game_no, p_reveal_attempt_id);
+    END;
+    $body$;
+  $wrap$;
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_get_game_code_impl(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_get_game_code(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_get_game_code(uuid, smallint, uuid) TO authenticated';
+END $$;
+
+DO $$
+DECLARE
+  v_exists boolean;
+  v_wrapped boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_submit_result'
+       AND p.pronargs = 5
+       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'smallint'::regtype AND p.proargtypes[4] = 'smallint'::regtype AND p.proargtypes[5] = 'uuid'::regtype)
+    INTO v_exists;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_submit_result_impl')
+    INTO v_wrapped;
+  IF NOT v_exists OR v_wrapped THEN
+    RETURN;
+  END IF;
+  EXECUTE 'ALTER FUNCTION public.fm_submit_result(uuid, smallint, smallint, smallint, uuid) RENAME TO fm_submit_result_impl';
+  EXECUTE $wrap$
+    CREATE OR REPLACE FUNCTION public.fm_submit_result(p_session_id uuid, p_game_no smallint, p_host_score smallint, p_joiner_score smallint, p_idempotency_key uuid)
+    RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
+    DECLARE
+      v_caller uuid := auth.uid();
+      v_guard jsonb;
+    BEGIN
+      IF v_caller IS NULL THEN
+        RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+      END IF;
+      v_guard := public.fm_rate_limit_guard(v_caller, 'submit_result', p_session_id);
+      IF v_guard IS NOT NULL THEN
+        RETURN v_guard;
+      END IF;
+      RETURN public.fm_submit_result_impl(p_session_id, p_game_no, p_host_score, p_joiner_score, p_idempotency_key);
+    END;
+    $body$;
+  $wrap$;
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_submit_result_impl(uuid, smallint, smallint, smallint, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_submit_result(uuid, smallint, smallint, smallint, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_submit_result(uuid, smallint, smallint, smallint, uuid) TO authenticated';
+END $$;
+
+DO $$
+DECLARE
+  v_exists boolean;
+  v_wrapped boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_confirm_result'
+       AND p.pronargs = 3
+       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+    INTO v_exists;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_confirm_result_impl')
+    INTO v_wrapped;
+  IF NOT v_exists OR v_wrapped THEN
+    RETURN;
+  END IF;
+  EXECUTE 'ALTER FUNCTION public.fm_confirm_result(uuid, smallint, uuid) RENAME TO fm_confirm_result_impl';
+  EXECUTE $wrap$
+    CREATE OR REPLACE FUNCTION public.fm_confirm_result(p_session_id uuid, p_game_no smallint, p_idempotency_key uuid)
+    RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
+    DECLARE
+      v_caller uuid := auth.uid();
+      v_guard jsonb;
+    BEGIN
+      IF v_caller IS NULL THEN
+        RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+      END IF;
+      v_guard := public.fm_rate_limit_guard(v_caller, 'confirm_result', p_session_id);
+      IF v_guard IS NOT NULL THEN
+        RETURN v_guard;
+      END IF;
+      RETURN public.fm_confirm_result_impl(p_session_id, p_game_no, p_idempotency_key);
+    END;
+    $body$;
+  $wrap$;
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_confirm_result_impl(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_confirm_result(uuid, smallint, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_confirm_result(uuid, smallint, uuid) TO authenticated';
+END $$;
+
+DO $$
+DECLARE
+  v_exists boolean;
+  v_wrapped boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_dispute_result'
+       AND p.pronargs = 4
+       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'smallint'::regtype AND p.proargtypes[3] = 'text'::regtype AND p.proargtypes[4] = 'uuid'::regtype)
+    INTO v_exists;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_dispute_result_impl')
+    INTO v_wrapped;
+  IF NOT v_exists OR v_wrapped THEN
+    RETURN;
+  END IF;
+  EXECUTE 'ALTER FUNCTION public.fm_dispute_result(uuid, smallint, text, uuid) RENAME TO fm_dispute_result_impl';
+  EXECUTE $wrap$
+    CREATE OR REPLACE FUNCTION public.fm_dispute_result(p_session_id uuid, p_game_no smallint, p_reason text, p_idempotency_key uuid)
+    RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
+    DECLARE
+      v_caller uuid := auth.uid();
+      v_guard jsonb;
+    BEGIN
+      IF v_caller IS NULL THEN
+        RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+      END IF;
+      v_guard := public.fm_rate_limit_guard(v_caller, 'dispute_result', p_session_id);
+      IF v_guard IS NOT NULL THEN
+        RETURN v_guard;
+      END IF;
+      RETURN public.fm_dispute_result_impl(p_session_id, p_game_no, p_reason, p_idempotency_key);
+    END;
+    $body$;
+  $wrap$;
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_dispute_result_impl(uuid, smallint, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_dispute_result(uuid, smallint, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_dispute_result(uuid, smallint, text, uuid) TO authenticated';
+END $$;
+
+-- Join / accept block wrappers: reject blocked pairs with the generic
+-- BLOCKED envelope before delegating. Inert until the functions exist.
+DO $$
+DECLARE
+  v_exists boolean;
+  v_wrapped boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_join_listing'
+       AND p.pronargs = 3
+       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'text'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+    INTO v_exists;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_join_listing_impl')
+    INTO v_wrapped;
+  IF NOT v_exists OR v_wrapped THEN
+    RETURN;
+  END IF;
+  EXECUTE 'ALTER FUNCTION public.fm_join_listing(uuid, text, uuid) RENAME TO fm_join_listing_impl';
+  EXECUTE $wrap$
+    CREATE OR REPLACE FUNCTION public.fm_join_listing(p_listing_id uuid, p_platform text, p_idempotency_key uuid)
+    RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
+    DECLARE
+      v_caller uuid := auth.uid();
+      v_host uuid;
+      v_err jsonb;
+    BEGIN
+      IF v_caller IS NULL THEN
+        RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+      END IF;
+      IF to_regclass('public.fm_listings') IS NOT NULL
+         AND EXISTS (SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public' AND table_name = 'fm_listings'
+                        AND column_name = 'listing_id')
+         AND EXISTS (SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public' AND table_name = 'fm_listings'
+                        AND column_name = 'host_id') THEN
+        EXECUTE 'SELECT host_id FROM public.fm_listings WHERE listing_id = $1'
+          INTO v_host USING p_listing_id;
+        IF FOUND AND v_host IS NOT NULL THEN
+          v_err := public.fm_assert_not_blocked(v_caller, v_host);
+          IF v_err IS NOT NULL THEN
+            RETURN v_err;
+          END IF;
+        END IF;
+      END IF;
+      RETURN public.fm_join_listing_impl(p_listing_id, p_platform, p_idempotency_key);
+    END;
+    $body$;
+  $wrap$;
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_join_listing_impl(uuid, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_join_listing(uuid, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_join_listing(uuid, text, uuid) TO authenticated';
+END $$;
+
+DO $$
+DECLARE
+  v_exists boolean;
+  v_wrapped boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_accept_request'
+       AND p.pronargs = 3
+       AND p.proargtypes[1] = 'uuid'::regtype AND p.proargtypes[2] = 'text'::regtype AND p.proargtypes[3] = 'uuid'::regtype)
+    INTO v_exists;
+  SELECT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'fm_accept_request_impl')
+    INTO v_wrapped;
+  IF NOT v_exists OR v_wrapped THEN
+    RETURN;
+  END IF;
+  EXECUTE 'ALTER FUNCTION public.fm_accept_request(uuid, text, uuid) RENAME TO fm_accept_request_impl';
+  EXECUTE $wrap$
+    CREATE OR REPLACE FUNCTION public.fm_accept_request(p_request_id uuid, p_platform text, p_idempotency_key uuid)
+    RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
+    DECLARE
+      v_caller uuid := auth.uid();
+      v_owner uuid;
+      v_err jsonb;
+    BEGIN
+      IF v_caller IS NULL THEN
+        RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+      END IF;
+      IF to_regclass('public.fm_requests') IS NOT NULL
+         AND EXISTS (SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public' AND table_name = 'fm_requests'
+                        AND column_name = 'request_id')
+         AND EXISTS (SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public' AND table_name = 'fm_requests'
+                        AND column_name = 'requester_id') THEN
+        EXECUTE 'SELECT requester_id FROM public.fm_requests WHERE request_id = $1'
+          INTO v_owner USING p_request_id;
+        IF FOUND AND v_owner IS NOT NULL THEN
+          v_err := public.fm_assert_not_blocked(v_caller, v_owner);
+          IF v_err IS NOT NULL THEN
+            RETURN v_err;
+          END IF;
+        END IF;
+      END IF;
+      RETURN public.fm_accept_request_impl(p_request_id, p_platform, p_idempotency_key);
+    END;
+    $body$;
+  $wrap$;
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_accept_request_impl(uuid, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.fm_accept_request(uuid, text, uuid) FROM PUBLIC, anon, authenticated';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.fm_accept_request(uuid, text, uuid) TO authenticated';
+END $$;
+
+-- Discovery hiding: RESTRICTIVE SELECT policies on fm_listings hide a
+-- blocked host's listings from the blocked caller (and vice versa).
+-- RESTRICTIVE policies AND together with any permissive policy, so
+-- existing visibility rules are preserved. Guarded on table/column
+-- existence; created once.
+DO $$
+BEGIN
+  IF to_regclass('public.fm_listings') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_listings'
+                    AND column_name = 'host_id')
+     AND to_regclass('public.blocks') IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM pg_policies
+                      WHERE schemaname = 'public' AND tablename = 'fm_listings'
+                        AND policyname = 'fm_listings_hide_blocked') THEN
+    EXECUTE 'CREATE POLICY fm_listings_hide_blocked ON public.fm_listings
+              AS RESTRICTIVE FOR SELECT
+              USING (NOT EXISTS (
+                SELECT 1 FROM public.blocks b
+                 WHERE (b.blocker_id = auth.uid() AND b.blocked_id = fm_listings.host_id)
+                    OR (b.blocked_id = auth.uid() AND b.blocker_id = fm_listings.host_id)))';
+  END IF;
+  IF to_regclass('public.fm_listings') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_listings'
+                    AND column_name = 'host_id')
+     AND NOT EXISTS (SELECT 1 FROM pg_policies
+                      WHERE schemaname = 'public' AND tablename = 'fm_listings'
+                        AND policyname = 'fm_listings_hide_blocked_fm') THEN
+    EXECUTE 'CREATE POLICY fm_listings_hide_blocked_fm ON public.fm_listings
+              AS RESTRICTIVE FOR SELECT
+              USING (NOT EXISTS (
+                SELECT 1 FROM public.fm_user_blocks b
+                 WHERE (b.blocker_id = auth.uid() AND b.blocked_id = fm_listings.host_id)
+                    OR (b.blocked_id = auth.uid() AND b.blocker_id = fm_listings.host_id)))';
+  END IF;
+END $$;
 
 COMMIT;

@@ -67,7 +67,8 @@ class SupabaseFriendMatchPushTokenRepository(
         return try {
             val result = supabase.postgrest.rpc(function = function, parameters = parameters)
             val envelope = Json.parseToJsonElement(result.content).jsonObject
-            if (envelope["ok"] is JsonPrimitive && (envelope["ok"] as JsonPrimitive).boolean) {
+            val ok = (envelope["ok"] as? JsonPrimitive)?.takeIf { it.isBoolean }?.boolean
+            if (ok == true) {
                 AppResult.Success(Unit)
             } else {
                 // Server error envelope (RATE_LIMITED / INVALID_STATE / ...):
