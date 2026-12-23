@@ -28,13 +28,12 @@ class FriendMatchLimitsSafetyContractTest {
         assertTrue("missing 0005 migration", migrations.contains(
             "20261223020001_friend_match_0005_limits_safety.sql"))
         assertTrue("0005 must sort after 20261223010004", "20261223020001_friend_match_0005_limits_safety.sql" > "20261223010004")
-        assertEqualsInOrder(migrations)
-    }
-
-    private fun assertEqualsInOrder(names: List<String>) {
-        assertTrue("migration filenames must be timestamp-ordered", names == names.sorted())
+        // File.listFiles order is unspecified, so assert on the SET: no
+        // duplicate filenames and unique timestamps (ordering is enforced
+        // by the lexicographic timestamp naming itself).
+        assertTrue("migration filenames must be unique", migrations.distinct().size == migrations.size)
         assertTrue("migration timestamps must be unique",
-            names.map { it.substringBefore('_') }.distinct().size == names.size)
+            migrations.map { it.substringBefore('_') }.distinct().size == migrations.size)
     }
 
     @Test
