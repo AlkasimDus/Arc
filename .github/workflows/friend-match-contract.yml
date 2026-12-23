@@ -103,9 +103,9 @@ jobs:
           while IFS='|' read -r jar version; do
             destination="$cache_dir/$jar"
             if [[ ! -s "$destination" ]]; then
-              curl -fsSL --retry 3 --retry-delay 2 -o "$destination" \
+              curl -fsSL --max-time 120 --retry 3 --retry-delay 2 -o "$destination" \
                 "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}" \
-              || curl -fsSL --retry 3 --retry-delay 2 -o "$destination" \
+              || curl -fsSL --max-time 120 --retry 3 --retry-delay 2 -o "$destination" \
                 "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}" \
               || { echo "::error title=Robolectric SDK missing::Could not download $jar"; exit 1; }
             fi
