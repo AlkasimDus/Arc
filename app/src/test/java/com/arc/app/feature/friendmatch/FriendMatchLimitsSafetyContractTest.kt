@@ -20,11 +20,26 @@ class FriendMatchLimitsSafetyContractTest {
         FriendMatchRepoFiles.normalized(path)
 
     @Test
-    fun `dispatcher is server only`() {
+    fun `dispatcher uses service role client`() {
         val dispatcher = repoText("supabase/functions/friend-match-notifications/index.ts")
         assertTrue(dispatcher.contains("service_role"))
+    }
+
+    @Test
+    fun `dispatcher claims via fm_claim_notification`() {
+        val dispatcher = repoText("supabase/functions/friend-match-notifications/index.ts")
         assertTrue(dispatcher.contains("fm_claim_notification"))
+    }
+
+    @Test
+    fun `dispatcher suppresses foreground deliveries`() {
+        val dispatcher = repoText("supabase/functions/friend-match-notifications/index.ts")
         assertTrue(dispatcher.contains("SUPPRESSED_FOREGROUND"))
+    }
+
+    @Test
+    fun `dispatcher sends via FCM`() {
+        val dispatcher = repoText("supabase/functions/friend-match-notifications/index.ts")
         assertTrue(dispatcher.contains("FCM"))
     }
 
