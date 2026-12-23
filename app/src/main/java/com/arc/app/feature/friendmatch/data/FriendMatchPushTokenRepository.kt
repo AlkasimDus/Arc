@@ -66,7 +66,7 @@ class SupabaseFriendMatchPushTokenRepository(
         }
         return try {
             val result = supabase.postgrest.rpc(function = function, parameters = parameters)
-            val envelope = Json.parseToJsonElement(result.content).jsonObject
+            val envelope = Json.parseToJsonElement(result.data).jsonObject
             val ok = (envelope["ok"] as? JsonPrimitive)?.takeIf { it.isBoolean }?.boolean
             if (ok == true) {
                 AppResult.Success(Unit)
