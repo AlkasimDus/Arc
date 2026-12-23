@@ -30,7 +30,7 @@ sealed interface RoomBoardIntent {
     data class SetTeamType(val teamType: TeamTypeUi?) : RoomBoardIntent
     data class SetRegion(val region: String?) : RoomBoardIntent
     data class SetLanguage(val language: String?) : RoomBoardIntent
-    data class ClearFilters : RoomBoardIntent
+    data object ClearFilters : RoomBoardIntent
     data class RealtimeRooms(val rooms: List<RoomListingCardUi>, val stale: Boolean = false) : RoomBoardIntent
     data class Join(val listingId: String, val idempotencyKey: String) : RoomBoardIntent
     data object JoinFinished : RoomBoardIntent

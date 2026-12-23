@@ -147,7 +147,7 @@ fun FmErrorBanner(
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val copy = failure.copy()
+    val copy = failure.toErrorCopy()
     FmMessageBanner(
         title = copy.title,
         body = copy.body,

@@ -70,7 +70,7 @@ class FriendMatchSourceScannerTest {
     @Test
     fun `all stable contract error codes have copy`() {
         FriendMatchErrorCode.entries.forEach { code ->
-            val copy = FriendMatchRpcError(code, "internal detail", false).copy()
+            val copy = FriendMatchRpcError(code, "internal detail", false).toErrorCopy()
             assertTrue("Missing copy title for $code", copy.title.isNotBlank())
             assertTrue("Missing copy body for $code", copy.body.isNotBlank())
             assertTrue("Copy leaked internal detail for $code", !copy.body.contains("internal detail"))

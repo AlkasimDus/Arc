@@ -62,7 +62,7 @@ fun RoomBoardContent(
             FmSecondaryButton(
                 text = "Refresh",
                 onClick = { onIntent(RoomBoardIntent.Refresh) },
-                modifier = Modifier.semantics { a11yLabel = "Refresh room board" },
+                a11yLabel = "Refresh room board",
             )
         })
         FmLiveAnnouncement(state.announcement)
@@ -79,7 +79,7 @@ fun RoomBoardContent(
             FmErrorBanner(
                 failure = failure,
                 onRetry = {
-                    if (failure.copy().refreshBoard) {
+                    if (failure.toErrorCopy().refreshBoard) {
                         onIntent(RoomBoardIntent.Refresh)
                     } else {
                         onIntent(RoomBoardIntent.JoinFinished)
@@ -154,7 +154,7 @@ private fun FilterRow(
                     text = format.wire,
                     onClick = { onIntent(RoomBoardIntent.SetFormat(format)) },
                     enabled = filters.seriesFormat != format,
-                    modifier = Modifier.semantics { a11yLabel = "Filter by ${format.wire}" },
+                    a11yLabel = "Filter by ${format.wire}",
                 )
             }
         }

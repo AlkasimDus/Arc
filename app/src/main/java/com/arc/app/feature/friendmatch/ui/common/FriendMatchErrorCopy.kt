@@ -14,7 +14,7 @@ data class ErrorCopy(
     val refreshBoard: Boolean = false,
 )
 
-fun FriendMatchRpcError.copy(): ErrorCopy = when (code) {
+fun FriendMatchRpcError.toErrorCopy(): ErrorCopy = when (code) {
     FriendMatchErrorCode.ROOM_FULL -> ErrorCopy(
         title = "Room already taken",
         body = "Someone claimed this room first. Refresh the board to see open rooms.",
@@ -82,7 +82,7 @@ fun FriendMatchRpcError.copy(): ErrorCopy = when (code) {
     )
 }
 
-fun FriendMatchTransportError.copy(): ErrorCopy = when (this) {
+fun FriendMatchTransportError.toErrorCopy(): ErrorCopy = when (this) {
     FriendMatchTransportError.Offline -> ErrorCopy(
         title = "Couldn't reach Arc",
         body = "Check your connection and try again.",
@@ -105,9 +105,9 @@ fun FriendMatchTransportError.copy(): ErrorCopy = when (this) {
     )
 }
 
-fun FriendMatchFailure.copy(): ErrorCopy = when (this) {
-    is FriendMatchFailure.Rpc -> error.copy()
-    is FriendMatchFailure.Transport -> error.copy()
+fun FriendMatchFailure.toErrorCopy(): ErrorCopy = when (this) {
+    is FriendMatchFailure.Rpc -> error.toErrorCopy()
+    is FriendMatchFailure.Transport -> error.toErrorCopy()
 }
 
 /** Single generic screen for logged-out-return, nonparticipant, blocked, expired, closed (§7). */

@@ -19,6 +19,7 @@ import com.arc.app.feature.friendmatch.ui.roomboard.RoomBoardIntent
 import com.arc.app.feature.friendmatch.ui.roomboard.reduceRoomBoard
 import com.arc.app.feature.friendmatch.ui.safety.SafetyIntent
 import com.arc.app.feature.friendmatch.ui.safety.reduceSafety
+import com.arc.app.feature.friendmatch.ui.stats.HeadToHeadIntent
 import com.arc.app.feature.friendmatch.ui.stats.StatsIntent
 import com.arc.app.feature.friendmatch.ui.stats.reduceHeadToHead
 import com.arc.app.feature.friendmatch.ui.stats.reduceStats
@@ -57,6 +58,9 @@ fun reduceFriendMatchUi(state: FriendMatchUiState, intent: FriendMatchIntent): F
     is FriendMatchIntent.Lobby -> state.copy(lobby = reduceLobby(state.lobby, intent.intent))
     is FriendMatchIntent.History -> state.copy(history = reduceHistory(state.history, intent.intent))
     is FriendMatchIntent.Stats -> state.copy(stats = reduceStats(state.stats, intent.intent))
+    is FriendMatchIntent.OpenHeadToHead -> state.copy(
+        headToHead = reduceHeadToHead(state.headToHead, HeadToHeadIntent.Load(intent.opponentId)),
+    )
     is FriendMatchIntent.Friends -> state.copy(friends = reduceFriends(state.friends, intent.intent))
     is FriendMatchIntent.Safety -> state.copy(safety = reduceSafety(state.safety, intent.intent))
     is FriendMatchIntent.OverlayOnboarding -> state.copy(

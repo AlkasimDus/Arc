@@ -98,6 +98,7 @@ fun OverlayWidgetContent(
                         nowMillis = nowMillis,
                         onAction = onAction,
                         onCopyCode = onCopyCode,
+                        onBackToArc = onBackToArc,
                         onHostCodeEntryChange = onHostCodeEntryChange,
                         onHostPasswordEntryChange = onHostPasswordEntryChange,
                     )
@@ -178,6 +179,7 @@ private fun PanelBody(
     nowMillis: Long,
     onAction: (OverlayAction) -> Unit,
     onCopyCode: (String) -> Unit,
+    onBackToArc: () -> Unit,
     onHostCodeEntryChange: (String) -> Unit,
     onHostPasswordEntryChange: (String) -> Unit,
 ) {

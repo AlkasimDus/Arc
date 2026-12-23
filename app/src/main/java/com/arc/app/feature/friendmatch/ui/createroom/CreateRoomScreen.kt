@@ -185,7 +185,7 @@ private fun SetupStep(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(5, 10, 15, 20, 30).forEach { minutes ->
             FmSecondaryButton(
-                text = "$min min",
+                text = "$minutes min",
                 onClick = { onIntent(CreateRoomIntent.SetTtl(minutes)) },
                 enabled = state.ttlMinutes != minutes,
             )
@@ -200,7 +200,7 @@ private fun RulesStep(state: CreateRoomWizardState, onIntent: (CreateRoomIntent)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(5, 10, 15).forEach { minutes ->
             FmSecondaryButton(
-                text = "$min min",
+                text = "$minutes min",
                 onClick = { onIntent(CreateRoomIntent.SetMatchLength(minutes)) },
                 enabled = state.rules.matchLengthMinutes != minutes,
             )

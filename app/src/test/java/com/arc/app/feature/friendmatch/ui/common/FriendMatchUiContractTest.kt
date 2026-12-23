@@ -53,19 +53,19 @@ class FriendMatchUiContractTest {
     @Test
     fun `every stable error code has safe user copy and no invented variants`() {
         FriendMatchErrorCode.entries.forEach { code ->
-            val copy = FriendMatchRpcError(code, "internal sql detail ${code.wire}", false).copy()
+            val copy = FriendMatchRpcError(code, "internal sql detail ${code.wire}", false).toErrorCopy()
             assertTrue("missing title for ${code.wire}", copy.title.isNotBlank())
             assertTrue("missing body for ${code.wire}", copy.body.isNotBlank())
             assertFalse("must not leak SQL: ${copy.body}", copy.body.contains("sql", ignoreCase = true))
             assertFalse("must not leak block side", copy.body.contains("you blocked", ignoreCase = true))
         }
-        val blocked = FriendMatchRpcError(FriendMatchErrorCode.BLOCKED, "blocked_by_other", false).copy()
+        val blocked = FriendMatchRpcError(FriendMatchErrorCode.BLOCKED, "blocked_by_other", false).toErrorCopy()
         assertFalse(blocked.body.contains("blocked_by_other"))
     }
 
     @Test
     fun `rate limited copy honors retry after seconds`() {
-        val copy = FriendMatchRpcError(FriendMatchErrorCode.RATE_LIMITED, "slow down", true, 25).copy()
+        val copy = FriendMatchRpcError(FriendMatchErrorCode.RATE_LIMITED, "slow down", true, 25).toErrorCopy()
         assertTrue(copy.body.contains("25 seconds"))
         assertEquals("Retry", copy.retryLabel)
     }
