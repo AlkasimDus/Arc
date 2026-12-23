@@ -1,19 +1,53 @@
 package com.arc.app.feature.friendmatch.overlay.onboarding
 
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.feature.friendmatch.ui.common.JoinMethodUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** ARC-28 — SYSTEM_ALERT_WINDOW rationale, enablement formula, in-app fallback. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OverlayOnboardingTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun `default flags show overlay setup while safety switch keeps overlay inactive`() {
+        val config = OverlayRemoteConfigSnapshot()
+        assertTrue(config.overlayEnabled)
+        assertTrue(config.seriesEnabled)
+        assertTrue(config.killSwitch)
+        assertFalse(isOverlayEffectivelyEnabled(config, permissionGranted = true, activeSession = true))
+
+        compose.setContent {
+            ArcTheme {
+                OverlayOnboardingContent(
+                    state = OverlayOnboardingUiState(config = config),
+                    onIntent = {},
+                    onOpenSettings = {},
+                    onOpenStore = {},
+                    onFallbackContinue = {},
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Set up overlay").assertIsEnabled()
+        compose.onNodeWithText("Overlay is paused by the safety switch").assertExists()
+    }
 
     @Test
     fun `effective enablement fails closed on every term`() {

@@ -346,6 +346,8 @@ fun FmSecondaryButton(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     a11yLabel: String? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
 ) {
     OutlinedButton(
         onClick = onClick,
@@ -353,7 +355,7 @@ fun FmSecondaryButton(
         modifier = modifier
             .heightIn(min = FmMinTouchTarget)
             .then(if (a11yLabel != null) Modifier.semantics { contentDescription = a11yLabel } else Modifier),
-    ) { Text(text) }
+    ) { Text(text = text, maxLines = maxLines, softWrap = softWrap) }
 }
 
 /** Clickable card row wrapper with accessible label and minimum touch height. */

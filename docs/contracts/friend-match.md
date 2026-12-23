@@ -352,8 +352,8 @@ Stable names/defaults are in `app/src/main/res/raw/friend_match_remote_config_de
 |---|---|---|---|
 | `friend_match_efootball_android_package_id` | string | `""` | Must remain blank until the package ID is verified by the product owner; never guess/fallback to a guessed package. |
 | `friend_match_overlay_kill_switch` | boolean | `true` | `true` disables overlay immediately; fail closed when no config has loaded. |
-| `friend_match_series_enabled` | boolean | `false` | Gates Bo3/Bo5 UI; server validates actual series format. |
-| `friend_match_overlay_enabled` | boolean | `false` | Gates overlay UI/service; does not replace Android permission or session checks. |
+| `friend_match_series_enabled` | boolean | `true` | Enables Bo3/Bo5 UI by default; server validates actual series format. |
+| `friend_match_overlay_enabled` | boolean | `true` | Enables overlay setup by default. The independent `friend_match_overlay_kill_switch` remains `true`, so effective overlay activation stays fail-closed until it is explicitly disabled; Android permission and active-session checks still apply. |
 
 These flags are not authorization. No code, password, user token, or secret belongs in remote config.
 

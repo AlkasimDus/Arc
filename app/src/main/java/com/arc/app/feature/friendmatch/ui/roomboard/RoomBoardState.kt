@@ -40,8 +40,13 @@ sealed interface RoomBoardIntent {
 }
 
 fun reduceRoomBoard(state: RoomBoardUiState, intent: RoomBoardIntent): RoomBoardUiState = when (intent) {
-    RoomBoardIntent.Load -> state.copy(isLoading = true, inlineFailure = null)
-    RoomBoardIntent.Refresh -> state.copy(isRefreshing = true, inlineFailure = null, staleNotice = false)
+    RoomBoardIntent.Load -> state.copy(isLoading = true, nextCursor = null, inlineFailure = null)
+    RoomBoardIntent.Refresh -> state.copy(
+        isRefreshing = true,
+        nextCursor = null,
+        inlineFailure = null,
+        staleNotice = false,
+    )
     RoomBoardIntent.LoadMore -> if (state.nextCursor == null || state.isLoading) state else state.copy(isLoading = true)
     is RoomBoardIntent.SetFormat -> state.copy(
         filters = state.filters.copy(seriesFormat = intent.format),

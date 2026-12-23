@@ -16,7 +16,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 
 /** ARC-29 — 3-step wizard, numeric 8-digit code, TTL 5..30, duplicate guard. */
 class CreateRoomWizardTest {
@@ -125,6 +130,14 @@ class CreateRoomContentTest {
         compose.onNodeWithText("3. Code").assertExists()
         compose.onNodeWithText("Room TTL: 15 minutes (5–30)").assertExists()
         compose.onNodeWithText("Confirm eFootball Android (EFOOTBALL_ANDROID)").assertExists()
+        listOf("SINGLE", "BO3", "BO5").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithTag("create-room-ttl-row").performScrollToIndex(4)
+        compose.waitForIdle()
+        val ttlChipLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("30 min").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+            assertTrue(action(ttlChipLayout))
+        }
+        assertEquals(1, ttlChipLayout.single().lineCount)
     }
 
     @Test

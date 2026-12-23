@@ -57,8 +57,13 @@ fun validateRequestDraft(draft: MatchRequestDraft): Map<String, String> = buildM
 }
 
 fun reduceRequests(state: RequestsUiState, intent: RequestsIntent): RequestsUiState = when (intent) {
-    RequestsIntent.Load -> state.copy(isLoading = true, inlineFailure = null)
-    RequestsIntent.Refresh -> state.copy(isLoading = true, inlineFailure = null, announcement = "Refreshing requests")
+    RequestsIntent.Load -> state.copy(isLoading = true, nextCursor = null, inlineFailure = null)
+    RequestsIntent.Refresh -> state.copy(
+        isLoading = true,
+        nextCursor = null,
+        inlineFailure = null,
+        announcement = "Refreshing requests",
+    )
     RequestsIntent.LoadMore -> if (state.nextCursor == null) state else state.copy(isLoading = true)
     is RequestsIntent.SetFormat -> state.copy(
         filters = state.filters.copy(seriesFormat = intent.format),
