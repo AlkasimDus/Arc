@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: friend-match-checks-${{ github.ref }}-${{ github.sha }}
+  group: friend-match-checks-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -187,68 +187,6 @@ jobs:
             echo "::error title=testDebugUnitTest failed (exit $rc)::$tail_text"
           fi
           exit "$rc"
-
-      - name: Emit compact Android diagnostics
-        if: always()
-        shell: bash
-        run: |
-          set -uo pipefail
-          python3 - <<'PY'
-          import glob, re, pathlib
-          seen = set()
-          lines = []
-          for path in sorted(glob.glob('arc-build-evidence/gradle-*.txt')):
-              for raw in pathlib.Path(path).read_text(errors='replace').splitlines():
-                  line = raw.strip()
-                  if not line:
-                      continue
-                  if (path.endswith('gradle-test.txt') and re.search(r'(FM_DEBUG|FM_SEMANTICS|Style|Text|Button|clickable|\.kt:|Assertion|FAILED|Exception|Caused by|expected|but was)', line)) or re.search(r'(^e: |^w: |FAILED|error:|Compilation error|Unresolved reference|Type mismatch|Cannot access|Lint found|lintDebug failed|compileDebugUnitTestKotlin failed|testDebugUnitTest failed|Execution failed for task|AssertionError|AssertionFailedError|expected:|but was:|Expected <|Actual <|Failed to find|Failed to perform|java\.lang\.|NoSuchElementException|IllegalStateException|NullPointerException|TimeoutException|androidx\.compose\.ui\.test)', line):
-                      key = re.sub(r'\s+', ' ', line)[:240]
-                      if key not in seen:
-                          seen.add(key)
-                          lines.append((path, key))
-          def rank(item):
-              path, line = item
-              if path.endswith('gradle-test.txt') and ('FAILED' in line or 'Assertion' in line or 'expected' in line or 'Exception' in line or 'java.lang.' in line):
-                  return 0
-              if line.startswith('e: '):
-                  return 1
-              if path.endswith('gradle-test.txt'):
-                  return 2
-              return 3
-          lines.sort(key=lambda item: (rank(item), item[0], item[1]))
-          chunks = []
-          current = ''
-          for path, line in lines:
-              item = f'{pathlib.Path(path).name}: {line} || '
-              if len(current) + len(item) > 3000:
-                  chunks.append(current)
-                  current = ''
-              current += item
-          if current:
-              chunks.append(current)
-          for idx, chunk in enumerate(chunks[:9]):
-              safe = chunk.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-              print(f'::error title=Android diagnostics chunk {idx + 1}::{safe}')
-          print(f'::notice title=Android diagnostics::emitted {len(lines)} unique lines in {len(chunks)} chunks')
-          PY
-
-      - name: Emit JUnit failure messages
-        if: always()
-        shell: bash
-        run: |
-          set -uo pipefail
-          python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
-          for path in sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml') + glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
-              root = ET.parse(path).getroot()
-              for tc in root.findall('testcase'):
-                  for fail in tc.findall('failure'):
-                      msg = ' '.join((fail.get('message') or '').split())[:900]
-                      safe = msg.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-                      title = tc.get('name', 'test')[:60].replace('%', '%25')
-                      print(f'::error title=JUnit failure {title}::{safe}')
-          PY
 
       - name: Enforce Android check outcomes
         if: always()

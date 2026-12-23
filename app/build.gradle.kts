@@ -81,9 +81,6 @@ android {
                 // The hosted CI runner has more headroom; keep the lean local limit.
                 val metaspace = if (System.getenv("CI") == "true") "384m" else "160m"
                 it.jvmArgs("-XX:+UseSerialGC", "-XX:MaxMetaspaceSize=$metaspace")
-                it.testLogging {
-                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-                }
             }
         }
     }
