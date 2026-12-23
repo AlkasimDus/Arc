@@ -202,12 +202,21 @@ jobs:
                   line = raw.strip()
                   if not line:
                       continue
-                  if re.search(r'(^e: |^w: |FAILED|error:|Compilation error|Unresolved reference|Type mismatch|Cannot access|Lint found|lintDebug failed|compileDebugUnitTestKotlin failed|testDebugUnitTest failed|Execution failed for task)', line):
+                  if re.search(r'(^e: |^w: |FAILED|error:|Compilation error|Unresolved reference|Type mismatch|Cannot access|Lint found|lintDebug failed|compileDebugUnitTestKotlin failed|testDebugUnitTest failed|Execution failed for task|AssertionError|AssertionFailedError|expected:|but was:|Expected <|Actual <|java\.lang\.|NoSuchElementException|IllegalStateException|NullPointerException|TimeoutException|androidx\.compose\.ui\.test)', line):
                       key = re.sub(r'\s+', ' ', line)[:240]
                       if key not in seen:
                           seen.add(key)
                           lines.append((path, key))
-          lines.sort(key=lambda item: (0 if item[1].startswith('e: ') else 1, item[0], item[1]))
+          def rank(item):
+              path, line = item
+              if path.endswith('gradle-test.txt') and ('FAILED' in line or 'Assertion' in line or 'expected' in line or 'Exception' in line or 'java.lang.' in line):
+                  return 0
+              if line.startswith('e: '):
+                  return 1
+              if path.endswith('gradle-test.txt'):
+                  return 2
+              return 3
+          lines.sort(key=lambda item: (rank(item), item[0], item[1]))
           chunks = []
           current = ''
           for path, line in lines:
