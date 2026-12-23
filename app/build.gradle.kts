@@ -131,6 +131,10 @@ dependencies {
     implementation(libs.supabase.storage)
     implementation(libs.kotlinx.serialization.json)
 
+    // Avatar loading and caching (ARC-31)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+
     // Tests (docs/06 §9) — Stage 9: JVM contract suite + Robolectric UI tests
     testImplementation(libs.junit)
     testImplementation(libs.ktor.client.mock)
