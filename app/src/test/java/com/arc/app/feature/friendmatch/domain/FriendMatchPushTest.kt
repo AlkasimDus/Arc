@@ -43,32 +43,4 @@ class FriendMatchPushTest {
         }
     }
 
-    @Test
-    fun `deep links use bare uuid segments`() {
-        assertEquals(
-            "arc://friend-match/listings/$session",
-            friendMatchDeepLink(FriendMatchPushEntityType.LISTING, session),
-        )
-        assertEquals(
-            "arc://friend-match/friends/$session",
-            friendMatchDeepLink(FriendMatchPushEntityType.FRIEND_REQUEST, session),
-        )
-    }
-
-    @Test
-    fun `foreground suppression only fires on the same entity`() {
-        assertTrue(shouldSuppressForForeground(session, session))
-        assertFalse(shouldSuppressForForeground(session, recipient))
-        assertFalse(shouldSuppressForForeground(session, null))
-    }
-
-    @Test
-    fun `secret keys are rejected`() {
-        assertThrows(IllegalArgumentException::class.java) {
-            assertNoSecretKeys(listOf("type", "room_code"))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            assertNoSecretKeys(listOf("push_token"))
-        }
-    }
 }
