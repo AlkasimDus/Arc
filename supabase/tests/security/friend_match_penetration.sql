@@ -58,7 +58,9 @@ begin
    where n.nspname = 'public'
      and p.proname like 'fm\_%'
      and (
-       has_function_privilege('PUBLIC', p.oid, 'EXECUTE')
+       -- 'public' (lowercase) is the pseudo-role name accepted by
+       -- has_function_privilege; 'PUBLIC' raises "role does not exist".
+       has_function_privilege('public', p.oid, 'EXECUTE')
        or has_function_privilege('anon', p.oid, 'EXECUTE')
      );
   perform pg_temp.assert_true(offenders is null,
@@ -318,6 +320,17 @@ declare
   v_session uuid;
   v_resp    jsonb;
 begin
+  -- Fixture hygiene: the §2/§5 session is still active for host and
+  -- joiner, and the single-active-session rule (§4/§5) would reject a
+  -- second create/join with ALREADY_IN_SESSION. End it first so §6
+  -- measures only the missing pre-shared code.
+  perform pg_temp.act_as('authenticated', joiner_id);
+  v_resp := public.fm_leave_session(
+    p_session_id => current_setting('fmtest.session')::uuid,
+    p_idempotency_key => gen_random_uuid());
+  perform pg_temp.assert_true((v_resp->>'ok') = 'true',
+    '§6 fixture: prior session ended before pre-share test');
+
   perform pg_temp.act_as('authenticated', host_id);
   v_resp := public.fm_create_listing(
     p_platform => 'EFOOTBALL_ANDROID', p_series_format => 'SINGLE',
