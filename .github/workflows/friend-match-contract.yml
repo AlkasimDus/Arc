@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: friend-match-checks-${{ github.ref }}
+  group: friend-match-checks-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
