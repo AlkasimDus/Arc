@@ -23,7 +23,8 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 
 /** ARC-27 — Play check, scoreboard, masked code card, 30s auto-hide, quick chat. */
 class LobbyStateTest {
@@ -166,9 +167,9 @@ class MatchLobbyContentTest {
         }
         compose.onNodeWithText("BO3 · DREAM TEAM · Game 1 of 3").assertExists()
         compose.onNodeWithContentDescription("Ready check status").assertExists()
-        compose.onNodeWithContentDescription("Mark yourself ready to play").performClick()
+        compose.onNodeWithContentDescription("Mark yourself ready to play").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil { intents.any { it is LobbyIntent.SetReady && it.ready } }
-        compose.onNodeWithText("Ready when you are").performClick()
+        compose.onNodeWithText("Ready when you are").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil { intents.any { it is LobbyIntent.QuickChatSelected } }
     }
 
@@ -200,7 +201,7 @@ class MatchLobbyContentTest {
             }
         }
         compose.onNodeWithText("•••• ••••").assertExists()
-        compose.onNodeWithText("Reveal code").performClick()
+        compose.onNodeWithText("Reveal code").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil { intents.any { it is LobbyIntent.RevealCode } }
         compose.onNodeWithText("I'm in the room").assertExists()
     }

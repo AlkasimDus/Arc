@@ -22,7 +22,8 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 
 /** ARC-25 — Single/Bo3/Bo5 filters, TTL, join states, secret-free cards. */
 class RoomBoardReducerTest {
@@ -118,12 +119,12 @@ class RoomBoardContentTest {
             }
         }
         compose.onNodeWithText("BO3").assertExists()
-        compose.onNodeWithText("BO5").performClick()
+        compose.onNodeWithText("BO5").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil { intents.any { it is RoomBoardIntent.SetFormat && it.format == SeriesFormatUi.BO5 } }
         compose.onNodeWithText("KatsinaHost").assertExists()
         compose.onNodeWithText("EFOOTBALL_ANDROID · BO3 · DREAM_TEAM").assertExists()
         compose.onNodeWithText("Time left (estimate): 13:30").assertExists()
-        compose.onNodeWithContentDescription("Join KatsinaHost's room").performClick()
+        compose.onNodeWithContentDescription("Join KatsinaHost's room").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil { joined == listOf("listing-1") }
         // Room board DTO has no room_code/room_password fields at all.
         compose.onNodeWithText("room_code").assertDoesNotExist()
@@ -146,8 +147,7 @@ class RoomBoardContentTest {
             }
         }
         compose.onNodeWithText("No open rooms").assertExists()
-        compose.onNodeWithText("Create room").performClick()
-        println("FM_DEBUG created=$created")
+        compose.onNodeWithText("Create room").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(true, created)
     }
 }
