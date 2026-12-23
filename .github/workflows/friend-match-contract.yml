@@ -202,12 +202,20 @@ jobs:
                           seen.add(key)
                           lines.append((path, key))
           lines.sort(key=lambda item: (0 if item[1].startswith('e: ') else 1, item[0], item[1]))
-          compile_errors = [line for path, line in lines if line.startswith('e: ')]
-          other = [f'{pathlib.Path(path).name}: {line}' for path, line in lines if not line.startswith('e: ')]
-          bundle = ' || '.join(compile_errors[:40]) + ' ~~OTHER~~ ' + ' || '.join(other[:25])
-          safe = bundle.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-          print(f'::error title=Android diagnostics bundle::{safe[:6000]}')
-          print(f'::notice title=Android diagnostics::emitted {len(lines)} unique lines ({len(compile_errors)} compile errors)')
+          chunks = []
+          current = ''
+          for path, line in lines:
+              item = f'{pathlib.Path(path).name}: {line} || '
+              if len(current) + len(item) > 3000:
+                  chunks.append(current)
+                  current = ''
+              current += item
+          if current:
+              chunks.append(current)
+          for idx, chunk in enumerate(chunks[:9]):
+              safe = chunk.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f'::error title=Android diagnostics chunk {idx + 1}::{safe}')
+          print(f'::notice title=Android diagnostics::emitted {len(lines)} unique lines in {len(chunks)} chunks')
           PY
 
       - name: Enforce Android check outcomes
