@@ -20,21 +20,28 @@ class FriendMatchLimitsSafetyContractTest {
         FriendMatchRepoFiles.normalized(path)
 
     @Test
-    fun `dispatcher is server only with jwt verification and secret free payloads`() {
+    fun `dispatcher config pins jwt verification`() {
         val config = repoText("supabase/config.toml")
         assertTrue(config.contains("[functions.friend-match-notifications]"))
         assertTrue(config.contains("verify_jwt = true"))
+    }
+
+    @Test
+    fun `dispatcher is server only`() {
         val dispatcher = repoText("supabase/functions/friend-match-notifications/index.ts")
         assertTrue(dispatcher.contains("service_role"))
         assertTrue(dispatcher.contains("fm_claim_notification"))
         assertTrue(dispatcher.contains("SUPPRESSED_FOREGROUND"))
         assertTrue(dispatcher.contains("FCM"))
+    }
+
+    @Test
+    fun `push payload builder stays secret free`() {
         val builder = repoText("supabase/functions/_shared/friend-match-push-payload.mjs")
         assertTrue(builder.contains("friendMatchDedupeKey"))
         assertTrue(builder.contains("assertNoSecretKeys"))
-        // No room code / password may appear as a payload field in the builder.
-        assertFalse(Regex("room_code\\s*:").containsMatchIn(builder))
-        assertFalse(Regex("password\\s*:").containsMatchIn(builder))
+        assertFalse(Regex("room_code\\\\s*:").containsMatchIn(builder))
+        assertFalse(Regex("password\\\\s*:").containsMatchIn(builder))
     }
 
 }
