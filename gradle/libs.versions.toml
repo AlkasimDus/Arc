@@ -50,6 +50,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # Required engine: supabase-kt ships ktor-client-core only; without an engine
 # createSupabaseClient() throws at first injection (Tournaments-tab crash).
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock", version.ref = "ktor" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 # BOM-managed (no version): compose test harness for Robolectric UI tests (Stage 9b)

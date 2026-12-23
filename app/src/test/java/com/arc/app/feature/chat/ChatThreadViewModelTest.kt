@@ -113,6 +113,7 @@ class ChatThreadViewModelTest {
         var markReadResult: AppResult<Unit> = AppResult.Success(Unit)
         var blockResult: AppResult<Unit> = AppResult.Success(Unit)
         var reportResult: AppResult<Unit> = AppResult.Success(Unit)
+        var userId: String? = "me"
         val calls = mutableListOf<String>()
         val sentDrafts = mutableListOf<MessageDraft>()
 
@@ -121,7 +122,7 @@ class ChatThreadViewModelTest {
         var sendRelease: CompletableDeferred<Unit>? = null
         var secondSendStarted: CompletableDeferred<Unit>? = null
 
-        override fun currentUserId(): String? = "me"
+        override fun currentUserId(): String? = userId
 
         override suspend fun getInbox(): AppResult<List<Conversation>> =
             AppResult.Failure(AppError.Unknown)
@@ -309,6 +310,10 @@ class ChatThreadViewModelTest {
             downloadGate?.await()
             return objects[path]?.copyOf() ?: checkNotNull(existingBytesForAnyPath).copyOf()
         }
+
+        override suspend fun cleanupUncommitted(path: String) {
+            objects.remove(path)
+        }
     }
 
     private class FakeRecorderEngine : VoiceRecorderEngine {
@@ -441,6 +446,17 @@ class ChatThreadViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `missing session blocks thread data requests`() = runTest {
+        val fake = FakeRepository().apply { userId = null }
+
+        val state = viewModel(fake).uiState.value
+
+        assertEquals(AppError.Unknown, state.error)
+        assertFalse(state.isLoading)
+        assertTrue(fake.calls.isEmpty())
     }
 
     @Test
@@ -857,11 +873,11 @@ class ChatThreadViewModelTest {
         assertTrue(bubble.isFailed)
         assertFalse(bubble.canRetry)
         assertEquals(
-            ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_send_failed)),
+            ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_content_mismatch)),
             failureEvent.await(),
         )
         assertEquals(
-            listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_send_failed))),
+            listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_content_mismatch))),
             events,
         )
         vm.onIntent(ChatThreadIntent.RetrySend(draft.messageId))

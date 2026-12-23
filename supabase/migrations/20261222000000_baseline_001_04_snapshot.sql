@@ -1,0 +1,1091 @@
+-- ==============================================================================
+-- BASELINE 001-005 LIVE CATALOG SNAPSHOT — COMMENTED REFERENCE ONLY
+-- ==============================================================================
+-- File:   supabase/migrations/20261222000000_baseline_001_04_snapshot.sql
+-- PR:     [ARC-1][ARC-4][ARC-5] Baseline live catalog snapshot (001-005)
+-- Scope:  Exact live catalog of chat tables, columns, constraints, indexes,
+--         triggers, functions/ACLs, RLS policies, storage buckets & policies,
+--         realtime publication, and applied migration history.
+-- Source: Supabase project "eArena" (ref krqhbunzsyzooghthhwt, eu-west-1,
+--         PostgreSQL 17.12.0.002), captured 2026-12-22 via SELECT-only queries
+--         through the Arena Supabase connector (execute_query).
+-- Basis:  Live state AFTER migrations 001_init_schema, 002_rls,
+--         003_functions, 004_seed_dev (docs/08-db-verification.md) and
+--         005_chat_v1 (docs/11-chat-db-verification.md,
+--         supabase/migrations/20261218000001_005_chat_v1.sql).
+--
+-- SAFETY CONTRACT:
+--   * ZERO executable DDL/DML. Every line below is prefixed with "--".
+--   * Running this file as a migration is a no-op (comment-only).
+--   * No data rows from application tables are included — catalog metadata only.
+--   * The SELECT queries in Section 11 are also commented; they are provided so
+--     any agent can re-run them read-only to detect drift against this baseline.
+--
+-- HOW TO READ:
+--   Catalog objects are transcribed verbatim from information_schema / pg_catalog
+--   / storage.buckets / pg_policies / pg_get_functiondef output. Lines that begin
+--   with "-- |" are captured catalog rows; "-- $" lines are exact function bodies.
+-- ==============================================================================
+
+-- ------------------------------------------------------------------------------
+-- 0. HEADLINE COUNTS (live, 2026-12-22)
+-- ------------------------------------------------------------------------------
+-- | public schema base tables            : 13 (RLS enabled: 13, FORCE: 0)
+-- | public schema columns                : 98
+-- | public schema constraints            : 85 (P=13, U=3, F=25, C=44)
+-- | public schema indexes                : 24
+-- | public schema triggers               : 7 (all tgenabled='O')
+-- | public schema functions              : 16 (all SECURITY DEFINER, search_path=public)
+-- | RLS policies (public tables)         : 30
+-- | storage.objects RLS policies         : 6
+-- | RLS policies total                   : 36
+-- | storage.buckets                      : 2 (avatars public, chat-audio private)
+-- | supabase_realtime publication tables : 6
+-- | applied migrations                   : 5 (001-005)
+-- | column-level ACL override            : 1 (notifications.read_at = authenticated:w)
+--
+-- SECURITY-RELEVANT OBSERVATIONS (facts for ARC-1 / ARC-4 / ARC-5 / ARC-9):
+--   * All 13 public tables have relrowsecurity=true, relforcerowsecurity=false.
+--     Table ACL is broad: anon/authenticated/service_role all hold
+--     arwdDxtm (SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER).
+--     Isolation therefore depends entirely on RLS policies + triggers/RPCs.
+--   * notifications: authenticated table ACL = 'ardDxtm' (no INSERT 'w'),
+--     with a single column-level grant notifications.read_at = authenticated:w.
+--     Clients may only UPDATE read_at.
+--   * SECURITY DEFINER RPCs all pin SET search_path=public and derive identity
+--     from auth.uid(); none accept a client-supplied user_id. Internal helpers
+--     advance_winner(uuid,int,int,uuid) and notify_user(uuid,text,text,text,jsonb)
+--     are revoked from anon and authenticated (service_role + postgres only).
+--   * ACL NOTE (005 REVOKE FROM PUBLIC): public.chat_inbox(),
+--     public.mark_conversation_read(uuid) and public.enforce_send_rate()
+--     have proacl = {postgres=X/postgres,anon=X/postgres,
+--     authenticated=X/postgres,service_role=X/postgres} — no PUBLIC (=X) entry,
+--     but Supabase's creation-time explicit EXECUTE grant to anon remains.
+--     has_function_privilege('anon', ..., 'EXECUTE') = true for these three.
+--     If anon EXECUTE must be denied, an explicit REVOKE ... FROM anon is needed
+--     (REVOKE FROM PUBLIC alone does not remove the explicit anon grant).
+--   * Trigger functions enforce_message_rules(), notify_friendly_invite(),
+--     set_updated_at(), touch_conversation() retain PUBLIC (=X) EXECUTE plus
+--     explicit anon/authenticated/service_role grants.
+--   * Block enforcement for chat sends is in BEFORE INSERT trigger
+--     messages_enforce_rules -> enforce_message_rules() (raises
+--     'blocked_between_users'); messages_insert_sender RLS checks
+--     sender_id = auth.uid() AND conversation membership only.
+--   * Send rate limiting is in BEFORE INSERT trigger enforce_send_rate ->
+--     enforce_send_rate(): >= 30 messages in the last 60 seconds per sender
+--     raises 'rate_limit_exceeded' (SQLSTATE P0001).
+--   * chat_inbox() excludes conversations where either direction is blocked and
+--     computes unread_count from user_a_last_read_at / user_b_last_read_at.
+--   * storage bucket chat-audio is private (public=false, 1 MiB, audio/mp4);
+--     chat_audio_read_member scopes SELECT to folder[1] = conversation id where
+--     auth.uid() is a member; chat_audio_write_self scopes INSERT to
+--     bucket_id='chat-audio' AND owner = auth.uid().
+--   * avatars bucket is public=true (5 MiB, image/png,image/jpeg,image/webp)
+--     with avatars_public_read to public and owner-scoped INSERT/UPDATE/DELETE.
+
+-- ------------------------------------------------------------------------------
+-- 1. TABLES, RLS FLAGS, TABLE ACLs, COLUMN ACL OVERRIDES
+-- ------------------------------------------------------------------------------
+-- Source: information_schema.tables, pg_class, pg_attribute
+-- | table                    | rls_enabled | rls_forced | relacl
+-- | blocks                   | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | conversations            | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | friendly_matches         | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | friendly_reports         | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | friendly_requests        | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | matches                  | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | messages                 | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | notifications            | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=ardDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | profiles                 | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | push_tokens              | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | reports                  | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | tournament_participants  | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+-- | tournaments              | true        | false      | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--
+-- | column-level ACL overrides (attacl IS NOT NULL in public):
+-- | notifications.read_at    | {authenticated=w/postgres}
+
+-- ------------------------------------------------------------------------------
+-- 2. COLUMNS (98) — ordinal | name | type | nullable | default
+-- ------------------------------------------------------------------------------
+-- | blocks (3)
+-- |   1  blocker_id                 uuid          NO  | (null)
+-- |   2  blocked_id                 uuid          NO  | (null)
+-- |   3  created_at                 timestamptz   NO  | now()
+-- | conversations (7)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  user_a                     uuid          NO  | (null)
+-- |   3  user_b                     uuid          NO  | (null)
+-- |   4  last_message_at            timestamptz   YES | (null)
+-- |   5  created_at                 timestamptz   NO  | now()
+-- |   6  user_a_last_read_at        timestamptz   YES | (null)
+-- |   7  user_b_last_read_at        timestamptz   YES | (null)
+-- | friendly_matches (8)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  request_id                 uuid          NO  | (null)
+-- |   3  requester_id               uuid          NO  | (null)
+-- |   4  opponent_id                uuid          NO  | (null)
+-- |   5  status                     text          NO  | 'scheduled'::text
+-- |   6  result                     text          YES | (null)
+-- |   7  created_at                 timestamptz   NO  | now()
+-- |   8  updated_at                 timestamptz   NO  | now()
+-- | friendly_reports (4)
+-- |   1  match_id                   uuid          NO  | (null)
+-- |   2  reporter_id                uuid          NO  | (null)
+-- |   3  reported_result            text          NO  | (null)
+-- |   4  created_at                 timestamptz   NO  | now()
+-- | friendly_requests (10)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  requester_id               uuid          NO  | (null)
+-- |   3  target_user_id             uuid          YES | (null)
+-- |   4  title                      text          NO  | (null)
+-- |   5  platform                   text          NO  | (null)
+-- |   6  region                     text          YES | (null)
+-- |   7  scheduled_for              timestamptz   YES | (null)
+-- |   8  note                       text          YES | (null)
+-- |   9  status                     text          NO  | 'open'::text
+-- |  10  created_at                 timestamptz   NO  | now()
+-- | matches (13)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  tournament_id              uuid          NO  | (null)
+-- |   3  "round"                    integer       NO  | (null)
+-- |   4  "position"                 integer       NO  | (null)
+-- |   5  slot_a                     uuid          YES | (null)
+-- |   6  slot_b                     uuid          YES | (null)
+-- |   7  winner_id                  uuid          YES | (null)
+-- |   8  score_a                    integer       YES | (null)
+-- |   9  score_b                    integer       YES | (null)
+-- |  10  reported_by                uuid          YES | (null)
+-- |  11  status                     text          NO  | 'pending'::text
+-- |  12  completed_at               timestamptz   YES | (null)
+-- |  13  created_at                 timestamptz   NO  | now()
+-- | messages (8)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  conversation_id            uuid          NO  | (null)
+-- |   3  sender_id                  uuid          NO  | (null)
+-- |   4  body                       text          YES | (null)
+-- |   5  created_at                 timestamptz   NO  | now()
+-- |   6  audio_url                  text          YES | (null)
+-- |   7  audio_duration_ms          integer       YES | (null)
+-- |   8  audio_peaks                smallint[]    YES | (null)   -- udt _int2
+-- | notifications (8)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  user_id                    uuid          NO  | (null)
+-- |   3  type                       text          NO  | (null)
+-- |   4  title                      text          NO  | (null)
+-- |   5  body                       text          NO  | ''::text
+-- |   6  data                       jsonb         NO  | '{}'::jsonb
+-- |   7  read_at                    timestamptz   YES | (null)
+-- |   8  created_at                 timestamptz   NO  | now()
+-- | profiles (10)
+-- |   1  id                         uuid          NO  | (null)
+-- |   2  username                   text          NO  | (null)
+-- |   3  display_name               text          NO  | (null)
+-- |   4  avatar_url                 text          YES | (null)
+-- |   5  bio                        text          YES | (null)
+-- |   6  platform                   text          NO  | (null)
+-- |   7  region                     text          YES | (null)
+-- |   8  created_at                 timestamptz   NO  | now()
+-- |   9  updated_at                 timestamptz   NO  | now()
+-- |  10  notifications_private      boolean       NO  | true
+-- | push_tokens (4)
+-- |   1  user_id                    uuid          NO  | (null)
+-- |   2  token                      text          NO  | (null)
+-- |   3  platform                   text          NO  | 'android'::text
+-- |   4  created_at                 timestamptz   NO  | now()
+-- | reports (9)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  reporter_id                uuid          NO  | (null)
+-- |   3  reported_id                uuid          NO  | (null)
+-- |   4  reason                     text          NO  | (null)
+-- |   5  note                       text          YES | (null)
+-- |   6  context_type               text          NO  | (null)
+-- |   7  context_id                 uuid          YES | (null)
+-- |   8  status                     text          NO  | 'open'::text
+-- |   9  created_at                 timestamptz   NO  | now()
+-- | tournament_participants (3)
+-- |   1  tournament_id              uuid          NO  | (null)
+-- |   2  user_id                    uuid          NO  | (null)
+-- |   3  joined_at                  timestamptz   NO  | now()
+-- | tournaments (11)
+-- |   1  id                         uuid          NO  | gen_random_uuid()
+-- |   2  creator_id                 uuid          NO  | (null)
+-- |   3  name                       text          NO  | (null)
+-- |   4  description                text          YES | (null)
+-- |   5  format                     text          NO  | 'single_elimination'::text
+-- |   6  max_participants           integer       NO  | (null)
+-- |   7  starts_at                  timestamptz   NO  | (null)
+-- |   8  rules_text                 text          YES | (null)
+-- |   9  status                     text          NO  | 'open'::text
+-- |  10  created_at                 timestamptz   NO  | now()
+-- |  11  updated_at                 timestamptz   NO  | now()
+
+-- ------------------------------------------------------------------------------
+-- 3. CONSTRAINTS (85) — table.constraint [type] : pg_get_constraintdef
+--    p=PRIMARY KEY, u=UNIQUE, f=FOREIGN KEY, c=CHECK
+-- ------------------------------------------------------------------------------
+-- | blocks.blocks_distinct [c] : CHECK ((blocker_id <> blocked_id))
+-- | blocks.blocks_blocked_id_fkey [f] : FOREIGN KEY (blocked_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | blocks.blocks_blocker_id_fkey [f] : FOREIGN KEY (blocker_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | blocks.blocks_pkey [p] : PRIMARY KEY (blocker_id, blocked_id)
+-- | conversations.conversations_distinct [c] : CHECK ((user_a <> user_b))
+-- | conversations.conversations_order [c] : CHECK ((user_a < user_b))
+-- | conversations.conversations_user_a_fkey [f] : FOREIGN KEY (user_a) REFERENCES profiles(id) ON DELETE CASCADE
+-- | conversations.conversations_user_b_fkey [f] : FOREIGN KEY (user_b) REFERENCES profiles(id) ON DELETE CASCADE
+-- | conversations.conversations_pkey [p] : PRIMARY KEY (id)
+-- | conversations.conversations_pair_uniq [u] : UNIQUE (user_a, user_b)
+-- | friendly_matches.friendly_matches_completed_has_result [c] : CHECK (((status = 'completed'::text) = (result IS NOT NULL)))
+-- | friendly_matches.friendly_matches_result_check [c] : CHECK (((result IS NULL) OR (result = ANY (ARRAY['requester_wins'::text, 'opponent_wins'::text, 'draw'::text]))))
+-- | friendly_matches.friendly_matches_status_check [c] : CHECK ((status = ANY (ARRAY['scheduled'::text, 'completed'::text, 'disputed'::text, 'cancelled'::text])))
+-- | friendly_matches.friendly_matches_opponent_id_fkey [f] : FOREIGN KEY (opponent_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | friendly_matches.friendly_matches_request_id_fkey [f] : FOREIGN KEY (request_id) REFERENCES friendly_requests(id) ON DELETE CASCADE
+-- | friendly_matches.friendly_matches_requester_id_fkey [f] : FOREIGN KEY (requester_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | friendly_matches.friendly_matches_pkey [p] : PRIMARY KEY (id)
+-- | friendly_matches.friendly_matches_request_id_key [u] : UNIQUE (request_id)
+-- | friendly_reports.friendly_reports_reported_result_check [c] : CHECK ((reported_result = ANY (ARRAY['requester_wins'::text, 'opponent_wins'::text, 'draw'::text])))
+-- | friendly_reports.friendly_reports_match_id_fkey [f] : FOREIGN KEY (match_id) REFERENCES friendly_matches(id) ON DELETE CASCADE
+-- | friendly_reports.friendly_reports_reporter_id_fkey [f] : FOREIGN KEY (reporter_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | friendly_reports.friendly_reports_pkey [p] : PRIMARY KEY (match_id, reporter_id)
+-- | friendly_requests.friendly_requests_no_self_challenge [c] : CHECK (((target_user_id IS NULL) OR (target_user_id <> requester_id)))
+-- | friendly_requests.friendly_requests_note_check [c] : CHECK (((note IS NULL) OR (char_length(note) <= 200)))
+-- | friendly_requests.friendly_requests_platform_check [c] : CHECK ((platform = ANY (ARRAY['mobile'::text, 'console'::text, 'pc'::text])))
+-- | friendly_requests.friendly_requests_region_check [c] : CHECK (((region IS NULL) OR (char_length(region) <= 60)))
+-- | friendly_requests.friendly_requests_status_check [c] : CHECK ((status = ANY (ARRAY['open'::text, 'accepted'::text, 'declined'::text, 'cancelled'::text])))
+-- | friendly_requests.friendly_requests_title_check [c] : CHECK (((char_length(title) >= 1) AND (char_length(title) <= 80)))
+-- | friendly_requests.friendly_requests_requester_id_fkey [f] : FOREIGN KEY (requester_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | friendly_requests.friendly_requests_target_user_id_fkey [f] : FOREIGN KEY (target_user_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | friendly_requests.friendly_requests_pkey [p] : PRIMARY KEY (id)
+-- | matches.matches_position_check [c] : CHECK (("position" >= 0))
+-- | matches.matches_round_check [c] : CHECK ((round >= 0))
+-- | matches.matches_score_a_check [c] : CHECK (((score_a IS NULL) OR (score_a >= 0)))
+-- | matches.matches_score_b_check [c] : CHECK (((score_b IS NULL) OR (score_b >= 0)))
+-- | matches.matches_status_check [c] : CHECK ((status = ANY (ARRAY['pending'::text, 'ready'::text, 'completed'::text])))
+-- | matches.matches_reported_by_fkey [f] : FOREIGN KEY (reported_by) REFERENCES profiles(id) ON DELETE SET NULL
+-- | matches.matches_slot_a_fkey [f] : FOREIGN KEY (slot_a) REFERENCES profiles(id) ON DELETE SET NULL
+-- | matches.matches_slot_b_fkey [f] : FOREIGN KEY (slot_b) REFERENCES profiles(id) ON DELETE SET NULL
+-- | matches.matches_tournament_id_fkey [f] : FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE CASCADE
+-- | matches.matches_winner_id_fkey [f] : FOREIGN KEY (winner_id) REFERENCES profiles(id) ON DELETE SET NULL
+-- | matches.matches_pkey [p] : PRIMARY KEY (id)
+-- | matches.matches_round_position_uniq [u] : UNIQUE (tournament_id, round, "position")
+-- | messages.messages_audio_duration_check [c] : CHECK (((audio_duration_ms IS NULL) OR ((audio_duration_ms >= 1000) AND (audio_duration_ms <= 60000))))
+-- | messages.messages_body_audio_exclusive [c] : CHECK ((((body IS NOT NULL) AND (audio_url IS NULL)) OR ((body IS NULL) AND (audio_url IS NOT NULL))))
+-- | messages.messages_body_check [c] : CHECK (((char_length(body) >= 1) AND (char_length(body) <= 1000)))
+-- | messages.messages_conversation_id_fkey [f] : FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+-- | messages.messages_sender_id_fkey [f] : FOREIGN KEY (sender_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | messages.messages_pkey [p] : PRIMARY KEY (id)
+-- | notifications.notifications_body_check [c] : CHECK ((char_length(body) <= 200))
+-- | notifications.notifications_title_check [c] : CHECK (((char_length(title) >= 1) AND (char_length(title) <= 120)))
+-- | notifications.notifications_type_check [c] : CHECK ((type = ANY (ARRAY['friendly_invite'::text, 'friendly_response'::text, 'tournament_started'::text, 'match_ready'::text, 'result_recorded'::text, 'tournament_cancelled'::text])))
+-- | notifications.notifications_user_id_fkey [f] : FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | notifications.notifications_pkey [p] : PRIMARY KEY (id)
+-- | profiles.profiles_bio_check [c] : CHECK (((bio IS NULL) OR (char_length(bio) <= 300)))
+-- | profiles.profiles_display_name_check [c] : CHECK (((char_length(display_name) >= 1) AND (char_length(display_name) <= 40)))
+-- | profiles.profiles_platform_check [c] : CHECK ((platform = ANY (ARRAY['mobile'::text, 'console'::text, 'pc'::text])))
+-- | profiles.profiles_region_check [c] : CHECK (((region IS NULL) OR (char_length(region) <= 60)))
+-- | profiles.profiles_username_check [c] : CHECK ((username ~ '^[a-z0-9_]{3,20}$'::text))
+-- | profiles.profiles_id_fkey [f] : FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE
+-- | profiles.profiles_pkey [p] : PRIMARY KEY (id)
+-- | push_tokens.push_tokens_platform_check [c] : CHECK ((platform = 'android'::text))
+-- | push_tokens.push_tokens_token_check [c] : CHECK (((char_length(token) >= 10) AND (char_length(token) <= 4096)))
+-- | push_tokens.push_tokens_user_id_fkey [f] : FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | push_tokens.push_tokens_pkey [p] : PRIMARY KEY (user_id, token)
+-- | reports.reports_context_type_check [c] : CHECK ((context_type = ANY (ARRAY['message'::text, 'user'::text, 'tournament'::text])))
+-- | reports.reports_distinct [c] : CHECK ((reporter_id <> reported_id))
+-- | reports.reports_note_check [c] : CHECK (((note IS NULL) OR (char_length(note) <= 500)))
+-- | reports.reports_reason_check [c] : CHECK ((reason = ANY (ARRAY['spam'::text, 'harassment'::text, 'cheating'::text, 'other'::text])))
+-- | reports.reports_status_check [c] : CHECK ((status = ANY (ARRAY['open'::text, 'reviewed'::text, 'actioned'::text])))
+-- | reports.reports_reported_id_fkey [f] : FOREIGN KEY (reported_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | reports.reports_reporter_id_fkey [f] : FOREIGN KEY (reporter_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | reports.reports_pkey [p] : PRIMARY KEY (id)
+-- | tournament_participants.tournament_participants_tournament_id_fkey [f] : FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE CASCADE
+-- | tournament_participants.tournament_participants_user_id_fkey [f] : FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | tournament_participants.tournament_participants_pkey [p] : PRIMARY KEY (tournament_id, user_id)
+-- | tournaments.tournaments_description_check [c] : CHECK (((description IS NULL) OR (char_length(description) <= 1000)))
+-- | tournaments.tournaments_format_check [c] : CHECK ((format = 'single_elimination'::text))
+-- | tournaments.tournaments_max_participants_check [c] : CHECK (((max_participants >= 2) AND (max_participants <= 64)))
+-- | tournaments.tournaments_name_check [c] : CHECK (((char_length(name) >= 1) AND (char_length(name) <= 60)))
+-- | tournaments.tournaments_rules_text_check [c] : CHECK (((rules_text IS NULL) OR (char_length(rules_text) <= 2000)))
+-- | tournaments.tournaments_starts_at_check [c] : CHECK ((starts_at > now()))
+-- | tournaments.tournaments_status_check [c] : CHECK ((status = ANY (ARRAY['open'::text, 'started'::text, 'finished'::text, 'cancelled'::text])))
+-- | tournaments.tournaments_creator_id_fkey [f] : FOREIGN KEY (creator_id) REFERENCES profiles(id) ON DELETE CASCADE
+-- | tournaments.tournaments_pkey [p] : PRIMARY KEY (id)
+
+-- ------------------------------------------------------------------------------
+-- 4. INDEXES (24) — pg_indexes.indexdef
+-- ------------------------------------------------------------------------------
+-- | blocks_pkey                        : CREATE UNIQUE INDEX blocks_pkey ON public.blocks USING btree (blocker_id, blocked_id)
+-- | conversations_pair_uniq            : CREATE UNIQUE INDEX conversations_pair_uniq ON public.conversations USING btree (user_a, user_b)
+-- | conversations_pkey                 : CREATE UNIQUE INDEX conversations_pkey ON public.conversations USING btree (id)
+-- | friendly_matches_pkey              : CREATE UNIQUE INDEX friendly_matches_pkey ON public.friendly_matches USING btree (id)
+-- | friendly_matches_request_id_key    : CREATE UNIQUE INDEX friendly_matches_request_id_key ON public.friendly_matches USING btree (request_id)
+-- | friendly_reports_pkey              : CREATE UNIQUE INDEX friendly_reports_pkey ON public.friendly_reports USING btree (match_id, reporter_id)
+-- | friendly_requests_board_idx        : CREATE INDEX friendly_requests_board_idx ON public.friendly_requests USING btree (created_at DESC) WHERE (status = 'open'::text)
+-- | friendly_requests_pkey             : CREATE UNIQUE INDEX friendly_requests_pkey ON public.friendly_requests USING btree (id)
+-- | matches_pkey                       : CREATE UNIQUE INDEX matches_pkey ON public.matches USING btree (id)
+-- | matches_round_position_uniq        : CREATE UNIQUE INDEX matches_round_position_uniq ON public.matches USING btree (tournament_id, round, "position")
+-- | matches_tournament_round_idx       : CREATE INDEX matches_tournament_round_idx ON public.matches USING btree (tournament_id, round)
+-- | messages_conversation_created_idx  : CREATE INDEX messages_conversation_created_idx ON public.messages USING btree (conversation_id, created_at)
+-- | messages_pkey                      : CREATE UNIQUE INDEX messages_pkey ON public.messages USING btree (id)
+-- | notifications_pkey                 : CREATE UNIQUE INDEX notifications_pkey ON public.notifications USING btree (id)
+-- | notifications_user_unread_idx      : CREATE INDEX notifications_user_unread_idx ON public.notifications USING btree (user_id, created_at DESC) WHERE (read_at IS NULL)
+-- | profiles_pkey                      : CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id)
+-- | profiles_username_lower_uniq       : CREATE UNIQUE INDEX profiles_username_lower_uniq ON public.profiles USING btree (lower(username))
+-- | push_tokens_pkey                   : CREATE UNIQUE INDEX push_tokens_pkey ON public.push_tokens USING btree (user_id, token)
+-- | reports_pkey                       : CREATE UNIQUE INDEX reports_pkey ON public.reports USING btree (id)
+-- | reports_status_idx                 : CREATE INDEX reports_status_idx ON public.reports USING btree (status)
+-- | tournament_participants_pkey       : CREATE UNIQUE INDEX tournament_participants_pkey ON public.tournament_participants USING btree (tournament_id, user_id)
+-- | tournament_participants_user_idx   : CREATE INDEX tournament_participants_user_idx ON public.tournament_participants USING btree (user_id)
+-- | tournaments_pkey                   : CREATE UNIQUE INDEX tournaments_pkey ON public.tournaments USING btree (id)
+-- | tournaments_status_starts_idx      : CREATE INDEX tournaments_status_starts_idx ON public.tournaments USING btree (status, starts_at)
+
+-- ------------------------------------------------------------------------------
+-- 5. TRIGGERS (7) — pg_get_triggerdef (all tgenabled='O')
+-- ------------------------------------------------------------------------------
+-- | friendly_matches_set_updated_at : CREATE TRIGGER friendly_matches_set_updated_at BEFORE UPDATE ON public.friendly_matches FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+-- | friendly_requests_notify_invite : CREATE TRIGGER friendly_requests_notify_invite AFTER INSERT ON public.friendly_requests FOR EACH ROW EXECUTE FUNCTION notify_friendly_invite()
+-- | enforce_send_rate               : CREATE TRIGGER enforce_send_rate BEFORE INSERT ON public.messages FOR EACH ROW EXECUTE FUNCTION enforce_send_rate()
+-- | messages_enforce_rules          : CREATE TRIGGER messages_enforce_rules BEFORE INSERT ON public.messages FOR EACH ROW EXECUTE FUNCTION enforce_message_rules()
+-- | messages_touch_conversation     : CREATE TRIGGER messages_touch_conversation AFTER INSERT ON public.messages FOR EACH ROW EXECUTE FUNCTION touch_conversation()
+-- | profiles_set_updated_at         : CREATE TRIGGER profiles_set_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+-- | tournaments_set_updated_at      : CREATE TRIGGER tournaments_set_updated_at BEFORE UPDATE ON public.tournaments FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+
+-- ------------------------------------------------------------------------------
+-- 6. FUNCTIONS & ACLs (16)
+--    Every public function: prokind=f, provolatile=v, prosecdef=true,
+--    proconfig={search_path=public}, proowner=postgres.
+--    ACL codes: X=EXECUTE; =X/postgres means PUBLIC EXECUTE.
+-- ------------------------------------------------------------------------------
+-- | function                                 | returns                  | proacl | anon | auth | service
+-- | accept_friendly_request(uuid)            | jsonb                    | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | false | true  | true
+-- | advance_winner(uuid,int,int,uuid)        | void                     | {postgres=X/postgres,service_role=X/postgres} | false | false | true
+-- | cancel_friendly_request(uuid)            | void                     | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | false | true  | true
+-- | cancel_tournament(uuid)                  | void                     | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | false | true  | true
+-- | chat_inbox()                             | TABLE(...)               | {postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres} | true  | true  | true
+-- | decline_friendly_request(uuid)           | void                     | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | false | true  | true
+-- | enforce_message_rules()                  | trigger                  | {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres} | true  | true  | true
+-- | enforce_send_rate()                      | trigger                  | {postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres} | true  | true  | true
+-- | mark_conversation_read(uuid)             | void                     | {postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres} | true  | true  | true
+-- | notify_friendly_invite()                 | trigger                  | {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres} | true  | true  | true
+-- | notify_user(uuid,text,text,text,jsonb)   | void                     | {postgres=X/postgres,service_role=X/postgres} | false | false | true
+-- | report_friendly_result(uuid,text)        | jsonb                    | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | false | true  | true
+-- | report_match_result(uuid,uuid,int,int)   | jsonb                    | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | false | true  | true
+-- | set_updated_at()                         | trigger                  | {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres} | true  | true  | true
+-- | start_tournament(uuid,jsonb)             | jsonb                    | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | false | true  | true
+-- | touch_conversation()                     | trigger                  | {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres} | true  | true  | true
+--
+-- chat_inbox() returns:
+--   TABLE(conversation_id uuid, peer_id uuid, peer_name text, peer_username text,
+--         preview text, last_message_at timestamp with time zone, unread_count bigint)
+--
+-- 6.1 Exact pg_get_functiondef output (verbatim, each line commented)
+--
+-- $ public.accept_friendly_request(uuid) -> jsonb
+-- $ CREATE OR REPLACE FUNCTION public.accept_friendly_request(p_request_id uuid)
+-- $  RETURNS jsonb
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare v_r public.friendly_requests%rowtype; v_match_id uuid;
+-- $ begin
+-- $   select * into v_r from public.friendly_requests where id = p_request_id for update;
+-- $   if not found then raise exception 'request_not_found'; end if;
+-- $   if v_r.target_user_id is distinct from auth.uid() then raise exception 'not_target_of_request'; end if;
+-- $   if v_r.status <> 'open' then raise exception 'request_not_open'; end if;
+-- $   update public.friendly_requests set status = 'accepted' where id = p_request_id;
+-- $   insert into public.friendly_matches (request_id, requester_id, opponent_id)
+-- $   values (v_r.id, v_r.requester_id, v_r.target_user_id) returning id into v_match_id;
+-- $   perform public.notify_user(v_r.requester_id, 'friendly_response', 'Challenge accepted',
+-- $     v_r.title, jsonb_build_object('request_id', v_r.id, 'match_id', v_match_id, 'response', 'accepted'));
+-- $   return jsonb_build_object('match_id', v_match_id, 'status', 'accepted');
+-- $ end $function$
+--
+-- $ public.advance_winner(uuid, integer, integer, uuid) -> void
+-- $ CREATE OR REPLACE FUNCTION public.advance_winner(p_tournament_id uuid, p_round integer, p_position integer, p_winner uuid)
+-- $  RETURNS void
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare
+-- $   v_next_round int := p_round + 1;
+-- $   v_next_pos int := p_position / 2;
+-- $   v_updated int;
+-- $ begin
+-- $   if p_position % 2 = 0 then
+-- $     update public.matches set slot_a = p_winner
+-- $      where tournament_id = p_tournament_id and round = v_next_round and position = v_next_pos and slot_a is null;
+-- $   else
+-- $     update public.matches set slot_b = p_winner
+-- $      where tournament_id = p_tournament_id and round = v_next_round and position = v_next_pos and slot_b is null;
+-- $   end if;
+-- $   get diagnostics v_updated = row_count;
+-- $   if v_updated = 0 and exists (
+-- $        select 1 from public.matches
+-- $         where tournament_id = p_tournament_id and round = v_next_round and position = v_next_pos
+-- $      ) then
+-- $     if not exists (
+-- $       select 1 from public.matches
+-- $        where tournament_id = p_tournament_id and round = v_next_round and position = v_next_pos
+-- $          and (slot_a = p_winner or slot_b = p_winner)
+-- $     ) then
+-- $       raise exception 'advance_slot_occupied';
+-- $     end if;
+-- $   end if;
+-- $ end $function$
+--
+-- $ public.cancel_friendly_request(uuid) -> void
+-- $ CREATE OR REPLACE FUNCTION public.cancel_friendly_request(p_request_id uuid)
+-- $  RETURNS void
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare v_r public.friendly_requests%rowtype;
+-- $ begin
+-- $   select * into v_r from public.friendly_requests where id = p_request_id for update;
+-- $   if not found then raise exception 'request_not_found'; end if;
+-- $   if v_r.requester_id <> auth.uid() then raise exception 'not_requester'; end if;
+-- $   if v_r.status <> 'open' then raise exception 'request_not_open'; end if;
+-- $   update public.friendly_requests set status = 'cancelled' where id = p_request_id;
+-- $   if v_r.target_user_id is not null then
+-- $     perform public.notify_user(v_r.target_user_id, 'friendly_response', 'Challenge withdrawn',
+-- $       v_r.title, jsonb_build_object('request_id', v_r.id, 'response', 'cancelled'));
+-- $   end if;
+-- $ end $function$
+--
+-- $ public.cancel_tournament(uuid) -> void
+-- $ CREATE OR REPLACE FUNCTION public.cancel_tournament(p_tournament_id uuid)
+-- $  RETURNS void
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare v_t public.tournaments%rowtype;
+-- $ begin
+-- $   select * into v_t from public.tournaments where id = p_tournament_id for update;
+-- $   if not found then raise exception 'tournament_not_found'; end if;
+-- $   if v_t.creator_id <> auth.uid() then raise exception 'not_tournament_creator'; end if;
+-- $   if v_t.status <> 'open' then raise exception 'tournament_not_open'; end if;
+-- $   update public.tournaments set status = 'cancelled' where id = p_tournament_id;
+-- $   insert into public.notifications (user_id, type, title, body, data)
+-- $   select user_id, 'tournament_cancelled', 'Tournament cancelled: ' || v_t.name,
+-- $          'The organizer cancelled this tournament.', jsonb_build_object('tournament_id', p_tournament_id)
+-- $     from public.tournament_participants where tournament_id = p_tournament_id;
+-- $ end $function$
+--
+-- $ public.chat_inbox() -> TABLE(...)
+-- $ CREATE OR REPLACE FUNCTION public.chat_inbox()
+-- $  RETURNS TABLE(conversation_id uuid, peer_id uuid, peer_name text, peer_username text, preview text, last_message_at timestamp with time zone, unread_count bigint)
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ DECLARE me uuid := auth.uid();
+-- $ BEGIN
+-- $   RETURN QUERY
+-- $   SELECT c.id,
+-- $          CASE WHEN c.user_a = me THEN c.user_b ELSE c.user_a END,
+-- $          p.display_name,
+-- $          p.username,
+-- $          (SELECT m.body FROM public.messages m
+-- $            WHERE m.conversation_id = c.id
+-- $            ORDER BY m.created_at DESC LIMIT 1),
+-- $          c.last_message_at,
+-- $          (SELECT count(*) FROM public.messages m
+-- $            WHERE m.conversation_id = c.id
+-- $              AND m.sender_id <> me
+-- $              AND m.created_at > COALESCE(
+-- $                    CASE WHEN c.user_a = me THEN c.user_a_last_read_at
+-- $                         ELSE c.user_b_last_read_at END,
+-- $                    timestamptz '1970-01-01'))
+-- $     FROM public.conversations c
+-- $     JOIN public.profiles p
+-- $       ON p.id = CASE WHEN c.user_a = me THEN c.user_b ELSE c.user_a END
+-- $    WHERE (c.user_a = me OR c.user_b = me)
+-- $      AND NOT EXISTS (
+-- $        SELECT 1 FROM public.blocks b
+-- $         WHERE (b.blocker_id = me AND b.blocked_id = p.id)
+-- $            OR (b.blocked_id = me AND b.blocker_id = p.id))
+-- $    ORDER BY c.last_message_at DESC NULLS LAST;
+-- $ END;
+-- $ $function$
+--
+-- $ public.decline_friendly_request(uuid) -> void
+-- $ CREATE OR REPLACE FUNCTION public.decline_friendly_request(p_request_id uuid)
+-- $  RETURNS void
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare v_r public.friendly_requests%rowtype;
+-- $ begin
+-- $   select * into v_r from public.friendly_requests where id = p_request_id for update;
+-- $   if not found then raise exception 'request_not_found'; end if;
+-- $   if v_r.target_user_id is distinct from auth.uid() then raise exception 'not_target_of_request'; end if;
+-- $   if v_r.status <> 'open' then raise exception 'request_not_open'; end if;
+-- $   update public.friendly_requests set status = 'declined' where id = p_request_id;
+-- $   perform public.notify_user(v_r.requester_id, 'friendly_response', 'Challenge declined',
+-- $     v_r.title, jsonb_build_object('request_id', v_r.id, 'response', 'declined'));
+-- $ end $function$
+--
+-- $ public.enforce_message_rules() -> trigger
+-- $ CREATE OR REPLACE FUNCTION public.enforce_message_rules()
+-- $  RETURNS trigger
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare v_other uuid;
+-- $ begin
+-- $   select case when c.user_a = new.sender_id then c.user_b else c.user_a end
+-- $     into v_other
+-- $     from public.conversations c
+-- $    where c.id = new.conversation_id and (c.user_a = new.sender_id or c.user_b = new.sender_id);
+-- $   if v_other is null then
+-- $     raise exception 'sender_not_in_conversation';
+-- $   end if;
+-- $   if exists (
+-- $     select 1 from public.blocks b
+-- $      where (b.blocker_id = new.sender_id and b.blocked_id = v_other)
+-- $         or (b.blocker_id = v_other and b.blocked_id = new.sender_id)
+-- $   ) then
+-- $     raise exception 'blocked_between_users';
+-- $   end if;
+-- $   return new;
+-- $ end $function$
+--
+-- $ public.enforce_send_rate() -> trigger
+-- $ CREATE OR REPLACE FUNCTION public.enforce_send_rate()
+-- $  RETURNS trigger
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ DECLARE recent int;
+-- $ BEGIN
+-- $   SELECT count(*) INTO recent
+-- $     FROM public.messages
+-- $    WHERE sender_id = new.sender_id
+-- $      AND created_at > now() - interval '60 seconds';
+-- $   IF recent >= 30 THEN
+-- $     RAISE EXCEPTION 'rate_limit_exceeded' USING ERRCODE = 'P0001';
+-- $   END IF;
+-- $   RETURN new;
+-- $ END;
+-- $ $function$
+--
+-- $ public.mark_conversation_read(p_conversation uuid) -> void
+-- $ CREATE OR REPLACE FUNCTION public.mark_conversation_read(p_conversation uuid)
+-- $  RETURNS void
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ BEGIN
+-- $   IF NOT EXISTS (
+-- $     SELECT 1 FROM public.conversations
+-- $      WHERE id = p_conversation
+-- $        AND (user_a = auth.uid() OR user_b = auth.uid())
+-- $   ) THEN
+-- $     RAISE EXCEPTION 'not_a_member' USING ERRCODE = 'P0001';
+-- $   END IF;
+-- $   UPDATE public.conversations
+-- $      SET user_a_last_read_at = CASE WHEN user_a = auth.uid() THEN now() ELSE user_a_last_read_at END,
+-- $          user_b_last_read_at = CASE WHEN user_b = auth.uid() THEN now() ELSE user_b_last_read_at END
+-- $    WHERE id = p_conversation;
+-- $ END;
+-- $ $function$
+--
+-- $ public.notify_friendly_invite() -> trigger
+-- $ CREATE OR REPLACE FUNCTION public.notify_friendly_invite()
+-- $  RETURNS trigger
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ begin
+-- $   if new.target_user_id is not null then
+-- $     insert into public.notifications (user_id, type, title, body, data)
+-- $     values (new.target_user_id, 'friendly_invite', 'Friendly challenge',
+-- $             new.title, jsonb_build_object('request_id', new.id, 'from_user_id', new.requester_id));
+-- $   end if;
+-- $   return new;
+-- $ end $function$
+--
+-- $ public.notify_user(p_user_id uuid, p_type text, p_title text, p_body text, p_data jsonb DEFAULT '{}'::jsonb) -> void
+-- $ CREATE OR REPLACE FUNCTION public.notify_user(p_user_id uuid, p_type text, p_title text, p_body text, p_data jsonb DEFAULT '{}'::jsonb)
+-- $  RETURNS void
+-- $  LANGUAGE sql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $   insert into public.notifications (user_id, type, title, body, data)
+-- $   values (p_user_id, p_type, p_title, p_body, p_data);
+-- $ $function$
+--
+-- $ public.report_friendly_result(p_match_id uuid, p_result text) -> jsonb
+-- $ CREATE OR REPLACE FUNCTION public.report_friendly_result(p_match_id uuid, p_result text)
+-- $  RETURNS jsonb
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare
+-- $   v_m public.friendly_matches%rowtype;
+-- $   v_other text;
+-- $ begin
+-- $   if p_result not in ('requester_wins', 'opponent_wins', 'draw') then
+-- $     raise exception 'invalid_result';
+-- $   end if;
+-- $   select * into v_m from public.friendly_matches where id = p_match_id for update;
+-- $   if not found then raise exception 'match_not_found'; end if;
+-- $   if auth.uid() not in (v_m.requester_id, v_m.opponent_id) then raise exception 'not_participant'; end if;
+-- $   if v_m.status <> 'scheduled' then raise exception 'match_not_active'; end if;
+-- $   if exists (select 1 from public.friendly_reports where match_id = p_match_id and reporter_id = auth.uid()) then
+-- $     raise exception 'already_reported';
+-- $   end if;
+-- $
+-- $   insert into public.friendly_reports (match_id, reporter_id, reported_result)
+-- $   values (p_match_id, auth.uid(), p_result);
+-- $
+-- $   select reported_result into v_other
+-- $     from public.friendly_reports where match_id = p_match_id and reporter_id <> auth.uid();
+-- $
+-- $   if v_other is null then
+-- $     return jsonb_build_object('status', 'waiting_opponent');
+-- $   elsif v_other = p_result then
+-- $     update public.friendly_matches set status = 'completed', result = p_result where id = p_match_id;
+-- $     insert into public.notifications (user_id, type, title, body, data)
+-- $     select p, 'result_recorded', 'Friendly completed', 'Both players agreed on the result.',
+-- $            jsonb_build_object('match_id', p_match_id, 'result', p_result)
+-- $       from unnest(array[v_m.requester_id, v_m.opponent_id]) p;
+-- $     return jsonb_build_object('status', 'completed', 'result', p_result);
+-- $   else
+-- $     update public.friendly_matches set status = 'disputed' where id = p_match_id;
+-- $     insert into public.notifications (user_id, type, title, body, data)
+-- $     select p, 'result_recorded', 'Friendly result disputed', 'The two reports did not match.',
+-- $            jsonb_build_object('match_id', p_match_id)
+-- $       from unnest(array[v_m.requester_id, v_m.opponent_id]) p;
+-- $     return jsonb_build_object('status', 'disputed');
+-- $   end if;
+-- $ end $function$
+--
+-- $ public.report_match_result(p_match_id uuid, p_winner_id uuid, p_score_a integer, p_score_b integer) -> jsonb
+-- $ CREATE OR REPLACE FUNCTION public.report_match_result(p_match_id uuid, p_winner_id uuid, p_score_a integer, p_score_b integer)
+-- $  RETURNS jsonb
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare
+-- $   v_m public.matches%rowtype;
+-- $   v_t public.tournaments%rowtype;
+-- $   v_next_round int; v_next_pos int;
+-- $   v_is_final boolean;
+-- $ begin
+-- $   select * into v_m from public.matches where id = p_match_id for update;
+-- $   if not found then raise exception 'match_not_found'; end if;
+-- $   if v_m.status <> 'ready' then raise exception 'match_not_ready'; end if;
+-- $   select * into v_t from public.tournaments where id = v_m.tournament_id for update;
+-- $   if v_t.creator_id <> auth.uid() and v_m.slot_a <> auth.uid() and v_m.slot_b <> auth.uid() then
+-- $     raise exception 'not_allowed_to_report';
+-- $   end if;
+-- $   if p_winner_id is null or (p_winner_id <> v_m.slot_a and p_winner_id <> v_m.slot_b) then
+-- $     raise exception 'winner_must_be_a_slot_player';
+-- $   end if;
+-- $   if p_score_a is null or p_score_b is null or p_score_a < 0 or p_score_b < 0 then
+-- $     raise exception 'invalid_scores';
+-- $   end if;
+-- $
+-- $   update public.matches
+-- $      set status = 'completed', winner_id = p_winner_id,
+-- $          score_a = p_score_a, score_b = p_score_b,
+-- $          reported_by = auth.uid(), completed_at = now()
+-- $    where id = p_match_id;
+-- $
+-- $   v_next_round := v_m.round + 1;
+-- $   v_next_pos := v_m.position / 2;
+-- $
+-- $   if exists (select 1 from public.matches where tournament_id = v_m.tournament_id and round = v_next_round) then
+-- $     perform public.advance_winner(v_m.tournament_id, v_m.round, v_m.position, p_winner_id);
+-- $     update public.matches set status = 'ready'
+-- $      where tournament_id = v_m.tournament_id and round = v_next_round and position = v_next_pos
+-- $        and status = 'pending' and slot_a is not null and slot_b is not null;
+-- $     insert into public.notifications (user_id, type, title, body, data)
+-- $     select distinct p, 'match_ready', 'Your match is ready',
+-- $            'Opponent determined — report the result when you finish.',
+-- $            jsonb_build_object('tournament_id', v_m.tournament_id, 'round', v_next_round, 'position', v_next_pos)
+-- $       from public.matches m2 cross join lateral unnest(array[m2.slot_a, m2.slot_b]) p
+-- $      where m2.tournament_id = v_m.tournament_id and m2.round = v_next_round and m2.position = v_next_pos
+-- $        and m2.status = 'ready' and p is not null;
+-- $     v_is_final := false;
+-- $   else
+-- $     v_is_final := true;
+-- $     update public.tournaments set status = 'finished' where id = v_m.tournament_id;
+-- $   end if;
+-- $
+-- $   insert into public.notifications (user_id, type, title, body, data)
+-- $   select distinct p, 'result_recorded', 'Result recorded',
+-- $          case when v_is_final then 'Tournament finished — final result in.' else 'Match result submitted.' end,
+-- $          jsonb_build_object('tournament_id', v_m.tournament_id, 'match_id', v_m.id,
+-- $                             'winner_id', p_winner_id, 'final', v_is_final)
+-- $     from unnest(array[v_m.slot_a, v_m.slot_b]) p where p is not null;
+-- $
+-- $   return jsonb_build_object('match_id', v_m.id, 'winner_id', p_winner_id, 'tournament_finished', v_is_final);
+-- $ end $function$
+--
+-- $ public.set_updated_at() -> trigger
+-- $ CREATE OR REPLACE FUNCTION public.set_updated_at()
+-- $  RETURNS trigger
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ begin new.updated_at = now(); return new; end $function$
+--
+-- $ public.start_tournament(p_tournament_id uuid, p_matches jsonb) -> jsonb
+-- $ CREATE OR REPLACE FUNCTION public.start_tournament(p_tournament_id uuid, p_matches jsonb)
+-- $  RETURNS jsonb
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ declare
+-- $   v_t public.tournaments%rowtype;
+-- $   v_participants uuid[];
+-- $   v_count int;
+-- $   v_size int := 1;
+-- $   v_rounds int := 0;
+-- $   v_expected int;
+-- $   v_keys text[] := '{}';
+-- $   v_seen uuid[] := '{}';
+-- $   v_m jsonb;
+-- $   v_round int; v_pos int; v_sa uuid; v_sb uuid;
+-- $   v_changed boolean;
+-- $   v_completed int; v_ready int;
+-- $   v_bye_rec record;
+-- $ begin
+-- $   select * into v_t from public.tournaments where id = p_tournament_id for update;
+-- $   if not found then raise exception 'tournament_not_found'; end if;
+-- $   if v_t.creator_id <> auth.uid() then raise exception 'not_tournament_creator'; end if;
+-- $   if v_t.status <> 'open' then raise exception 'tournament_not_open'; end if;
+-- $
+-- $   select array_agg(user_id order by joined_at, user_id) into v_participants
+-- $     from public.tournament_participants where tournament_id = p_tournament_id;
+-- $   v_count := coalesce(array_length(v_participants, 1), 0);
+-- $   if v_count < 2 then raise exception 'need_at_least_2_participants'; end if;
+-- $   if v_count > v_t.max_participants then raise exception 'participant_limit_exceeded'; end if;
+-- $
+-- $   while v_size < v_count loop
+-- $     v_size := v_size * 2;
+-- $     v_rounds := v_rounds + 1;
+-- $   end loop;
+-- $   v_expected := v_size - 1;
+-- $
+-- $   if jsonb_typeof(p_matches) is distinct from 'array'
+-- $      or jsonb_array_length(p_matches) <> v_expected then
+-- $     raise exception 'invalid_bracket: expected % matches, got %', v_expected,
+-- $       case when jsonb_typeof(p_matches) = 'array' then jsonb_array_length(p_matches) else 0 end;
+-- $   end if;
+-- $
+-- $   for v_m in select value from jsonb_array_elements(p_matches) loop
+-- $     v_round := nullif(v_m ->> 'round', '')::int;
+-- $     v_pos := nullif(v_m ->> 'position', '')::int;
+-- $     if v_round is null or v_pos is null or v_round < 0 or v_round >= v_rounds or v_pos < 0 then
+-- $       raise exception 'invalid_bracket: bad round/position %/%', v_round, v_pos;
+-- $     end if;
+-- $     if v_pos >= (v_size / power(2, v_round + 1))::int then
+-- $       raise exception 'invalid_bracket: position % out of range for round %', v_pos, v_round;
+-- $     end if;
+-- $     if v_keys @> array[v_round || ':' || v_pos] then
+-- $       raise exception 'invalid_bracket: duplicate match %/%', v_round, v_pos;
+-- $     end if;
+-- $     v_keys := v_keys || (v_round || ':' || v_pos);
+-- $
+-- $     v_sa := nullif(v_m ->> 'slot_a', '')::uuid;
+-- $     v_sb := nullif(v_m ->> 'slot_b', '')::uuid;
+-- $
+-- $     if v_round = 0 then
+-- $       if v_sa is null and v_sb is null then
+-- $         raise exception 'invalid_bracket: round 0 match %/% has no participants', v_round, v_pos;
+-- $       end if;
+-- $       if v_sa is not null and not (v_sa = any (v_participants)) then
+-- $         raise exception 'invalid_bracket: slot_a is not a participant';
+-- $       end if;
+-- $       if v_sb is not null and not (v_sb = any (v_participants)) then
+-- $         raise exception 'invalid_bracket: slot_b is not a participant';
+-- $       end if;
+-- $       if v_sa is not null then v_seen := v_seen || v_sa; end if;
+-- $       if v_sb is not null then v_seen := v_seen || v_sb; end if;
+-- $     else
+-- $       if v_sa is not null or v_sb is not null then
+-- $         raise exception 'invalid_bracket: round % slots must be null', v_round;
+-- $       end if;
+-- $     end if;
+-- $   end loop;
+-- $
+-- $   if (select array_agg(x order by x) from unnest(v_seen) x)
+-- $      is distinct from (select array_agg(x order by x) from unnest(v_participants) x) then
+-- $     raise exception 'invalid_bracket: round 0 must seat every participant exactly once';
+-- $   end if;
+-- $
+-- $   for v_m in select value from jsonb_array_elements(p_matches) loop
+-- $     v_round := nullif(v_m ->> 'round', '')::int;
+-- $     v_pos := nullif(v_m ->> 'position', '')::int;
+-- $     v_sa := nullif(v_m ->> 'slot_a', '')::uuid;
+-- $     v_sb := nullif(v_m ->> 'slot_b', '')::uuid;
+-- $     insert into public.matches (tournament_id, round, position, slot_a, slot_b, status)
+-- $     values (p_tournament_id, v_round, v_pos, v_sa, v_sb,
+-- $             case when v_round = 0 and v_sa is not null and v_sb is not null then 'ready' else 'pending' end);
+-- $   end loop;
+-- $
+-- $   -- bye resolution + ready promotion (iterate until stable)
+-- $   loop
+-- $     v_changed := false;
+-- $     for v_bye_rec in
+-- $       select id, position, coalesce(slot_a, slot_b) as winner
+-- $         from public.matches
+-- $        where tournament_id = p_tournament_id and round = 0 and status = 'pending'
+-- $          and ((slot_a is null) <> (slot_b is null))
+-- $        order by position
+-- $     loop
+-- $       update public.matches
+-- $          set status = 'completed', winner_id = v_bye_rec.winner, completed_at = now()
+-- $        where id = v_bye_rec.id;
+-- $       perform public.advance_winner(p_tournament_id, 0, v_bye_rec.position, v_bye_rec.winner);
+-- $       v_changed := true;
+-- $     end loop;
+-- $
+-- $     for v_bye_rec in
+-- $       select id from public.matches
+-- $        where tournament_id = p_tournament_id and status = 'pending'
+-- $          and slot_a is not null and slot_b is not null
+-- $     loop
+-- $       update public.matches set status = 'ready' where id = v_bye_rec.id;
+-- $       v_changed := true;
+-- $     end loop;
+-- $
+-- $     exit when not v_changed;
+-- $   end loop;
+-- $
+-- $   update public.tournaments set status = 'started' where id = p_tournament_id;
+-- $
+-- $   insert into public.notifications (user_id, type, title, body, data)
+-- $   select user_id, 'tournament_started', 'Tournament started: ' || v_t.name,
+-- $          'Brackets are live. Good luck!', jsonb_build_object('tournament_id', p_tournament_id)
+-- $     from public.tournament_participants where tournament_id = p_tournament_id;
+-- $
+-- $   insert into public.notifications (user_id, type, title, body, data)
+-- $   select distinct p, 'match_ready', 'Your match is ready',
+-- $          'A tournament match is waiting for a result.',
+-- $          jsonb_build_object('tournament_id', p_tournament_id, 'round', m.round, 'position', m.position)
+-- $     from public.matches m cross join lateral unnest(array[m.slot_a, m.slot_b]) p
+-- $    where m.tournament_id = p_tournament_id and m.status = 'ready' and p is not null;
+-- $
+-- $   select count(*) filter (where status = 'completed') into v_completed
+-- $     from public.matches where tournament_id = p_tournament_id;
+-- $   select count(*) filter (where status = 'ready') into v_ready
+-- $     from public.matches where tournament_id = p_tournament_id;
+-- $
+-- $   return jsonb_build_object(
+-- $     'tournament_id', p_tournament_id, 'status', 'started',
+-- $     'match_count', v_expected, 'size', v_size, 'rounds', v_rounds,
+-- $     'completed_byes', v_completed, 'ready_matches', v_ready);
+-- $ end $function$
+--
+-- $ public.touch_conversation() -> trigger
+-- $ CREATE OR REPLACE FUNCTION public.touch_conversation()
+-- $  RETURNS trigger
+-- $  LANGUAGE plpgsql
+-- $  SECURITY DEFINER
+-- $  SET search_path TO 'public'
+-- $ AS $function$
+-- $ begin
+-- $   update public.conversations set last_message_at = new.created_at where id = new.conversation_id;
+-- $   return new;
+-- $ end $function$
+
+-- ------------------------------------------------------------------------------
+-- 7. RLS POLICIES ON PUBLIC TABLES (30)
+--    All PERMISSIVE; roles={authenticated} unless stated.
+--    Format: table.policyname [cmd] : USING (qual) | WITH CHECK (with_check)
+-- ------------------------------------------------------------------------------
+-- | blocks.blocks_delete_own [DELETE] : USING ((blocker_id = auth.uid()))
+-- | blocks.blocks_insert_own [INSERT] : WITH CHECK (((blocker_id = auth.uid()) AND (blocked_id <> auth.uid())))
+-- | blocks.blocks_select_own [SELECT] : USING ((blocker_id = auth.uid()))
+-- | conversations.conversations_insert_own [INSERT] : WITH CHECK ((((user_a = auth.uid()) OR (user_b = auth.uid())) AND (user_a < user_b)))
+-- | conversations.conversations_select_own [SELECT] : USING (((user_a = auth.uid()) OR (user_b = auth.uid())))
+-- | friendly_matches.friendly_matches_select_participants [SELECT] : USING (((requester_id = auth.uid()) OR (opponent_id = auth.uid())))
+-- | friendly_reports.friendly_reports_select_participants [SELECT] : USING ((EXISTS ( SELECT 1 FROM friendly_matches m WHERE ((m.id = friendly_reports.match_id) AND ((m.requester_id = auth.uid()) OR (m.opponent_id = auth.uid()))))))
+-- | friendly_requests.friendly_requests_insert_own [INSERT] : WITH CHECK ((requester_id = auth.uid()))
+-- | friendly_requests.friendly_requests_select_visible [SELECT] : USING ((((status = 'open'::text) AND (target_user_id IS NULL)) OR (target_user_id = auth.uid()) OR (requester_id = auth.uid())))
+-- | friendly_requests.friendly_requests_update_owner [UPDATE] : USING ((((requester_id = auth.uid()) OR (target_user_id = auth.uid())) AND (status = 'open'::text))) | WITH CHECK ((((requester_id = auth.uid()) AND (status = 'cancelled'::text)) OR ((target_user_id = auth.uid()) AND (status = 'declined'::text))))
+-- | matches.matches_select_all [SELECT] : USING (true)
+-- | messages.messages_insert_sender [INSERT] : WITH CHECK ((sender_id = auth.uid()) AND (EXISTS ( SELECT 1 FROM conversations c WHERE ((c.id = messages.conversation_id) AND ((c.user_a = auth.uid()) OR (c.user_b = auth.uid()))))))
+-- | messages.messages_select_own_conversation [SELECT] : USING ((EXISTS ( SELECT 1 FROM conversations c WHERE ((c.id = messages.conversation_id) AND ((c.user_a = auth.uid()) OR (c.user_b = auth.uid()))))))
+-- | notifications.notifications_select_own [SELECT] : USING ((user_id = auth.uid()))
+-- | notifications.notifications_update_own [UPDATE] : USING ((user_id = auth.uid())) | WITH CHECK ((user_id = auth.uid()))
+-- | profiles.profiles_insert_self [INSERT] : WITH CHECK ((id = auth.uid()))
+-- | profiles.profiles_select_all [SELECT] : USING (true)
+-- | profiles.profiles_update_self [UPDATE] : USING ((id = auth.uid())) | WITH CHECK ((id = auth.uid()))
+-- | push_tokens.push_tokens_delete_own [DELETE] : USING ((user_id = auth.uid()))
+-- | push_tokens.push_tokens_insert_own [INSERT] : WITH CHECK ((user_id = auth.uid()))
+-- | push_tokens.push_tokens_select_own [SELECT] : USING ((user_id = auth.uid()))
+-- | push_tokens.push_tokens_update_own [UPDATE] : USING ((user_id = auth.uid())) | WITH CHECK ((user_id = auth.uid()))
+-- | reports.reports_insert_own [INSERT] : WITH CHECK (((reporter_id = auth.uid()) AND (reported_id <> auth.uid())))
+-- | reports.reports_select_own [SELECT] : USING ((reporter_id = auth.uid()))
+-- | tournament_participants.participants_join_self_open [INSERT] : WITH CHECK ((user_id = auth.uid()) AND (EXISTS ( SELECT 1 FROM tournaments t WHERE ((t.id = tournament_participants.tournament_id) AND (t.status = 'open'::text)))))
+-- | tournament_participants.participants_leave_self_open [DELETE] : USING ((user_id = auth.uid()) AND (EXISTS ( SELECT 1 FROM tournaments t WHERE ((t.id = tournament_participants.tournament_id) AND (t.status = 'open'::text)))))
+-- | tournament_participants.participants_select_all [SELECT] : USING (true)
+-- | tournaments.tournaments_delete_own_open [DELETE] : USING (((creator_id = auth.uid()) AND (status = 'open'::text)))
+-- | tournaments.tournaments_insert_own [INSERT] : WITH CHECK (((creator_id = auth.uid()) AND (status = 'open'::text)))
+-- | tournaments.tournaments_select_all [SELECT] : USING (true)
+
+-- ------------------------------------------------------------------------------
+-- 8. STORAGE BUCKETS (2) & STORAGE BUCKET POLICIES (6 on storage.objects)
+--    storage.buckets RLS: enabled=true,  forced=false
+--    storage.objects RLS: enabled=true,  forced=false
+-- ------------------------------------------------------------------------------
+-- | storage.buckets row: id=avatars, name=avatars, public=true,
+-- |   file_size_limit=5242880, allowed_mime_types={image/png,image/jpeg,image/webp},
+-- |   created_at=2026-12-16 01:49:21.826757+00, updated_at=2026-12-16 01:49:21.826757+00
+-- | storage.buckets row: id=chat-audio, name=chat-audio, public=false,
+-- |   file_size_limit=1048576, allowed_mime_types={audio/mp4},
+-- |   created_at=2026-12-18 00:32:11.968232+00, updated_at=2026-12-18 00:32:11.968232+00
+--
+-- | avatars_owner_delete [DELETE] roles={authenticated} : USING ((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))
+-- | avatars_owner_insert [INSERT] roles={authenticated} : WITH CHECK ((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))
+-- | avatars_owner_update [UPDATE] roles={authenticated} : USING ((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))
+-- | avatars_public_read [SELECT] roles={public} : USING ((bucket_id = 'avatars'::text))
+-- | chat_audio_read_member [SELECT] roles={authenticated} : USING ((bucket_id = 'chat-audio'::text) AND ((storage.foldername(name))[1] IN ( SELECT (conversations.id)::text AS id FROM conversations WHERE ((conversations.user_a = auth.uid()) OR (conversations.user_b = auth.uid())))))
+-- | chat_audio_write_self [INSERT] roles={authenticated} : WITH CHECK ((bucket_id = 'chat-audio'::text) AND (owner = auth.uid()))
+--
+-- | storage.buckets / storage.objects ACLs (relacl, identical on both):
+-- |   {supabase_storage_admin=a*r*w*d*D*x*t*m*/supabase_storage_admin,
+-- |    service_role=arwdDxtm/supabase_storage_admin,
+-- |    authenticated=arwd/supabase_storage_admin,
+-- |    anon=arwd/supabase_storage_admin,
+-- |    postgres=a*r*w*d*D*x*t*m*/supabase_storage_admin}
+-- |   (arwd = SELECT, INSERT, UPDATE, DELETE; RLS governs effective access)
+
+-- ------------------------------------------------------------------------------
+-- 9. REALTIME PUBLICATION (supabase_realtime, 6 tables)
+-- ------------------------------------------------------------------------------
+-- | public.friendly_matches
+-- | public.friendly_requests
+-- | public.matches
+-- | public.messages
+-- | public.notifications
+-- | public.tournament_participants
+
+-- ------------------------------------------------------------------------------
+-- 10. APPLIED MIGRATION HISTORY (supabase.migrations, 001-005)
+-- ------------------------------------------------------------------------------
+-- | 20261216014725 | 001_init_schema
+-- | 20261216014754 | 002_rls
+-- | 20261216014921 | 003_functions
+-- | 20261216014939 | 004_seed_dev
+-- | 20261218003211 | 005_chat_v1
+
+-- ------------------------------------------------------------------------------
+-- 11. READ-ONLY SNAPSHOT QUERIES (COMMENTED — re-run to verify drift)
+--     All statements below are SELECT-only and commented out.
+-- ------------------------------------------------------------------------------
+-- $ SELECT table_schema, table_name, table_type
+-- $   FROM information_schema.tables
+-- $  WHERE table_schema IN ('public','storage')
+-- $  ORDER BY table_schema, table_name;
+--
+-- $ SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled,
+-- $        c.relforcerowsecurity AS rls_forced, c.relreplident,
+-- $        obj_description(c.oid) AS comment
+-- $   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+-- $  WHERE n.nspname='public' AND c.relkind='r'
+-- $  ORDER BY c.relname;
+--
+-- $ SELECT c.relname AS table_name, c.relacl AS acl
+-- $   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+-- $  WHERE n.nspname='public' AND c.relkind='r'
+-- $  ORDER BY c.relname;
+--
+-- $ SELECT c.relname AS table_name, a.attname AS column_name, a.attacl AS acl
+-- $   FROM pg_attribute a
+-- $   JOIN pg_class c ON c.oid=a.attrelid
+-- $   JOIN pg_namespace n ON n.oid=c.relnamespace
+-- $  WHERE n.nspname='public' AND c.relkind='r'
+-- $    AND a.attnum>0 AND a.attacl IS NOT NULL
+-- $  ORDER BY c.relname, a.attname;
+--
+-- $ SELECT table_name, column_name, data_type, udt_name, is_nullable,
+-- $        column_default, ordinal_position
+-- $   FROM information_schema.columns
+-- $  WHERE table_schema='public'
+-- $  ORDER BY table_name, ordinal_position;
+--
+-- $ SELECT conrelid::regclass::text AS table_name, conname AS constraint_name,
+-- $        contype AS type, pg_get_constraintdef(oid) AS definition
+-- $   FROM pg_constraint
+-- $  WHERE connamespace = 'public'::regnamespace
+-- $  ORDER BY 1, 3, 2;
+--
+-- $ SELECT schemaname, tablename, indexname, indexdef
+-- $   FROM pg_indexes
+-- $  WHERE schemaname='public'
+-- $  ORDER BY tablename, indexname;
+--
+-- $ SELECT tgrelid::regclass::text AS table_name, tgname AS trigger_name,
+-- $        pg_get_triggerdef(oid) AS definition, tgenabled
+-- $   FROM pg_trigger
+-- $  WHERE tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace='public'::regnamespace)
+-- $    AND NOT tgisinternal
+-- $  ORDER BY 1, 2;
+--
+-- $ SELECT p.oid, p.proname AS function_name,
+-- $        pg_get_function_identity_arguments(p.oid) AS arguments,
+-- $        pg_get_function_result(p.oid) AS returns,
+-- $        p.prokind AS kind, p.provolatile, p.prosecdef AS security_definer,
+-- $        p.proconfig AS config, pg_get_userbyid(p.proowner) AS owner,
+-- $        p.proacl AS acls
+-- $   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+-- $  WHERE n.nspname='public'
+-- $  ORDER BY p.proname, p.oid;
+--
+-- $ SELECT p.proname AS function_name, pg_get_functiondef(p.oid) AS definition
+-- $   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+-- $  WHERE n.nspname='public'
+-- $  ORDER BY p.proname;
+--
+-- $ SELECT p.proname AS function_name,
+-- $        has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_exec,
+-- $        has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_exec,
+-- $        has_function_privilege('service_role', p.oid, 'EXECUTE') AS service_role_exec
+-- $   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+-- $  WHERE n.nspname='public'
+-- $  ORDER BY p.proname;
+--
+-- $ SELECT schemaname, tablename, policyname, permissive, roles, cmd,
+-- $        qual, with_check
+-- $   FROM pg_policies
+-- $  WHERE schemaname IN ('public','storage')
+-- $  ORDER BY schemaname, tablename, policyname;
+--
+-- $ SELECT id, name, public, file_size_limit, allowed_mime_types,
+-- $        created_at, updated_at
+-- $   FROM storage.buckets
+-- $  ORDER BY id;
+--
+-- $ SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled,
+-- $        c.relforcerowsecurity AS rls_forced, c.relacl AS acl
+-- $   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+-- $  WHERE n.nspname='storage' AND c.relname IN ('objects','buckets')
+-- $  ORDER BY c.relname;
+--
+-- $ SELECT pubname, schemaname, tablename
+-- $   FROM pg_publication_tables
+-- $  WHERE pubname='supabase_realtime'
+-- $  ORDER BY schemaname, tablename;
+--
+-- ==============================================================================
+-- END OF COMMENT-ONLY CATALOG SNAPSHOT
+-- ==============================================================================

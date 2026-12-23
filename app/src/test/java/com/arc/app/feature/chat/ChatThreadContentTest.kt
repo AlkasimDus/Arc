@@ -1,14 +1,19 @@
 package com.arc.app.feature.chat
 
+import android.content.Context
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
+import androidx.test.core.app.ApplicationProvider
+import com.arc.app.R
 import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.core.domain.AppError
 import org.junit.Assert.assertTrue
@@ -35,6 +40,11 @@ class ChatThreadContentTest {
     val compose = createComposeRule()
 
     private val captured = mutableListOf<ChatThreadIntent>()
+
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    private fun copy(res: Int): String = context.getString(res)
 
     private fun msg(
         id: String,
@@ -158,8 +168,9 @@ class ChatThreadContentTest {
                 ),
             ),
         )
-        compose.onNodeWithText("Not sent. Tap to retry.").assertExists()
-        compose.onNodeWithText("Not sent. Tap to retry.").performClick()
+        val retryCopy = copy(R.string.chat_voice_send_retryable)
+        compose.onNodeWithText(retryCopy).assertExists()
+        compose.onNodeWithText(retryCopy).performClick()
         assertTrue(captured.contains(ChatThreadIntent.RetrySend("m9")))
     }
 
@@ -185,8 +196,9 @@ class ChatThreadContentTest {
             ),
         )
 
-        compose.onNodeWithText("Message not sent.").assertExists()
-        compose.onNodeWithText("Message not sent.").performClick()
+        val failureCopy = copy(R.string.chat_voice_send_failed)
+        compose.onNodeWithText(failureCopy).assertExists()
+        compose.onNodeWithText(failureCopy).performClick()
         assertTrue(captured.none { it == ChatThreadIntent.RetrySend("v-mismatch") })
     }
 
@@ -286,9 +298,36 @@ class ChatThreadContentTest {
             ),
         )
 
-        compose.onNodeWithText("Couldn't play this voice message. Tap play to retry.").assertExists()
+        compose.onNodeWithText(copy(R.string.chat_voice_playback_failed)).assertExists()
         compose.onNodeWithContentDescription("Retry voice playback").performClick()
         assertTrue(captured.contains(ChatThreadIntent.ToggleVoicePlayback("v-failed")))
+    }
+
+    @Test
+    fun expiredVoiceShowsUnavailableMessageWithoutPlayAction() {
+        setContent(
+            state(
+                groups = listOf(
+                    ChatDayGroup(
+                        label = "Today",
+                        messages = listOf(
+                            msg(
+                                "expired",
+                                outgoing = false,
+                                body = null,
+                                voice = ChatVoiceUi(
+                                    durationLabel = "0:06",
+                                    peaks = emptyList(),
+                                    isUnavailable = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("Audio unavailable. This voice message may have expired.").assertExists()
+        compose.onNodeWithContentDescription("Play voice message").assertDoesNotExist()
     }
 
     @Test
@@ -332,6 +371,23 @@ class ChatThreadContentTest {
             compose.onAllNodes(byteCounterText, useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
+    }
+
+    @Test
+    fun fiveHundredPlusMessagesRemainScrollAccessibleInLazyThreadList() {
+        val messages = (0 until 520).map { index ->
+            msg("stress-$index", outgoing = index % 2 == 0, body = "Stress message $index")
+        }
+        setContent(state(groups = listOf(ChatDayGroup("Today", messages))))
+
+        // The newest row is initially brought into view, while Compose's LazyColumn
+        // keeps the long history virtualized. Rows outside the visible window are
+        // not in composition, so the container must be scrolled with
+        // performScrollToNode — performScrollTo() needs the target node to
+        // already exist and fails for virtualized rows.
+        compose.onNodeWithText("Stress message 519").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Stress message 0"))
+        compose.onNodeWithText("Stress message 0").assertExists()
     }
 
     @Test
