@@ -49,7 +49,7 @@ class FriendMatchUiControllerTest {
         assertEquals("s1", controller.uiState.value.activeSession?.sessionId)
         controller.onIntent(FriendMatchIntent.CreateRoom(CreateRoomIntent.Submit("create-key-1")))
         val create = gateway.calls.filterIsInstance<FriendMatchRequest.CreateListing>().single()
-        assertEquals("create-key-1", create.idempotencyKey)
+        assertEquals("create-key-1", create.input.idempotencyKey)
         scope.cancel()
     }
 

@@ -107,10 +107,7 @@ class RoomBoardContentTest {
         compose.setContent {
             ArcTheme {
                 RoomBoardContent(
-                    state = RoomBoardUiState(
-                        rooms = listOf(room),
-                        nowMillis = 1_797_681_690_000L,
-                    ),
+                    state = RoomBoardUiState(rooms = listOf(room)),
                     seriesEnabled = true,
                     nowMillis = 1_797_681_690_000L,
                     onIntent = { intents += it },

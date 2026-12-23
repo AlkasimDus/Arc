@@ -73,9 +73,9 @@ class FriendMatchUiContractTest {
     @Test
     fun `transport failures are distinct from application error codes`() {
         val offline = FriendMatchFailure.Transport(FriendMatchTransportError.Offline)
-        assertTrue(offline.copy().title.contains("Couldn't reach Arc"))
+        assertTrue(offline.toErrorCopy().title.contains("Couldn't reach Arc"))
         val auth = FriendMatchFailure.Transport(FriendMatchTransportError.Auth(401))
-        assertTrue(auth.copy().title.contains("Sign in"))
+        assertTrue(auth.toErrorCopy().title.contains("Sign in"))
     }
 
     @Test

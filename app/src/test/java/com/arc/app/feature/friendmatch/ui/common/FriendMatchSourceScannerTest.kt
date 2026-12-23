@@ -1,5 +1,7 @@
 package com.arc.app.feature.friendmatch.ui.common
 
+import com.arc.app.feature.friendmatch.navigation.FriendMatchDeepLinks
+import com.arc.app.feature.friendmatch.navigation.FriendMatchRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
