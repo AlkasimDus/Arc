@@ -1,6 +1,7 @@
 package com.arc.app.feature.friendmatch.ui.common
 
 import com.arc.app.feature.friendmatch.overlay.onboarding.OverlayOnboardingIntent
+import com.arc.app.feature.friendmatch.overlay.onboarding.OverlayOnboardingUiState
 import com.arc.app.feature.friendmatch.overlay.ui.OverlaySecretMemory
 import com.arc.app.feature.friendmatch.overlay.ui.OverlayUiState
 import com.arc.app.feature.friendmatch.ui.createroom.CreateListingInput
@@ -20,6 +21,7 @@ import com.arc.app.feature.friendmatch.ui.roomboard.RoomBoardUiState
 import com.arc.app.feature.friendmatch.ui.safety.SafetyIntent
 import com.arc.app.feature.friendmatch.ui.safety.SafetyPromptUiState
 import com.arc.app.feature.friendmatch.ui.stats.HeadToHeadUiState
+import com.arc.app.feature.friendmatch.ui.stats.StatsIntent
 import com.arc.app.feature.friendmatch.ui.stats.StatsUiState
 
 /**
