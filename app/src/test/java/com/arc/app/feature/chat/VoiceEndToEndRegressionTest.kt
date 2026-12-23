@@ -366,6 +366,9 @@ class VoiceEndToEndRegressionTest {
         assertEquals(listOf("$convId/$messageId.m4a"), storage.uploadCalls)
         assertEquals(1, fake.voiceInserts.size)
         assertEquals(userId, fake.voiceInserts.single().senderId)
+        // Sent is emitted before final draft cleanup on Dispatchers.IO.
+        // Await the repository boundary instead of racing it with this assertion.
+        drafts.cleared.await()
         assertNull(drafts.stored)
         val bubbles = vm.uiState.value.dayGroups.flatMap { it.messages }
         assertEquals(1, bubbles.size)
@@ -403,7 +406,9 @@ class VoiceEndToEndRegressionTest {
         assertEquals(convId, insert.conversationId)
         assertEquals(userId, insert.senderId)
         assertEquals("$convId/$messageId.m4a", insert.audio.url)
-        // Local recovery draft cleared after the confirmed server row.
+        // Sent is emitted before final draft cleanup on Dispatchers.IO.
+        // Await the repository boundary before checking local recovery state.
+        drafts.cleared.await()
         assertNull(drafts.stored)
         assertEquals(
             listOf(ScreenEvent.ShowMessage(context.getString(R.string.chat_voice_queued))),
