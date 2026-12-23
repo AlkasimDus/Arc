@@ -34,6 +34,12 @@ BEGIN
          joiner_score = p_joiner_score, confirmed_at = now(), updated_at = now()
    WHERE id = p_attempt.id;
 
+  -- The game is decided: its room code is no longer needed (the next
+  -- game slot requires a fresh host-set code), so drop it immediately
+  -- rather than letting a completed game's secret linger.
+  DELETE FROM public.game_secrets
+   WHERE session_id = p_session_id AND game_no = p_attempt.game_no;
+
   v_host_wins := v_s.host_series_wins
     + CASE WHEN p_host_score > p_joiner_score THEN 1 ELSE 0 END;
   v_joiner_wins := v_s.joiner_series_wins

@@ -70,6 +70,31 @@ GRANT SELECT ON public.fm_sessions TO authenticated;
 GRANT SELECT ON public.fm_series_games TO authenticated;
 GRANT SELECT ON public.fm_game_attempts TO authenticated;
 
+-- ── Realtime: lobby/overlay subscribe to session state (§6) ───────────────
+-- Supabase Realtime only streams tables in the supabase_realtime
+-- publication; without this the clients fall back to polling. Guarded
+-- on the publication existing (plain Postgres has none) and idempotent
+-- via the duplicate_object handler. Secrets are never added.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    BEGIN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.fm_sessions;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    BEGIN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.fm_series_games;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+  END IF;
+END $$;
+
 -- ── Expiry sweep (backstop for read/action-path enforcement) ───────────────
 CREATE OR REPLACE FUNCTION public.fm_sweep_expired()
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$

@@ -1025,7 +1025,7 @@ BEGIN
   -- Terminal sessions never reveal a code, regardless of whether a
   -- secret row somehow still exists ('ABANDONED' is reserved for
   -- future terminal states and guarded here defensively).
-  IF v_s.status IN ('CANCELED', 'COMPLETED', 'ABANDONED', 'EXPIRED') THEN
+  IF v_s.status IN ('CANCELED', 'COMPLETED', 'DISPUTED', 'ABANDONED', 'EXPIRED') THEN
     RETURN public.fm_err('INVALID_STATE', 'This session has ended.');
   END IF;
   IF p_game_no IS NULL OR p_game_no <> v_s.current_game_no
