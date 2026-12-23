@@ -44,8 +44,8 @@ REMOTE_KEYS = {
 REMOTE_DEFAULTS = {
     "friend_match_efootball_android_package_id": ("DEFAULT_EFOOTBALL_ANDROID_PACKAGE_ID", "\"\""),
     "friend_match_overlay_kill_switch": ("DEFAULT_OVERLAY_KILL_SWITCH", "true"),
-    "friend_match_series_enabled": ("DEFAULT_SERIES_ENABLED", "false"),
-    "friend_match_overlay_enabled": ("DEFAULT_OVERLAY_ENABLED", "false"),
+    "friend_match_series_enabled": ("DEFAULT_SERIES_ENABLED", "true"),
+    "friend_match_overlay_enabled": ("DEFAULT_OVERLAY_ENABLED", "true"),
 }
 RPC_NAMES = {
     "fm_list_rooms", "fm_create_listing", "fm_extend_listing", "fm_close_listing",
@@ -158,8 +158,8 @@ def validate_remote_config() -> None:
             fail(f"{key} must be a JSON boolean")
     if values["friend_match_overlay_kill_switch"] is not True:
         fail("overlay kill switch default must fail closed (true)")
-    if values["friend_match_series_enabled"] is not False or values["friend_match_overlay_enabled"] is not False:
-        fail("series and overlay feature flags must default off")
+    if values["friend_match_series_enabled"] is not True or values["friend_match_overlay_enabled"] is not True:
+        fail("series and overlay app defaults must be enabled")
     if package_id != "":
         fail("package ID must remain blank until the product owner verifies it")
 

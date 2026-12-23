@@ -96,6 +96,10 @@ class FriendMatchContractInvariantTest {
 
     @Test
     fun `remote config enables overlay setup and series without disabling the safety switch`() {
+        assertTrue(contract.contains("`friend_match_series_enabled` | boolean | `true`"))
+        assertTrue(contract.contains("`friend_match_overlay_enabled` | boolean | `true`"))
+        assertTrue(contract.contains("friend_match_overlay_kill_switch` remains `true`"))
+
         val json = FriendMatchRepoFiles.file(
             "app/src/main/res/raw/friend_match_remote_config_defaults.json",
         ).readText()
