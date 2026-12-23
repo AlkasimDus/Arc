@@ -233,6 +233,23 @@ jobs:
           print(f'::notice title=Android diagnostics::emitted {len(lines)} unique lines in {len(chunks)} chunks')
           PY
 
+      - name: Emit JUnit failure messages
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              root = ET.parse(path).getroot()
+              for tc in root.findall('testcase'):
+                  for fail in tc.findall('failure'):
+                      msg = ' '.join((fail.get('message') or '').split())[:900]
+                      safe = msg.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                      title = tc.get('name', 'test')[:60].replace('%', '%25')
+                      print(f'::error title=JUnit failure {title}::{safe}')
+          PY
+
       - name: Enforce Android check outcomes
         if: always()
         env:
