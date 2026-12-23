@@ -201,7 +201,8 @@ jobs:
                       if key not in seen:
                           seen.add(key)
                           lines.append((path, key))
-          for path, line in lines[:24]:
+          lines.sort(key=lambda item: (0 if item[1].startswith('e: ') else 1, item[0], item[1]))
+          for path, line in lines[:45]:
               safe = line.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
               print(f'::error title=Android diagnostic ({pathlib.Path(path).name})::{safe[:400]}')
           print(f'::notice title=Android diagnostics::emitted {len(lines)} unique lines')
