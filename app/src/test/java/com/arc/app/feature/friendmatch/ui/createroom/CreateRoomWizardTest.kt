@@ -2,6 +2,7 @@ package com.arc.app.feature.friendmatch.ui.createroom
 
 import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.feature.friendmatch.ui.common.PlatformUi
+import com.arc.app.feature.friendmatch.ui.common.formatGameCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

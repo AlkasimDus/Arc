@@ -39,6 +39,7 @@ import com.arc.app.feature.friendmatch.ui.common.ListingStatusUi
 import com.arc.app.feature.friendmatch.ui.common.RoomListingCardUi
 import com.arc.app.feature.friendmatch.ui.common.SeriesFormatUi
 import com.arc.app.feature.friendmatch.ui.common.TeamTypeUi
+import com.arc.app.feature.friendmatch.ui.common.toErrorCopy
 
 /**
  * ARC-25 — open-room board.
