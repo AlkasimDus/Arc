@@ -1,0 +1,6 @@
+# Supabase project config (minimal, additive).
+# Only the Friend Match dispatcher is pinned here: it is server-only and
+# must always run with JWT verification enabled. Other functions keep the
+# Supabase CLI default unless a later slice pins them explicitly.
+[functions.friend-match-notifications]
+verify_jwt = true

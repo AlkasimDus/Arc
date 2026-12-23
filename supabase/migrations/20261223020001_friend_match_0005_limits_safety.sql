@@ -1,0 +1,836 @@
+-- ARC-20 / ARC-21 (Agent 3): server-side rate limits, block/report enforcement,
+-- push-token lifecycle tables, and the notification dedupe ledger.
+-- Contract: docs/contracts/friend-match.md v1 (sections 1-5, 10).
+--
+-- ORDERING: runs after Agent 2's core schema/RPC migration
+-- 20261223010004 (and after 20261223000000). It is strictly additive and
+-- defensive: every object uses IF NOT EXISTS / ON CONFLICT DO NOTHING, and
+-- no Agent 2 table or fm_* RPC is redefined here. The only fm_* functions
+-- defined by this slice are the ones Agent 3 owns per contract section 4:
+-- fm_block_user, fm_unblock_user, fm_report_user, fm_register_push_token,
+-- fm_deactivate_push_token. Rate limiting for Agent 2's fm_set_ready
+-- (tap_play), fm_get_game_code, fm_confirm_result and fm_dispute_result is
+-- enforced server-side through public.fm_rate_limit_guard() (see the
+-- "Agent 2 wiring" note below); this migration defines the limits, the
+-- transactional guard, and the code-reveal audit table those RPCs call.
+--
+-- NOT APPLIED TO LIVE PRODUCTION. Apply and verify in a non-production
+-- environment first. No secrets or service-role keys belong in this file.
+--
+-- Agent 2 wiring (first statement of each listed RPC, after auth.uid()
+-- and idempotency-replay checks so replays never consume budget):
+--   fm_set_ready:      RETURN v_guard IF v_guard := public.fm_rate_limit_guard(v_caller, 'tap_play', p_session_id) IS NOT NULL;
+--   fm_get_game_code:  same with 'get_game_code', p_session_id; also insert
+--                      into public.fm_code_reveal_audit for distinct
+--                      p_reveal_attempt_id values (replay = stored result).
+--   fm_confirm_result: same with 'confirm_result', p_session_id.
+--   fm_dispute_result: same with 'dispute_result', p_session_id.
+-- fm_is_blocked_between(a, b) must gate listing/request discovery, join and
+-- accept, and session reads: any hit returns the generic BLOCKED error,
+-- never revealing which side blocked.
+--
+-- Privacy invariants: block/report/push tables have RLS enabled with no
+-- client policies and no client table grants. Only SECURITY DEFINER
+-- functions (owned by the migration role) touch them. Push tokens are never
+-- echoed by fm_register_push_token and never leave the server except via
+-- the friend-match-notifications dispatcher (verify_jwt = true).
+
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- Envelope helpers (contract section 1). fm_err omits retry_after_seconds
+-- for every code except RATE_LIMITED.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.fm_ok(p_data jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  RETURN jsonb_build_object('ok', true, 'data', p_data);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fm_err(
+  p_code text,
+  p_message text,
+  p_retry_after_seconds integer DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF p_code = 'RATE_LIMITED' THEN
+    RETURN jsonb_build_object(
+      'ok', false,
+      'error', jsonb_build_object(
+        'code', p_code,
+        'message', p_message,
+        'retryable', true,
+        'retry_after_seconds', COALESCE(p_retry_after_seconds, 60)
+      )
+    );
+  END IF;
+  RETURN jsonb_build_object(
+    'ok', false,
+    'error', jsonb_build_object(
+      'code', p_code,
+      'message', p_message,
+      'retryable', false
+    )
+  );
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Rate-limit configuration + transactional guard (contract section 10).
+-- Limits are server-owned; clients cannot choose or override them. The
+-- guard serializes per (user, action, scope) with an advisory transaction
+-- lock so concurrent bursts cannot race past the cap.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.fm_rate_limits (
+  action text PRIMARY KEY,
+  rpc_name text NOT NULL,
+  -- 'user' counts per caller; 'user_session' / 'user_target' count per
+  -- caller + scope_id (session id or target user id).
+  scope text NOT NULL DEFAULT 'user'
+    CHECK (scope IN ('user', 'user_session', 'user_target')),
+  max_requests integer NOT NULL CHECK (max_requests > 0),
+  window_seconds integer NOT NULL CHECK (window_seconds > 0)
+);
+
+INSERT INTO public.fm_rate_limits (action, rpc_name, scope, max_requests, window_seconds) VALUES
+  ('tap_play',          'fm_set_ready',       'user_session', 10, 60),
+  ('get_game_code',     'fm_get_game_code',   'user_session', 10, 60),
+  ('report_user',       'fm_report_user',     'user',          5, 60),
+  ('confirm_result',    'fm_confirm_result',  'user_session', 10, 60),
+  ('dispute_result',    'fm_dispute_result',  'user_session',  5, 60),
+  ('submit_result',     'fm_submit_result',   'user_session', 10, 60),
+  ('block_user',        'fm_block_user',      'user',         10, 60),
+  ('register_push_token', 'fm_register_push_token', 'user',  10, 60),
+  ('friend_request',    'fm_send_friend_request', 'user',     10, 60)
+ON CONFLICT (action) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.fm_rate_limit_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id uuid NOT NULL,
+  action text NOT NULL,
+  scope_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS fm_rate_limit_events_lookup_idx
+  ON public.fm_rate_limit_events (user_id, action, scope_id, created_at DESC);
+
+-- Returns NULL when the call is allowed (and records the event), or a
+-- RATE_LIMITED error envelope when the window is exhausted. Unconfigured
+-- actions are allowed without recording (all ARC-20 actions are seeded
+-- above). Never grant this to authenticated: p_user is caller-supplied.
+CREATE OR REPLACE FUNCTION public.fm_rate_limit_guard(
+  p_user uuid,
+  p_action text,
+  p_scope_id uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_cfg record;
+  v_count integer;
+  v_oldest timestamptz;
+  v_retry_after integer;
+  v_scope_id uuid;
+BEGIN
+  IF p_user IS NULL OR p_action IS NULL THEN
+    RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+  END IF;
+
+  SELECT action, scope, max_requests, window_seconds
+    INTO v_cfg
+    FROM public.fm_rate_limits
+   WHERE action = p_action;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  -- Serialize concurrent calls for the same (user, action, scope) so two
+  -- parallel bursts cannot both count below the cap.
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended(p_user::text || '|' || p_action || '|' || COALESCE(p_scope_id::text, ''), 42));
+
+  IF v_cfg.scope = 'user' THEN
+    v_scope_id := NULL;
+    SELECT count(*), min(created_at)
+      INTO v_count, v_oldest
+      FROM public.fm_rate_limit_events
+     WHERE user_id = p_user
+       AND action = p_action
+       AND scope_id IS NULL
+       AND created_at > now() - make_interval(secs => v_cfg.window_seconds);
+  ELSIF p_scope_id IS NOT NULL THEN
+    v_scope_id := p_scope_id;
+    SELECT count(*), min(created_at)
+      INTO v_count, v_oldest
+      FROM public.fm_rate_limit_events
+     WHERE user_id = p_user
+       AND action = p_action
+       AND scope_id = p_scope_id
+       AND created_at > now() - make_interval(secs => v_cfg.window_seconds);
+  ELSE
+    -- Scoped action called without a scope: fail safe, count all of the
+    -- caller's events for this action in the window.
+    v_scope_id := NULL;
+    SELECT count(*), min(created_at)
+      INTO v_count, v_oldest
+      FROM public.fm_rate_limit_events
+     WHERE user_id = p_user
+       AND action = p_action
+       AND created_at > now() - make_interval(secs => v_cfg.window_seconds);
+  END IF;
+
+  IF v_count >= v_cfg.max_requests THEN
+    IF v_oldest IS NOT NULL THEN
+      v_retry_after := GREATEST(1, CEIL(EXTRACT(EPOCH FROM (v_oldest + make_interval(secs => v_cfg.window_seconds) - now())))::integer);
+    ELSE
+      v_retry_after := v_cfg.window_seconds;
+    END IF;
+    RETURN public.fm_err('RATE_LIMITED', 'Too many attempts. Try again later.', v_retry_after);
+  END IF;
+
+  INSERT INTO public.fm_rate_limit_events (user_id, action, scope_id)
+  VALUES (p_user, p_action, v_scope_id);
+
+  RETURN NULL;
+END;
+$$;
+
+-- Retention helper for the event log (dispatcher / scheduled job only).
+CREATE OR REPLACE FUNCTION public.fm_prune_rate_limit_events()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_deleted integer;
+BEGIN
+  DELETE FROM public.fm_rate_limit_events
+   WHERE created_at < now() - interval '7 days';
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+  RETURN v_deleted;
+END;
+$$;
+
+-- Audit table for distinct fm_get_game_code reveal attempts (contract
+-- section 4: every distinct p_reveal_attempt_id is audited/rate-limited;
+-- a repeated id is idempotent for the same caller). fm_get_game_code
+-- (Agent 2) inserts here after the fm_rate_limit_guard check.
+CREATE TABLE IF NOT EXISTS public.fm_code_reveal_audit (
+  user_id uuid NOT NULL,
+  session_id uuid NOT NULL,
+  game_no smallint NOT NULL,
+  reveal_attempt_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, reveal_attempt_id)
+);
+
+CREATE INDEX IF NOT EXISTS fm_code_reveal_audit_session_idx
+  ON public.fm_code_reveal_audit (session_id, game_no, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Blocks (contract sections 4-5). Bidirectional: a block in either
+-- direction hides the pair from discovery/matching and returns BLOCKED.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.fm_user_blocks (
+  blocker_id uuid NOT NULL,
+  blocked_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (blocker_id, blocked_id),
+  CHECK (blocker_id <> blocked_id)
+);
+
+CREATE INDEX IF NOT EXISTS fm_user_blocks_blocked_idx
+  ON public.fm_user_blocks (blocked_id);
+
+CREATE OR REPLACE FUNCTION public.fm_is_blocked_between(p_a uuid, p_b uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF p_a IS NULL OR p_b IS NULL OR p_a = p_b THEN
+    RETURN false;
+  END IF;
+  RETURN EXISTS (
+    SELECT 1 FROM public.fm_user_blocks
+     WHERE (blocker_id = p_a AND blocked_id = p_b)
+        OR (blocker_id = p_b AND blocked_id = p_a)
+  );
+END;
+$$;
+
+-- Idempotency store for Agent 3's own RPCs only (contract section 1).
+-- Agent 2 keeps its own store for its RPCs; this table never holds
+-- results for fm_* functions defined elsewhere. Only successful results
+-- are stored, so a rate-limited or invalid call can be retried with the
+-- same key after the condition clears.
+CREATE TABLE IF NOT EXISTS public.fm_safety_idempotency (
+  user_id uuid NOT NULL,
+  rpc_name text NOT NULL,
+  idempotency_key uuid NOT NULL,
+  result jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, rpc_name, idempotency_key)
+);
+
+CREATE OR REPLACE FUNCTION public.fm_block_user(
+  p_user_id uuid,
+  p_idempotency_key uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller uuid := auth.uid();
+  v_stored jsonb;
+  v_guard jsonb;
+  v_result jsonb;
+BEGIN
+  IF v_caller IS NULL OR p_idempotency_key IS NULL THEN
+    RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+  END IF;
+
+  SELECT result INTO v_stored
+    FROM public.fm_safety_idempotency
+   WHERE user_id = v_caller AND rpc_name = 'fm_block_user'
+     AND idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    RETURN v_stored;
+  END IF;
+
+  IF p_user_id IS NULL THEN
+    RETURN public.fm_err('INVALID_STATE', 'Choose a player to block.');
+  END IF;
+  IF p_user_id = v_caller THEN
+    RETURN public.fm_err('INVALID_STATE', 'You cannot block yourself.');
+  END IF;
+
+  v_guard := public.fm_rate_limit_guard(v_caller, 'block_user');
+  IF v_guard IS NOT NULL THEN
+    RETURN v_guard;
+  END IF;
+
+  INSERT INTO public.fm_user_blocks (blocker_id, blocked_id)
+  VALUES (v_caller, p_user_id)
+  ON CONFLICT (blocker_id, blocked_id) DO NOTHING;
+
+  -- Cancellation: end any in-flight session between the pair (both
+  -- directions). Guarded on the Agent 2 fm_sessions shape observed in
+  -- supabase/tests (host_id / joiner_id / status); a no-op until that
+  -- table lands. Open listings/requests are hidden, not closed, via
+  -- fm_is_blocked_between in discovery paths.
+  IF to_regclass('public.fm_sessions') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_sessions'
+                    AND column_name = 'host_id')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_sessions'
+                    AND column_name = 'joiner_id')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_sessions'
+                    AND column_name = 'status') THEN
+    EXECUTE 'UPDATE public.fm_sessions SET status = ''CANCELED''
+              WHERE ((host_id = $1 AND joiner_id = $2)
+                  OR (host_id = $2 AND joiner_id = $1))
+                AND status NOT IN (''COMPLETED'', ''CANCELED'', ''EXPIRED'')'
+      USING v_caller, p_user_id;
+  END IF;
+
+  v_result := public.fm_ok(jsonb_build_object('changed', true));
+  INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
+  VALUES (v_caller, 'fm_block_user', p_idempotency_key, v_result)
+  ON CONFLICT DO NOTHING;
+  RETURN v_result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fm_unblock_user(
+  p_user_id uuid,
+  p_idempotency_key uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller uuid := auth.uid();
+  v_stored jsonb;
+  v_guard jsonb;
+  v_result jsonb;
+BEGIN
+  IF v_caller IS NULL OR p_idempotency_key IS NULL THEN
+    RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+  END IF;
+
+  SELECT result INTO v_stored
+    FROM public.fm_safety_idempotency
+   WHERE user_id = v_caller AND rpc_name = 'fm_unblock_user'
+     AND idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    RETURN v_stored;
+  END IF;
+
+  IF p_user_id IS NULL THEN
+    RETURN public.fm_err('INVALID_STATE', 'Choose a player to unblock.');
+  END IF;
+
+  v_guard := public.fm_rate_limit_guard(v_caller, 'block_user');
+  IF v_guard IS NOT NULL THEN
+    RETURN v_guard;
+  END IF;
+
+  DELETE FROM public.fm_user_blocks
+   WHERE blocker_id = v_caller AND blocked_id = p_user_id;
+
+  v_result := public.fm_ok(jsonb_build_object('changed', true));
+  INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
+  VALUES (v_caller, 'fm_unblock_user', p_idempotency_key, v_result)
+  ON CONFLICT DO NOTHING;
+  RETURN v_result;
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Reports (contract sections 4-5). Private moderation queue for human
+-- review. Report volume alone never suspends an account; the only
+-- automatic effect is the per-reporter abuse cooldown (RATE_LIMITED).
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.fm_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporter_id uuid NOT NULL,
+  reported_id uuid NOT NULL,
+  category text NOT NULL
+    CHECK (category IN ('FAKE_CODE', 'FAKE_RESULT', 'HARASSMENT', 'SPAM', 'OTHER')),
+  session_id uuid,
+  detail text CHECK (detail IS NULL OR (char_length(detail) BETWEEN 1 AND 500)),
+  status text NOT NULL DEFAULT 'PENDING'
+    CHECK (status IN ('PENDING', 'UNDER_REVIEW', 'RESOLVED', 'DISMISSED')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  CHECK (reporter_id <> reported_id)
+);
+
+CREATE INDEX IF NOT EXISTS fm_reports_reported_idx
+  ON public.fm_reports (reported_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS fm_reports_status_idx
+  ON public.fm_reports (status, created_at);
+
+CREATE OR REPLACE FUNCTION public.fm_report_user(
+  p_user_id uuid,
+  p_category text,
+  p_session_id uuid,
+  p_detail text,
+  p_idempotency_key uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller uuid := auth.uid();
+  v_stored jsonb;
+  v_guard jsonb;
+  v_result jsonb;
+BEGIN
+  IF v_caller IS NULL OR p_idempotency_key IS NULL THEN
+    RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+  END IF;
+
+  SELECT result INTO v_stored
+    FROM public.fm_safety_idempotency
+   WHERE user_id = v_caller AND rpc_name = 'fm_report_user'
+     AND idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    RETURN v_stored;
+  END IF;
+
+  IF p_category IS NULL OR p_category NOT IN
+       ('FAKE_CODE', 'FAKE_RESULT', 'HARASSMENT', 'SPAM', 'OTHER') THEN
+    RETURN public.fm_err('INVALID_STATE', 'Choose a valid report category.');
+  END IF;
+  IF p_user_id IS NULL OR p_user_id = v_caller THEN
+    RETURN public.fm_err('INVALID_STATE', 'Choose a player to report.');
+  END IF;
+  IF p_detail IS NOT NULL AND (char_length(btrim(p_detail)) = 0 OR char_length(p_detail) > 500) THEN
+    RETURN public.fm_err('INVALID_STATE', 'Report detail is too long.');
+  END IF;
+
+  -- When the Agent 2 session table exists, a session-scoped report must
+  -- name a real session the caller took part in; unknown ids use the
+  -- generic error so they never enumerate sessions. Until then, the
+  -- session_id is recorded as moderation context only.
+  IF p_session_id IS NOT NULL
+     AND to_regclass('public.fm_sessions') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_sessions'
+                    AND column_name = 'session_id')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_sessions'
+                    AND column_name = 'host_id')
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'fm_sessions'
+                    AND column_name = 'joiner_id') THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.fm_sessions
+       WHERE session_id = p_session_id
+         AND (host_id = v_caller OR joiner_id = v_caller)
+    ) THEN
+      RETURN public.fm_err('NOT_PARTICIPANT', 'That match is unavailable.');
+    END IF;
+  END IF;
+
+  v_guard := public.fm_rate_limit_guard(v_caller, 'report_user');
+  IF v_guard IS NOT NULL THEN
+    RETURN v_guard;
+  END IF;
+
+  -- Abuse cooldown: the same report (same reporter, target and category)
+  -- again within a minute is rate-limited, not silently deduplicated.
+  IF EXISTS (
+    SELECT 1 FROM public.fm_reports
+     WHERE reporter_id = v_caller
+       AND reported_id = p_user_id
+       AND category = p_category
+       AND created_at > now() - interval '60 seconds'
+  ) THEN
+    RETURN public.fm_err('RATE_LIMITED', 'Too many reports. Try again later.', 60);
+  END IF;
+
+  INSERT INTO public.fm_reports (reporter_id, reported_id, category, session_id, detail)
+  VALUES (v_caller, p_user_id, p_category, p_session_id, p_detail);
+
+  v_result := public.fm_ok(jsonb_build_object('changed', true));
+  INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
+  VALUES (v_caller, 'fm_report_user', p_idempotency_key, v_result)
+  ON CONFLICT DO NOTHING;
+  RETURN v_result;
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Push-token lifecycle (contract sections 4, 10). Tokens are private
+-- device data: rotated on re-registration, deactivated on logout
+-- (fm_deactivate_push_token), and deactivated by the dispatcher on
+-- provider invalid-token responses. fm_register_push_token never echoes
+-- the token.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.fm_push_tokens (
+  user_id uuid NOT NULL,
+  device_id uuid NOT NULL,
+  token text NOT NULL CHECK (char_length(token) BETWEEN 10 AND 4096),
+  platform text NOT NULL DEFAULT 'ANDROID' CHECK (platform = 'ANDROID'),
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  deactivated_at timestamptz,
+  PRIMARY KEY (user_id, device_id)
+);
+
+-- Uniqueness applies to ACTIVE tokens only: deactivation (rotation,
+-- logout, provider invalid-token cleanup) keeps the historical row, so a
+-- plain UNIQUE(token) would block the token's next registration.
+CREATE UNIQUE INDEX IF NOT EXISTS fm_push_tokens_active_token_key
+  ON public.fm_push_tokens (token) WHERE is_active;
+CREATE INDEX IF NOT EXISTS fm_push_tokens_user_active_idx
+  ON public.fm_push_tokens (user_id) WHERE is_active;
+
+CREATE OR REPLACE FUNCTION public.fm_register_push_token(
+  p_device_id uuid,
+  p_token text,
+  p_platform text,
+  p_idempotency_key uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller uuid := auth.uid();
+  v_stored jsonb;
+  v_guard jsonb;
+  v_result jsonb;
+BEGIN
+  IF v_caller IS NULL OR p_idempotency_key IS NULL THEN
+    RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+  END IF;
+
+  SELECT result INTO v_stored
+    FROM public.fm_safety_idempotency
+   WHERE user_id = v_caller AND rpc_name = 'fm_register_push_token'
+     AND idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    RETURN v_stored;
+  END IF;
+
+  IF p_device_id IS NULL THEN
+    RETURN public.fm_err('INVALID_STATE', 'Choose a device to register.');
+  END IF;
+  IF p_platform IS DISTINCT FROM 'ANDROID' THEN
+    RETURN public.fm_err('INVALID_STATE', 'Unsupported push platform.');
+  END IF;
+  IF p_token IS NULL OR char_length(p_token) < 10 OR char_length(p_token) > 4096 THEN
+    RETURN public.fm_err('INVALID_STATE', 'Invalid device token.');
+  END IF;
+
+  v_guard := public.fm_rate_limit_guard(v_caller, 'register_push_token');
+  IF v_guard IS NOT NULL THEN
+    RETURN v_guard;
+  END IF;
+
+  -- Rotation / transfer: the same token must never stay active for a
+  -- different owner or a different device of the same owner.
+  UPDATE public.fm_push_tokens
+     SET is_active = false,
+         deactivated_at = COALESCE(deactivated_at, now()),
+         updated_at = now()
+   WHERE token = p_token
+     AND (user_id <> v_caller OR device_id <> p_device_id);
+
+  INSERT INTO public.fm_push_tokens (user_id, device_id, token, platform, is_active, updated_at, deactivated_at)
+  VALUES (v_caller, p_device_id, p_token, 'ANDROID', true, now(), NULL)
+  ON CONFLICT (user_id, device_id) DO UPDATE
+    SET token = EXCLUDED.token,
+        platform = 'ANDROID',
+        is_active = true,
+        updated_at = now(),
+        deactivated_at = NULL;
+
+  v_result := public.fm_ok(jsonb_build_object('changed', true));
+  INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
+  VALUES (v_caller, 'fm_register_push_token', p_idempotency_key, v_result)
+  ON CONFLICT DO NOTHING;
+  RETURN v_result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fm_deactivate_push_token(
+  p_device_id uuid,
+  p_idempotency_key uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller uuid := auth.uid();
+  v_stored jsonb;
+  v_result jsonb;
+BEGIN
+  IF v_caller IS NULL OR p_idempotency_key IS NULL THEN
+    RETURN public.fm_err('NOT_PARTICIPANT', 'Sign in required.');
+  END IF;
+
+  SELECT result INTO v_stored
+    FROM public.fm_safety_idempotency
+   WHERE user_id = v_caller AND rpc_name = 'fm_deactivate_push_token'
+     AND idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    RETURN v_stored;
+  END IF;
+
+  IF p_device_id IS NULL THEN
+    RETURN public.fm_err('INVALID_STATE', 'Choose a device to deactivate.');
+  END IF;
+
+  -- Owner-only and intentionally idempotent: an absent or already
+  -- inactive device returns the same receipt, so logout cleanup never
+  -- enumerates devices.
+  UPDATE public.fm_push_tokens
+     SET is_active = false,
+         deactivated_at = COALESCE(deactivated_at, now()),
+         updated_at = now()
+   WHERE user_id = v_caller AND device_id = p_device_id;
+
+  v_result := public.fm_ok(jsonb_build_object('changed', true));
+  INSERT INTO public.fm_safety_idempotency (user_id, rpc_name, idempotency_key, result)
+  VALUES (v_caller, 'fm_deactivate_push_token', p_idempotency_key, v_result)
+  ON CONFLICT DO NOTHING;
+  RETURN v_result;
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Notification dedupe ledger (contract section 3 PushData). The dispatcher
+-- claims a dedupe_key BEFORE sending; a second claim for the same key is
+-- suppressed. dedupe_key is stable for the same
+-- (recipient, type, entity, state transition) and unique across distinct
+-- transitions, so host reminders at 60s and 5m claim distinct keys.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.fm_notification_deliveries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  recipient_id uuid NOT NULL,
+  notification_id uuid NOT NULL,
+  dedupe_key uuid NOT NULL UNIQUE,
+  type text NOT NULL
+    CHECK (type IN ('MATCH_REQUEST', 'REQUEST_ACCEPTED', 'ROOM_JOINED',
+                    'READY_REMINDER', 'IN_GAME_REMINDER', 'RESULT_NEEDS_CONFIRMATION',
+                    'RESULT_DISPUTED', 'NEXT_GAME_READY', 'SERIES_COMPLETE',
+                    'FRIEND_REQUEST', 'FRIEND_ACCEPTED')),
+  entity_type text NOT NULL
+    CHECK (entity_type IN ('LISTING', 'REQUEST', 'SESSION', 'FRIEND_REQUEST')),
+  entity_id uuid NOT NULL,
+  deep_link text NOT NULL,
+  status text NOT NULL DEFAULT 'RECORDED'
+    CHECK (status IN ('RECORDED', 'SENT', 'SUPPRESSED_FOREGROUND', 'FAILED')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS fm_notification_deliveries_recipient_idx
+  ON public.fm_notification_deliveries (recipient_id, created_at DESC);
+
+-- Deterministic dedupe_key derivation, mirrored byte-for-byte by
+-- supabase/functions/_shared/friend-match-push-payload.mjs and
+-- FriendMatchPush.kt. Canonical form:
+--   <recipient>|<type>|<entity_type>|<entity_id>|<state_transition>
+CREATE OR REPLACE FUNCTION public.fm_dedupe_key(
+  p_recipient_id uuid,
+  p_type text,
+  p_entity_type text,
+  p_entity_id uuid,
+  p_state_transition text
+)
+RETURNS uuid
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_hex text;
+BEGIN
+  v_hex := md5(
+    p_recipient_id::text || '|' || p_type || '|' || p_entity_type || '|'
+    || p_entity_id::text || '|' || COALESCE(p_state_transition, '')
+  );
+  RETURN (
+    substr(v_hex, 1, 8) || '-' || substr(v_hex, 9, 4) || '-' || '4' || substr(v_hex, 14, 3) || '-' ||
+    CASE WHEN substr(v_hex, 17, 1) IN ('8', '9', 'a', 'b') THEN substr(v_hex, 17, 1) ELSE '8' END
+    || substr(v_hex, 18, 3) || '-' || substr(v_hex, 21, 12)
+  )::uuid;
+END;
+$$;
+
+-- Atomically claim a notification. Returns true only for the first claim
+-- of a dedupe_key; retries and foreground duplicates must be suppressed.
+CREATE OR REPLACE FUNCTION public.fm_claim_notification(
+  p_recipient_id uuid,
+  p_notification_id uuid,
+  p_dedupe_key uuid,
+  p_type text,
+  p_entity_type text,
+  p_entity_id uuid,
+  p_deep_link text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  INSERT INTO public.fm_notification_deliveries
+    (recipient_id, notification_id, dedupe_key, type, entity_type, entity_id, deep_link)
+  VALUES (p_recipient_id, p_notification_id, p_dedupe_key, p_type, p_entity_type, p_entity_id, p_deep_link)
+  ON CONFLICT (dedupe_key) DO NOTHING
+  RETURNING id INTO v_id;
+  RETURN v_id IS NOT NULL;
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Lockdown: RLS on every new table, no client policies, no client table
+-- grants. SECURITY DEFINER functions above bypass RLS by design; the
+-- dispatcher uses the service role for token reads and delivery status.
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE public.fm_rate_limits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_rate_limit_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_code_reveal_audit ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_user_blocks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_safety_idempotency ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_push_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fm_notification_deliveries ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.fm_rate_limits FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_rate_limit_events FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_code_reveal_audit FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_user_blocks FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_safety_idempotency FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_reports FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_push_tokens FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.fm_notification_deliveries FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT ON TABLE public.fm_rate_limits TO service_role;
+GRANT ALL ON TABLE public.fm_notification_deliveries TO service_role;
+GRANT SELECT, UPDATE ON TABLE public.fm_push_tokens TO service_role;
+
+-- Client RPCs: authenticated only (contract section 1).
+REVOKE ALL ON FUNCTION public.fm_block_user(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fm_block_user(uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.fm_unblock_user(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fm_unblock_user(uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.fm_report_user(uuid, text, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fm_report_user(uuid, text, uuid, text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.fm_register_push_token(uuid, text, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fm_register_push_token(uuid, text, text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.fm_deactivate_push_token(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fm_deactivate_push_token(uuid, uuid) TO authenticated;
+
+-- Internal helpers: service_role only. SECURITY DEFINER Agent 2 RPCs run
+-- as their owner, so they can call these without a client grant; granting
+-- them to authenticated would let a caller burn another user's budget or
+-- probe block state.
+REVOKE ALL ON FUNCTION public.fm_ok(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_err(text, text, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_rate_limit_guard(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_prune_rate_limit_events() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_is_blocked_between(uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_dedupe_key(uuid, text, text, uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fm_claim_notification(uuid, uuid, uuid, text, text, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fm_ok(jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_err(text, text, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_rate_limit_guard(uuid, text, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_prune_rate_limit_events() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_is_blocked_between(uuid, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_dedupe_key(uuid, text, text, uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fm_claim_notification(uuid, uuid, uuid, text, text, uuid, text) TO service_role;
+
+COMMENT ON TABLE public.fm_user_blocks IS 'ARC-20 bidirectional blocks. Existence in either direction hides the pair and returns BLOCKED; never expose which side blocked.';
+COMMENT ON TABLE public.fm_reports IS 'ARC-20 private moderation queue. Human review only; report volume alone never suspends an account.';
+COMMENT ON TABLE public.fm_push_tokens IS 'ARC-21 private device tokens. Never echoed by RPCs, never in push payloads or logs.';
+COMMENT ON TABLE public.fm_notification_deliveries IS 'ARC-21 dedupe ledger. Claim via fm_claim_notification before sending; duplicate dedupe_keys are suppressed.';
+COMMENT ON FUNCTION public.fm_rate_limit_guard(uuid, text, uuid) IS 'ARC-20 transactional per-user rate limit. Returns NULL when allowed, RATE_LIMITED envelope when exhausted.';
+
+COMMIT;
