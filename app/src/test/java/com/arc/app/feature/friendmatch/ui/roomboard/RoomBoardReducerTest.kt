@@ -22,6 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.fetchSemanticsNode
 import androidx.compose.ui.test.performClick
 
 /** ARC-25 — Single/Bo3/Bo5 filters, TTL, join states, secret-free cards. */
@@ -146,7 +147,8 @@ class RoomBoardContentTest {
             }
         }
         compose.onNodeWithText("No open rooms").assertExists()
-        compose.onRoot().printToLog("FM_SEMANTICS")
+        val info = compose.onNodeWithText("Create room").fetchSemanticsNode().config
+        println("FM_DEBUG created_before=$created node=$info")
         compose.onNodeWithText("Create room").performClick()
         println("FM_DEBUG created=$created")
         compose.waitUntil { created }
