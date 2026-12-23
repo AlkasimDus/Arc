@@ -225,4 +225,16 @@
     <string name="auth_splash_tag">splash</string>
     <string name="profile_title">Player profile</string>
     <string name="profile_body">Your profile card arrives with the accounts increment.</string>
+
+    <!-- Friend Match overlay service (ARC-33). The notification never names a session or a code. -->
+    <string name="fm_overlay_channel_name">Match overlay</string>
+    <string name="fm_overlay_notification_title">Match overlay is on</string>
+    <string name="fm_overlay_notification_body">Tap to return to Arc.</string>
+    <string name="fm_overlay_notification_stop">Turn off</string>
+    <string name="fm_overlay_match_against">vs %1$s</string>
+    <string name="fm_overlay_open_game">Open eFootball</string>
+    <string name="fm_overlay_game_not_installed">eFootball isn\'t installed</string>
+    <string name="fm_overlay_game_failed">Couldn\'t open eFootball</string>
+    <string name="fm_overlay_open_arc">Open Arc</string>
+    <string name="fm_overlay_hide">Hide</string>
 </resources>
