@@ -106,4 +106,3 @@ fun FriendMatchUnavailableScreen(
         modifier = Modifier.fillMaxSize(),
     )
 }
-
