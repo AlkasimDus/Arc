@@ -2,12 +2,12 @@
 # Arc — Friend Match UI Design
 
 - **Status:** Draft for review
-- **Version:** 0.3
-- **Date:** 2026-12-24
+- **Version:** 0.4
+- **Date:** 2026-12-19
 - **Source specs:** [feature-design-v0.2.md](feature-design-v0.2.md) · [task-breakdown-v0.2.md](task-breakdown-v0.2.md)
-- **High-fidelity mockups:** [mockups/index.html](mockups/index.html) — open in any browser (9 key screens + design language). **Note:** mockups still render the v0.2 lime palette; re-skin to v0.3 tokens before review.
+- **High-fidelity mockups:** [mockups/index.html](mockups/index.html) — open in any browser (9 key screens + design language). **Note:** mockups still render the v0.2 lime palette; re-skin to the v0.4 Arc tokens before review.
 - **Platform:** Android (Kotlin + Jetpack Compose), dark-first, 390×844 reference, edge-to-edge
-- **v0.3 changelog:** Palette migrated to Arc's official brand colors — **orange, navy blue, white-grey**. `lime → orange`, `amber → yellow` (separation from brand orange), navy surface ramp, white-grey type, contrast re-checked, Compose tokens renamed. No layout, flow, or copy changes.
+- **v0.4 changelog:** Locked the Arc brand palette to Electric Orange `#FF6B00`, Deep Navy `#060D1C`, navy surfaces `#0C1830` / `#132342` / `#1B3057`, Crisp White `#FFFFFF`, and Cool Grey `#B8C4D9` / `#7A8BA8`. Contrast guidance and overlay glass colors are updated; screen structure and flows are unchanged.
 
 ---
 
@@ -15,7 +15,7 @@
 
 **Theme name: “Stadium Night.”** Built on Arc's official palette — navy blue, orange, white-grey. A floodlit-pitch aesthetic: deep brand-navy canvas, **floodlight orange as the single action color**, live cyan for in-progress states, signal yellow for “pending / needs your attention,” violet for series context, green for confirmed, red for danger. White-grey type with bold geometric headings and huge tabular numerals make scores and room codes readable at arm's length, mid-game, on a phone held at an angle.
 
-**Brand trio:** Orange `#FF7A1A` · Navy `#0F1E36` (canvas ramp `#081120 → #1E3357`) · White-grey `#F4F6FA / #AAB6CC`.
+**Brand trio:** Electric Orange `#FF6B00` · Deep Navy canvas `#060D1C` with surfaces `#0C1830` / `#132342` / `#1B3057` · Crisp White `#FFFFFF` and Cool Grey `#B8C4D9` / `#7A8BA8`.
 
 ### Principles
 
@@ -28,7 +28,7 @@
 
 ### Brand & visual assets
 
-- **Arc mark:** rounded-square orange tile with a bold navy-ink `A` (or custom arc glyph) — used in app bar, overlay bubble, and launcher (orange on navy).
+- **Arc mark:** rounded-square Electric Orange `#FF6B00` tile with a bold Deep Navy `#060D1C`-ink `A` (or custom arc glyph) — used in app bar, overlay bubble, and launcher (orange on navy).
 - **No third-party IP:** eFootball screens are never imitated or shown; the mockup's overlay scene is an abstract pitch stand-in labeled as such.
 - **Illustrations:** minimal line-art pitch markings (center circle, touchline) for empty states and the overlay onboarding sheet, drawn in `text-3` with orange accents.
 - **Avatars:** circular, gradient fallback with initials; no default photos.
@@ -37,23 +37,23 @@
 
 ## 2. Design tokens
 
-**Migration note (v0.2 → v0.3):** rename tokens across `ui/theme` and `ui/components` — `lime → orange`, `lime-ink → orange-ink`, `lime-text → orange-text`, `amber → yellow`, `amber-text → yellow-text`, `tonal-lime → tonal-orange`. Feature code consumes tokens only, so the swap is theme-level.
+**Token migration (v0.2 → v0.4):** rename `lime → orange`, `lime-ink → orange-ink`, `lime-text → orange-text`, `amber → yellow`, `amber-text → yellow-text`, and `tonal-lime → tonal-orange`; replace prior v0.3 swatches with the exact v0.4 Arc palette below. Feature code consumes tokens only.
 
 ### 2.1 Color — dark (default)
 
 | Token | Hex | Use |
 |---|---|---|
-| `bg` | `#081120` | App canvas (brand navy, deepest) |
-| `surface-1` | `#0F1E36` | Cards, sheets, overlay panel base (brand navy) |
-| `surface-2` | `#16294A` | Inputs, chips, segmented track, tiles |
-| `surface-3` | `#1E3357` | Selected segment, pressed states, icon buttons |
-| `line` | `#27406B` | 1dp card/input borders |
-| `line-strong` | `#3A5480` | Selected/focused borders |
-| `text` | `#F4F6FA` | Primary text (brand white) |
-| `text-2` | `#AAB6CC` | Secondary text, icons (white-grey) |
-| `text-3` | `#7E8CA6` | Helper text, disabled, placeholders |
-| `orange` | `#FF7A1A` | Primary action, win, active nav (brand orange) |
-| `orange-ink` | `#0A1428` | Text/icons on orange fills (navy ink — white fails contrast on orange) |
+| `bg` | `#060D1C` | App canvas (brand navy, deepest) |
+| `surface-1` | `#0C1830` | Cards, sheets, overlay panel base (brand navy) |
+| `surface-2` | `#132342` | Inputs, chips, segmented track, tiles |
+| `surface-3` | `#1B3057` | Selected segment, pressed states, icon buttons |
+| `line` | `#1B3057` | 1dp card/input borders |
+| `line-strong` | `#7A8BA8` | Selected/focused borders |
+| `text` | `#FFFFFF` | Primary text (brand white) |
+| `text-2` | `#B8C4D9` | Secondary text, icons (white-grey) |
+| `text-3` | `#7A8BA8` | Helper text, disabled, placeholders |
+| `orange` | `#FF6B00` | Primary action, win, active nav (brand orange) |
+| `orange-ink` | `#060D1C` | Text/icons on orange fills (navy ink — white fails contrast on orange) |
 | `cyan` | `#49D6FF` | Live / launching / info / Bo3 format |
 | `yellow` | `#FFD60A` | Needs your attention, confirmation pending, warning, draw (shifted from amber to stay distinct from brand orange) |
 | `green` | `#39D98A` | Confirmed / success |
@@ -71,8 +71,8 @@
 | `surface-2` | `#EDF1F7` |
 | `surface-3` | `#E2E8F1` |
 | `line` / `line-strong` | `#D9E0EA` / `#B9C4D6` |
-| `text` / `text-2` / `text-3` | `#0B1B33` (brand navy) / `#47536B` / `#66738C` |
-| `orange` (fill) | `#FF7A1A` (text on it stays navy ink `#0A1428`) |
+| `text` / `text-2` / `text-3` | `#060D1C` (brand navy) / `#47536B` / `#66738C` |
+| `orange` (fill) | `#FF6B00` (text on it stays navy ink `#060D1C`) |
 | `orange-text` | `#B45309` (orange used as text/icon on light, ≈5:1 on white) |
 | `cyan-text` | `#0B7FA6` |
 | `yellow-text` | `#8A6D00` |
@@ -128,7 +128,7 @@ Fonts: **Sora** (600/700/800) for display, numerals, overlines; **Inter** (400/5
 
 - **Grid:** 4dp base; scale 2, 4, 6, 8, 12, 16, 20, 24, 32, 40. Screen side padding **20dp**; card padding **16dp** (14dp for compact tiles); section gap **20–24dp**.
 - **Radius:** inputs/buttons 14–16; small chips/tags 8–10; cards 20; sheets/hero/overlay panel 24–26; pills 999.
-- **Borders & glow:** 1dp `line` on all cards; 1dp inner top highlight `rgba(255,255,255,.045)`; primary CTA glow `0 10px 26px rgba(255,122,26,.25)` — used nowhere else.
+- **Borders & glow:** 1dp `line` on all cards; 1dp inner top highlight `rgba(255,255,255,.045)`; primary CTA glow `0 10px 26px rgba(255,107,0,.25)` — used nowhere else.
 - **Touch targets:** ≥ 48dp; visual chip height 34dp with 48dp hit area.
 - **Bottom nav:** 76dp incl. gesture inset; 4 items; active = orange icon + label + 2dp dot. Labels always visible.
 
@@ -205,7 +205,7 @@ All components live in `ui/components/` and consume tokens only — no hardcoded
 | **SeriesScoreboard** | Overline “Best of 3 · First to 2 wins” + “Game 2 of 3”; pips (won=orange, lost=red, draw=yellow, current=orange ring pulse, pending=outline); side avatars/names with 44dp tabular score between. |
 | **Pips** | 11dp circles, 7dp gap. Always paired with a legend/aria label (“Game 1 won, Game 2 in progress, Game 3 upcoming”). |
 | **CodeInput** | 8 boxes in two groups of 4 (8dp group gap); 46dp tall; numeric keyboard; auto-advance; active box orange border; Paste button; strips non-digits; preserves leading zeros; 8 digits → enables CTA. |
-| **CodeDisplay** | Masked `•••• ••••` → revealed `1234 5678` in 32sp Sora, orange on orange-tint card. Copy button with 1.5s “Copied ✓” state. Auto-hide progress bar + `24s` countdown. Optional password row with its own copy. |
+| **CodeDisplay** | Masked `•••• ••••` → revealed `1234 5678` in 32sp Sora, orange on orange-tint card. Copy button with 1.5s “Copied ✓” state. Auto-hide progress bar + `30s` countdown beginning at code reveal. Optional password row with its own copy. |
 | **CountdownText / Bar** | Tabular; screen readers announce rounded minutes (“Room closes in 12 minutes”). Under 60s turns yellow, then red; never the only signal. |
 | **Stepper** | − value + ; 30dp square buttons; value tabular; bounds enforced; long-press repeat. |
 | **Toggle** | 44×26; on = orange track tint + orange knob right. |
@@ -217,7 +217,7 @@ All components live in `ui/components/` and consume tokens only — no hardcoded
 | **StatCard / Ring** | 124dp ring, conic orange arc for win rate; tabular values; `overline` labels. |
 | **ResultPill** | 26dp rounded square: `W` orange tint, `L` red tint, `D` yellow tint. |
 | **OverlayBubble** | 58dp circle, Arc mark (orange tile), status badge glyph, 4dp orange halo; idle alpha .78. |
-| **OverlayPanel** | 26dp radius, `rgba(15,30,54,.94)` (surface-1 navy) + 22dp blur, 1dp `rgba(255,255,255,.14)` border, drag handle, header, scroll body, sticky primary CTA. |
+| **OverlayPanel** | 26dp radius, `rgba(12,24,48,.95)` (surface-1 navy) + 22dp blur, 1dp `rgba(255,255,255,.14)` border, drag handle, header, scroll body, sticky primary CTA. |
 
 ---
 
@@ -293,7 +293,7 @@ All components live in `ui/components/` and consume tokens only — no hardcoded
    - Max substitutions stepper (0–5).
    - Room password toggle + field (helper: “Shared only with your opponent”).
    - Region & language row → picker sheet.
-   - Listing closes in: chips `5 · 10 · 15 · 30 min` (default 15).
+   - Listing closes in: TTL chips `5 · 10 · 15 · 30 min` (default 15), laid out in a responsive `FlowRow`; each label uses one line (`maxLines = 1`, no soft wrap) so “30 min” never breaks vertically.
 3. **Code & publish** — platform confirmation card (“Mobile — only Mobile players can join”); 8-digit CodeInput with Paste and numeric keypad; summary of rules; optional Preview; **Publish listing**. Errors inline: `INVALID_CODE` → “Room codes are 8 digits — check the Match Room No. in eFootball.”; `RATE_LIMITED` → inline cooldown copy. Success → listing detail sheet “Your listing is live” with countdown + “View on board”.
 
 ```
@@ -401,7 +401,7 @@ See §6 for the full state matrix and window rules.
 
 #### Expanded panel — shared chrome
 
-- Width: `min(340dp, screenWidth − 32dp)`; max height: 72% portrait / 60% landscape; content scrolls; radius 26dp; 94% opaque navy surface (`rgba(15,30,54,.94)`) + blur; 1dp light border; shadow; **FLAG_SECURE**.
+- Width: `min(340dp, screenWidth − 32dp)`; max height: 72% portrait / 60% landscape; content scrolls; radius 26dp; 95% opaque navy surface (`rgba(12,24,48,.95)`) + blur; 1dp light border; shadow; **FLAG_SECURE**.
 - Top: drag handle; header row: Arc mark (24dp) + “Arc · Best of 3 · Game 2 of 3” + “You 1 – 0 Kenji T.”; actions: minimize (chevron-down) and overflow (End session, Report, Block).
 - Body: state content. Footer: one primary CTA (50dp) + optional text link.
 - Auto-collapse after 15s idle (timer pauses while typing or scrolling); a pending confirm state shows the countdown on the bubble badge.
@@ -449,7 +449,7 @@ See §6 for the full state matrix and window rules.
 │         You 0 – 1 Kenji T.         │
 │ ✓ Host shared the room code        │
 │ ┌────────────────────────────────┐ │
-│ │ MATCH ROOM NO.        ⏱ 24s    │ │
+│ │ MATCH ROOM NO.        ⏱ 30s    │ │
 │ │   4 8 2 0  3 1 9 5             │ │
 │ │   Password 2468        [copy]  │ │
 │ │   ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░  (hide)  │ │
@@ -646,7 +646,7 @@ See §6 for the full state matrix and window rules.
 
 ## 8. Accessibility
 
-- **Contrast:** body text ≥ 4.5:1; large numerals ≥ 3:1. Orange `#FF7A1A` on `#081120` ≈ 7:1 (passes AA for body and large); navy ink `#0A1428` on orange fills ≈ 7:1 — **never white text on orange** (≈ 2.6:1, fails). In light theme use the `-text` tokens for orange/cyan/yellow/red on white (`orange-text #B45309` ≈ 5:1).
+- **Contrast:** body text ≥ 4.5:1; large numerals ≥ 3:1. Electric Orange `#FF6B00` on Deep Navy `#060D1C` is ≈ 6.8:1; Cool Grey `#B8C4D9` on the canvas is ≈ 11:1 and `#7A8BA8` is ≈ 5.6:1. Use Deep Navy `#060D1C` ink on orange fills (≈ 6.8:1); **never white text on orange** (≈ 2.86:1, fails body-text AA). Light-theme text uses contrast-safe `-text` variants.
 - **Touch targets:** ≥ 48dp everywhere, including overlay bubble (58dp), code boxes (46dp tall), steppers (30dp visual with 48dp hit area).
 - **Not color-only:** status = glyph + label + tone; pips have text equivalents; TTL has text + bar. Orange (action/win) vs yellow (pending/draw) are also separated by icon and label, never hue alone.
 - **TalkBack:** code boxes labeled “Digit 1 of 8”; masked code “Room code hidden, double tap to reveal”; countdowns announce rounded minutes and update politely (no per-second chatter); score changes announced via live region (“Game 2 confirmed. You lead 2–0.”); bubble custom actions Expand / End session (drag is not the only path).
@@ -694,13 +694,13 @@ apps/android/app/src/main/java/app/arc/
 ### Token sample
 
 ```kotlin
-// ui/theme/Color.kt — v0.3 brand palette (orange / navy / white-grey)
+// ui/theme/Color.kt — v0.4 brand palette (orange / navy / white-grey)
 object ArcColors {
-    val Bg = Color(0xFF081120); val Surface1 = Color(0xFF0F1E36)
-    val Surface2 = Color(0xFF16294A); val Surface3 = Color(0xFF1E3357)
-    val Line = Color(0xFF27406B); val LineStrong = Color(0xFF3A5480)
-    val Text = Color(0xFFF4F6FA); val Text2 = Color(0xFFAAB6CC); val Text3 = Color(0xFF7E8CA6)
-    val Orange = Color(0xFFFF7A1A); val OrangeInk = Color(0xFF0A1428)
+    val Bg = Color(0xFF060D1C); val Surface1 = Color(0xFF0C1830)
+    val Surface2 = Color(0xFF132342); val Surface3 = Color(0xFF1B3057)
+    val Line = Color(0xFF1B3057); val LineStrong = Color(0xFF7A8BA8)
+    val Text = Color(0xFFFFFFFF); val Text2 = Color(0xFFB8C4D9); val Text3 = Color(0xFF7A8BA8)
+    val Orange = Color(0xFFFF6B00); val OrangeInk = Color(0xFF060D1C)
     val Cyan = Color(0xFF49D6FF); val Yellow = Color(0xFFFFD60A)
     val Green = Color(0xFF39D98A); val Red = Color(0xFFFF5D6C); val Violet = Color(0xFFA493FF)
 }
@@ -720,7 +720,7 @@ object ArcColors {
 ### UI definition of done (for Agent 4 issues #8–#14)
 
 - [ ] Every state listed in §5/§6 implemented and previewable.
-- [ ] No hardcoded colors/typography in feature code — tokens only; v0.3 brand palette applied everywhere (no lime/amber remnants).
+- [ ] No hardcoded colors/typography in feature code — tokens only; v0.4 Arc palette applied everywhere (no stale v0.2/v0.3 swatches, lime, or amber remnants).
 - [ ] TalkBack labels and live regions per §8; 48dp targets; 200% font scale checked.
 - [ ] No code/password in previews, logs, screenshots, notifications, or saved state.
 - [ ] Reduced motion respected; RTL preview checked.
@@ -744,9 +744,9 @@ object ArcColors {
 
 ---
 
-## 11. Open UI questions
+## 11. UI review checklist & open questions
 
-1. **Primary accent — resolved to brand:** orange `#FF7A1A` on the navy canvas per the official palette. If the brand team has a canonical orange hex, swap it in `Color.kt` and re-verify contrast (must stay ≥ 4.5:1 on `bg` and ≥ 7:1 with navy ink).
+1. **Primary accent — resolved to brand:** Electric Orange `#FF6B00` on Deep Navy `#060D1C`; the palette is fixed for v0.4. Navy ink `#060D1C` on orange is ≈ 6.8:1; never use white text on orange.
 2. **Fonts:** approve bundling Sora + Inter (OFL, ~150 KB) vs. system default?
 3. **Theme scope at launch:** dark-only, or dark + light in the first release? (Tokens for both are defined; recommend dark-first, light if cheap.)
 4. **Bottom nav:** 4 tabs — Play · Lobby · Matches · Stats — with Friends/Profile in the header. OK?
