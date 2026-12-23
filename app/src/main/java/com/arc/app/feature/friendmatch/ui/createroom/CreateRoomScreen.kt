@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -18,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.friendmatch.ui.common.FmErrorBanner
@@ -182,12 +185,17 @@ private fun SetupStep(
     )
 
     Text("Room TTL: ${state.ttlMinutes} minutes (5–30)", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(5, 10, 15, 20, 30).forEach { minutes ->
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().testTag("create-room-ttl-row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items = listOf(5, 10, 15, 20, 30), key = { it }) { minutes ->
             FmSecondaryButton(
                 text = "$minutes min",
                 onClick = { onIntent(CreateRoomIntent.SetTtl(minutes)) },
                 enabled = state.ttlMinutes != minutes,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

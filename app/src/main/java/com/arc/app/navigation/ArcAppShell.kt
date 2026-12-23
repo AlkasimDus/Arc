@@ -69,8 +69,7 @@ fun ArcAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val context = LocalContext.current
-    val defaultFriendMatchController = rememberFriendMatchUiController()
-    val fmController = friendMatchController ?: defaultFriendMatchController
+    val fmController = friendMatchController ?: rememberFriendMatchUiController()
 
     val friendMatchNavigate: (String) -> Unit = { target -> navController.navigate(target) }
     val friendMatchBack: () -> Unit = { navController.popBackStack() }

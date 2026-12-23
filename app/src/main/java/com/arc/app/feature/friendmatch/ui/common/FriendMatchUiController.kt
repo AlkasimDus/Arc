@@ -286,14 +286,16 @@ class DefaultFriendMatchUiController(
         val state = _uiState.value
         return when (intent) {
             is FriendMatchIntent.Rooms -> when (val inner = intent.intent) {
-                RoomBoardIntent.Load, RoomBoardIntent.Refresh, RoomBoardIntent.LoadMore ->
-                    FriendMatchRequest.ListRooms(state.rooms.filters, state.rooms.nextCursor)
+                RoomBoardIntent.Load, RoomBoardIntent.Refresh ->
+                    FriendMatchRequest.ListRooms(state.rooms.filters, null)
+                RoomBoardIntent.LoadMore -> state.rooms.nextCursor?.let {
+                    FriendMatchRequest.ListRooms(state.rooms.filters, it)
+                }
                 is RoomBoardIntent.SetFormat,
                 is RoomBoardIntent.SetTeamType,
                 is RoomBoardIntent.SetRegion,
                 is RoomBoardIntent.SetLanguage,
-                RoomBoardIntent.ClearFilters ->
-                    FriendMatchRequest.ListRooms(state.rooms.filters, null)
+                RoomBoardIntent.ClearFilters -> null // Filter changes are loaded by the route effect once.
                 is RoomBoardIntent.Join -> FriendMatchRequest.JoinListing(
                     inner.listingId,
                     PlatformUi.EFOOTBALL_ANDROID,
@@ -309,9 +311,12 @@ class DefaultFriendMatchUiController(
                 else -> null
             }
             is FriendMatchIntent.Requests -> when (val inner = intent.intent) {
-                RequestsIntent.Load, RequestsIntent.Refresh, RequestsIntent.LoadMore,
-                is RequestsIntent.SetFormat, is RequestsIntent.SetTeamType ->
-                    FriendMatchRequest.ListRequests(state.requests.filters, state.requests.nextCursor)
+                RequestsIntent.Load, RequestsIntent.Refresh ->
+                    FriendMatchRequest.ListRequests(state.requests.filters, null)
+                RequestsIntent.LoadMore -> state.requests.nextCursor?.let {
+                    FriendMatchRequest.ListRequests(state.requests.filters, it)
+                }
+                is RequestsIntent.SetFormat, is RequestsIntent.SetTeamType -> null // Filter changes are loaded by the route effect once.
                 is RequestsIntent.Create ->
                     (inner.draft ?: state.requests.createDraft)?.let {
                         FriendMatchRequest.CreateRequest(it, inner.idempotencyKey)
@@ -324,8 +329,8 @@ class DefaultFriendMatchUiController(
             }
             is FriendMatchIntent.Lobby -> lobbyRequest(state, intent.intent)
             is FriendMatchIntent.History -> when (intent.intent) {
-                HistoryIntent.Load, HistoryIntent.Refresh, HistoryIntent.LoadMore ->
-                    FriendMatchRequest.GetMyHistory(state.history.nextCursor)
+                HistoryIntent.Load, HistoryIntent.Refresh -> FriendMatchRequest.GetMyHistory(cursor = null)
+                HistoryIntent.LoadMore -> state.history.nextCursor?.let { FriendMatchRequest.GetMyHistory(it) }
                 else -> null
             }
             is FriendMatchIntent.Stats -> when (intent.intent) {

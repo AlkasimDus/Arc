@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arc.app.R
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchUiControllerViewModel
 import com.arc.app.navigation.ArcAppShell
 import io.github.jan.supabase.auth.status.SessionStatus
 
@@ -51,10 +52,17 @@ fun AuthGate(
 @Composable
 fun ArcAuthGate() {
     val viewModel: AuthGateViewModel = hiltViewModel()
+    val friendMatchViewModel: FriendMatchUiControllerViewModel = hiltViewModel()
     val status by viewModel.sessionStatus.collectAsStateWithLifecycle()
     AuthGate(
         status = status,
         onSignOut = viewModel::signOut,
+        content = { signOut ->
+            ArcAppShell(
+                onSignOut = signOut,
+                friendMatchController = friendMatchViewModel.controller,
+            )
+        },
     )
 }
 

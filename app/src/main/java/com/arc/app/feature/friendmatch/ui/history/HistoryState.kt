@@ -24,7 +24,8 @@ sealed interface HistoryIntent {
 }
 
 fun reduceHistory(state: HistoryUiState, intent: HistoryIntent): HistoryUiState = when (intent) {
-    HistoryIntent.Load, HistoryIntent.Refresh -> state.copy(isLoading = true, failure = null)
+    HistoryIntent.Load -> state.copy(isLoading = true, nextCursor = null, failure = null)
+    HistoryIntent.Refresh -> state.copy(isLoading = true, nextCursor = null, failure = null)
     HistoryIntent.LoadMore -> if (state.nextCursor == null || state.isLoading) state else state.copy(isLoading = true)
     is HistoryIntent.ToggleExpanded -> state.copy(
         expandedSessionIds = if (sessionIdExpanded(state, intent.sessionId)) {

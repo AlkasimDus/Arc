@@ -45,9 +45,9 @@ enum class OverlayPermissionStatus {
 }
 
 data class OverlayRemoteConfigSnapshot(
-    val overlayEnabled: Boolean = false,
+    val overlayEnabled: Boolean = true,
     val killSwitch: Boolean = true,
-    val seriesEnabled: Boolean = false,
+    val seriesEnabled: Boolean = true,
     val efootballPackageId: String = "",
 )
 
@@ -178,8 +178,16 @@ fun OverlayOnboardingContent(
         }
         if (state.config.killSwitch || !state.config.overlayEnabled) {
             FmMessageBanner(
-                title = "Overlay is disabled by configuration",
-                body = "You can still exchange codes and report results inside Arc.",
+                title = if (state.config.killSwitch) {
+                    "Overlay is paused by the safety switch"
+                } else {
+                    "Overlay is disabled by configuration"
+                },
+                body = if (state.config.killSwitch) {
+                    "The overlay will stay hidden while the safety switch is on. You can still prepare Android permission settings and use the in-app code card."
+                } else {
+                    "You can still exchange codes and report results inside Arc."
+                },
                 tone = FmStatusTone.NEUTRAL,
             )
         }
@@ -202,7 +210,8 @@ fun OverlayOnboardingContent(
             FmPrimaryButton(
                 text = "Set up overlay",
                 onClick = { onIntent(OverlayOnboardingIntent.ShowRationale) },
-                enabled = !state.config.killSwitch && state.config.overlayEnabled,
+                // The safety switch prevents activation, not user-initiated setup.
+                enabled = state.config.overlayEnabled,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
         } else {

@@ -1,14 +1,20 @@
 package com.arc.app.feature.friendmatch.ui.common
 
 import com.arc.app.feature.friendmatch.ui.createroom.CreateRoomIntent
+import com.arc.app.feature.friendmatch.ui.history.HistoryIntent
+import com.arc.app.feature.friendmatch.ui.history.HistoryUiState
 import com.arc.app.feature.friendmatch.ui.lobby.LobbyIntent
+import com.arc.app.feature.friendmatch.ui.requests.RequestsIntent
+import com.arc.app.feature.friendmatch.ui.requests.RequestsUiState
 import com.arc.app.feature.friendmatch.ui.roomboard.RoomBoardIntent
+import com.arc.app.feature.friendmatch.ui.roomboard.RoomBoardUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,6 +74,33 @@ class FriendMatchUiControllerTest {
         assertTrue(failure is FriendMatchFailure.Rpc)
         assertEquals(FriendMatchErrorCode.ROOM_EXPIRED, (failure as FriendMatchFailure.Rpc).error.code)
         assertTrue(controller.uiState.value.rooms.staleNotice)
+        scope.cancel()
+    }
+
+    @Test
+    fun `room request and match history refreshes restart their RPC pages`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val failure = FriendMatchGatewayResult.Failure(
+            FriendMatchFailure.Transport(FriendMatchTransportError.Offline),
+        )
+        val gateway = RecordingGateway { failure }
+        val controller = DefaultFriendMatchUiController(
+            gateway = gateway,
+            scope = scope,
+            initialState = FriendMatchUiState(
+                rooms = RoomBoardUiState(nextCursor = "rooms-next"),
+                requests = RequestsUiState(nextCursor = "requests-next"),
+                history = HistoryUiState(nextCursor = "history-next"),
+            ),
+        )
+
+        controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.Refresh))
+        controller.onIntent(FriendMatchIntent.Requests(RequestsIntent.Refresh))
+        controller.onIntent(FriendMatchIntent.History(HistoryIntent.Refresh))
+
+        assertNull(gateway.calls.filterIsInstance<FriendMatchRequest.ListRooms>().single().cursor)
+        assertNull(gateway.calls.filterIsInstance<FriendMatchRequest.ListRequests>().single().cursor)
+        assertNull(gateway.calls.filterIsInstance<FriendMatchRequest.GetMyHistory>().single().cursor)
         scope.cancel()
     }
 
