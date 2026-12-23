@@ -148,6 +148,6 @@ class RoomBoardContentTest {
         compose.onNodeWithText("No open rooms").assertExists()
         compose.onNodeWithText("Create room").performClick()
         println("FM_DEBUG created=$created")
-        compose.waitUntil { created }
+        assertEquals(true, created)
     }
 }
