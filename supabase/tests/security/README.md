@@ -1,10 +1,10 @@
 # Friend Match — Supabase security penetration harness
 
-**Status: authored; schema now landed.** Friend Match migrations 0001-0006
-are on `master`, so this harness is runnable on ephemeral/local Postgres
-(see the Homepage suite bootstrap notes below; it must only ever run
-against a local or non-production database). A dedicated executed run of
-this Friend Match harness is still pending, tracked separately from ARC-54.
+**Status: authored, NOT executed.** No Friend Match schema exists in this
+repository yet (contract freeze only — `docs/contracts/friend-match.md`).
+This harness becomes runnable once ARC-26 (core schema), ARC-22 (RLS/grants
+& secret lockdown) and ARC-19 (RPC layer) land, and must only ever run
+against a local or non-production database.
 
 ## What it covers (ARC-38)
 
@@ -53,48 +53,3 @@ Any violation raises `FMTEST FAIL: …` and aborts with non-zero exit.
 `app/src/test/java/com/arc/app/feature/friendmatch/` pins the same
 invariants against the frozen contract text and the live manifest today, so
 protections cannot be silently edited away before the schema lands.
-
-## Homepage suite (ARC-54) — `home_security.sql`
-
-Cross-JWT penetration suite for the six `home_*` RPCs (`home_user_summary`,
-`home_resume_card`, `home_room_highlights`, `home_featured_tournaments`,
-`home_live_now`, `home_recent_activity`). One transaction, fully rolled
-back; exits non-zero on any failed invariant (the three strict
-both-directions block checks in section 8 are soft-recorded and fail the
-suite at the end so one run prints the complete matrix).
-
-Covers: A/B/C/public fixtures with private notifications, chat, tournaments
-and matches; every RPC as A, as B, as C, as `anon` (EXECUTE must be denied),
-and as `service_role` without a uid; secret-freedom of every payload (no
-room codes/passwords, no other user's private rows); caller-direction and
-strict both-directions block exclusion; `SECURITY DEFINER` + empty
-`search_path` posture; catalog ACL posture (explicit ACL, no PUBLIC/anon
-EXECUTE, EXECUTE granted to `authenticated`); function-body scans (no
-secret-store reads, no `fm_get_game_code`); and the dev-seed guard
-(`app.seed_dev` / production).
-
-### Ephemeral run (never production)
-
-Repo migrations 001-004 exist only as a comment-only catalog snapshot, so
-an ephemeral database needs a minimal prior-schema bootstrap first:
-
-1. Create roles `anon`, `authenticated`, `service_role`; stub `auth`
-   (`auth.users(id)`, `auth.uid()` reading `request.jwt.claims->>sub`);
-   create the prior public tables the migrations reference (`profiles`,
-   `blocks`, `conversations`, `messages`, `notifications`, `tournaments`,
-   `tournament_participants`, `matches`, `friendly_matches`) plus a minimal
-   `storage` stub (`buckets`, `objects`, `foldername(text)`).
-2. Apply `supabase/migrations/*.sql` in filename order.
-3. Run the suite:
-
-```bash
-psql "$EPHEMERAL_DATABASE_URL" -v ON_ERROR_STOP=1 \
-  -f supabase/tests/security/home_security.sql
-```
-
-Current matrix (ephemeral run, 2026-12-24): 104 assertions executed —
-101 hard PASS, 3 soft FAIL. All role/posture/secret-freedom/caller-block
-checks pass; the 3 failures are one finding (L1, strict both-directions
-block exclusion on `home_room_highlights` / `home_featured_tournaments` /
-`home_live_now`) detailed in the ARC-54 PR. The suite stays red until the
-home RPCs apply the bidirectional block filter.
