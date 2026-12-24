@@ -115,6 +115,8 @@ class StableLazyListsTest {
         val after = (0 until 8).count { i ->
             compose.onAllNodes(hasTestTag("card_$i")).fetchSemanticsNodes().isNotEmpty()
         }
+        java.io.File("/tmp/arc52-diag.txt")
+            .appendText("TEST1 before=$before after=$after ${describe()}\n")
         assertEquals("before=$before after=$after ${describe()}", 8, after)
         compose.onNodeWithTag("card_4").assertExists()
     }
@@ -177,6 +179,8 @@ class StableLazyListsTest {
         }
         val row = runCatching { compose.onNode(hasScrollAction()).getBoundsInRoot() }
             .getOrElse { "X" }
+        java.io.File("/tmp/arc52-diag.txt")
+            .appendText("TEST2 row=$row bounds=$bounds\n")
         assertEquals("row=$row bounds=$bounds", 3, bounds.count { it !is String })
 
         val first = compose.onNodeWithTag("rail_rangers").getBoundsInRoot()
