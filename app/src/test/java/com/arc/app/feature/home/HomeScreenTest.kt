@@ -90,10 +90,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `recent activity hides when empty and renders when populated`() {
+    fun `recent activity hides when empty`() {
         compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
         assertTrue(compose.onAllNodesWithText("Recent Activity").fetchSemanticsNodes().isEmpty())
+    }
 
+    @Test
+    fun `recent activity renders when populated`() {
         val activity = HomeRecentActivity(
             notifications = listOf(HomeNotification(id = "n1", type = "result", title = "Match result", body = "You won 2-1")),
             friendlies = listOf(
@@ -112,10 +115,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `loading and error states render safely`() {
+    fun `loading state renders safely`() {
         compose.setContent { HomeScreen(state = HomeUiState.Loading) }
         assertTrue(compose.onAllNodesWithText("Loading your home feed").fetchSemanticsNodes().isNotEmpty())
+    }
 
+    @Test
+    fun `error state renders and retries`() {
         var retried = false
         compose.setContent {
             HomeScreen(

@@ -199,29 +199,6 @@ jobs:
           fi
           exit "$rc"
 
-      - name: DIAG emit gradle test failures
-        if: always()
-        shell: bash
-        run: |
-          python3 - <<'PYDIAG'
-          import glob
-          text = open('arc-build-evidence/gradle-test.txt', errors='replace').read()
-          lines = text.splitlines()
-          hits = [f"[{i}] {l}" for i, l in enumerate(lines) if any(k in l for k in ('FAILED', 'e: file:', 'Assertion', 'Expected', 'actual:', 'What went wrong', 'Execution failed', 'Test failed', 'java.lang.'))]
-          body = "\n".join(hits[:80]) or "\n".join(lines[-30:])
-          chunks = [body[i:i+1500] for i in range(0, min(len(body), 4500), 1500)]
-          for idx, chunk in enumerate(chunks):
-              c = chunk.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-              print(f"::error title=DIAGTEST {idx}::{c}")
-          for xf in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')) + sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')):
-              x = open(xf, errors='replace').read()
-              if '<failure' in x or '<error' in x:
-                  import re
-                  fails = re.findall(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<(?:failure|error)[^>]*>(.{0,1200})', x, re.S)
-                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:6])
-                  print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
-          PYDIAG
-
       - name: Enforce Android check outcomes
         if: always()
         env:
