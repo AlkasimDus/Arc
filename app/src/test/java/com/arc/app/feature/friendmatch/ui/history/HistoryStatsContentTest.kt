@@ -113,11 +113,12 @@ class HistoryStatsContentTest {
         compose.onNodeWithText("Win rate 80%").assertExists()
         compose.onNodeWithText("L2").assertExists()
         compose.onNodeWithText("Best 5").assertExists()
+        compose.onNodeWithText("2W·0D·0L").assertExists()
         compose.onNodeWithText("Games").performClick()
         compose.onNodeWithText("7W · 2D · 3L").assertExists()
         compose.onNodeWithText("21 : 12").assertExists()
         compose.onNodeWithText("Best of 3").assertExists()
-        compose.onNodeWithText("2W·0D·0L").assertExists()
+        compose.onNodeWithText("0W·0D·0L").assertExists()
     }
 
     @Test

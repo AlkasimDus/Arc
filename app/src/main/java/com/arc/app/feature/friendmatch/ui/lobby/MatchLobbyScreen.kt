@@ -66,7 +66,6 @@ import com.arc.app.feature.friendmatch.ui.common.secondsUntilServerDeadline
 import com.arc.app.feature.friendmatch.ui.safety.SafetySource
 import com.arc.app.feature.friendmatch.ui.safety.SafetyTarget
 import com.arc.app.ui.components.ArcAvatar
-import com.arc.app.ui.components.FormatChip
 import com.arc.app.ui.components.RuleTag
 import com.arc.app.ui.theme.ArcColors
 import com.arc.app.ui.theme.ArcShape
@@ -232,7 +231,6 @@ fun MatchLobbyContent(
                             )
                             Text("Game ${session.currentGameNo} of ${session.maxGames}", style = ArcType.BodySm)
                         }
-                        FormatChip(format = session.seriesFormat)
                     }
                     SeriesProgressPips(session)
                     Row(
