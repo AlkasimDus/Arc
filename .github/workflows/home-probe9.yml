@@ -1,0 +1,14 @@
+name: Home probe9
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          echo '== curl =='
+          curl -v --connect-timeout 10 --max-time 20 -o /tmp/x.txt "https://productionresultssa19.blob.core.windows.net/actions-results/469e80fb-67a6-8fde-b41f-167844153323/workflow-job-run-5ea0cf13-c1fa-5f5b-bd05-f0d7d35467aa/logs/job/job-logs.txt?rsct=text%2Fplain&se=2026-12-24T15%3A01%3A33Z&sig=bWRc71qDUdPd5HuCQNsYxlZPQrmksUpqurdvdnIKHKQ%3D&ske=2026-12-24T18%3A41%3A49Z&skoid=ca7593d4-ee42-46cd-af88-8b886a2f84eb&sks=b&skt=2026-12-24T14%3A41%3A49Z&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skv=2025-11-05&sp=r&spr=https&sr=b&st=2026-12-24T14%3A51%3A28Z&sv=2025-11-05" 2>&1 | tail -n 25 || true
+          echo '== python =='
+          python3 -c "import urllib.request; print(urllib.request.urlopen('https://productionresultssa19.blob.core.windows.net/actions-results/469e80fb-67a6-8fde-b41f-167844153323/workflow-job-run-5ea0cf13-c1fa-5f5b-bd05-f0d7d35467aa/logs/job/job-logs.txt?rsct=text%2Fplain&se=2026-12-24T15%3A01%3A33Z&sig=bWRc71qDUdPd5HuCQNsYxlZPQrmksUpqurdvdnIKHKQ%3D&ske=2026-12-24T18%3A41%3A49Z&skoid=ca7593d4-ee42-46cd-af88-8b886a2f84eb&sks=b&skt=2026-12-24T14%3A41%3A49Z&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skv=2025-11-05&sp=r&spr=https&sr=b&st=2026-12-24T14%3A51%3A28Z&sv=2025-11-05', timeout=20).read()[:200])" 2>&1 | tail -n 10 || true
+          wc -c /tmp/x.txt || true
