@@ -210,7 +210,7 @@ jobs:
               w="$({ grep -n -A 20 "What went wrong" "arc-build-evidence/$f" || true; } | head -c 1500 | base64 -w0)"
               echo "::error title=DIAGWW_${f}::${w}"
               if [ "$f" = "gradle-test.txt" ]; then
-                t="$({ grep -n -E "FAILED|<failure|Exception|AssertionError|expected:|Actual:|at com.arc.app" "arc-build-evidence/$f" || true; } | head -c 2000 | base64 -w0)"
+                t="$(sed -n '45,90p' "arc-build-evidence/$f" | base64 -w0)"
                 echo "::error title=DIAGTEST::${t}"
               fi
             fi
