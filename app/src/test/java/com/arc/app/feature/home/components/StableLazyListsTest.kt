@@ -17,7 +17,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.home.ui.components.StableLazyRow
 import com.arc.app.feature.home.ui.components.StableListDefaults
@@ -77,14 +76,12 @@ class StableLazyListsTest {
     @Test
     fun `tuned cache window presets and lazy virtualization`() {
         // The presets are the beyond-bounds successor: explicit, directly testable tuning.
-        val rail = StableListDefaults.RailCacheWindow()
-        assertEquals(280, with(Density(1f)) { rail.calculateAheadWindow(412) })
-        assertEquals(0, with(Density(1f)) { rail.calculateBehindWindow(412) })
-        assertTrue(rail.isNonScrollCachingEnabled)
-        val feed = StableListDefaults.FeedCacheWindow(176.dp)
-        assertEquals(176 * 2 + 12, with(Density(1f)) { feed.calculateAheadWindow(412) })
-        assertEquals(176, with(Density(1f)) { feed.calculateBehindWindow(412) })
-        assertTrue(feed.isNonScrollCachingEnabled)
+        assertEquals(280.dp, StableListDefaults.RailAhead)
+        assertEquals(0.dp, StableListDefaults.RailBehind)
+        assertEquals(176.dp * 2 + 12.dp, StableListDefaults.FeedAhead)
+        assertEquals(176.dp, StableListDefaults.FeedBehind)
+        assertTrue(StableListDefaults.RailCacheWindow().isNonScrollCachingEnabled)
+        assertTrue(StableListDefaults.FeedCacheWindow().isNonScrollCachingEnabled)
 
         compose.setContent {
             Box(

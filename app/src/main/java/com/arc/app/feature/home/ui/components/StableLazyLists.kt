@@ -23,12 +23,31 @@ import com.arc.app.feature.home.ui.theme.HomeSpacing
  * ready before the user scrolls to it.
  */
 object StableListDefaults {
-    /** Live rail: one 268dp card plus the 12dp gap ahead of the viewport; nothing retained behind. */
-    fun RailCacheWindow(): LazyLayoutCacheWindow =
-        LazyLayoutCacheWindow(ahead = 280.dp, behind = 0.dp, isNonScrollCachingEnabled = true)
+    /** Live rail: one 268dp card plus the 12dp gap ahead of the viewport. */
+    val RailAhead: Dp = 280.dp
 
-    /** Feed column: two [cardHeight] cards ahead, one behind for cheap back-scroll. */
-    fun FeedCacheWindow(cardHeight: Dp = 176.dp): LazyLayoutCacheWindow =
+    /** Nothing retained behind the rail viewport. */
+    val RailBehind: Dp = 0.dp
+
+    /** Feed card height the column tuning is derived from. */
+    val FeedCardHeight: Dp = 176.dp
+
+    /** Two feed cards plus the 12dp gap ahead of the viewport. */
+    val FeedAhead: Dp = FeedCardHeight * 2 + 12.dp
+
+    /** One feed card behind the viewport for cheap back-scroll. */
+    val FeedBehind: Dp = FeedCardHeight
+
+    /** Live rail cache window: [RailAhead]/[RailBehind], refilled while the layout is idle. */
+    fun RailCacheWindow(): LazyLayoutCacheWindow =
+        LazyLayoutCacheWindow(
+            ahead = RailAhead,
+            behind = RailBehind,
+            isNonScrollCachingEnabled = true,
+        )
+
+    /** Feed column cache window: [FeedAhead]/[FeedBehind], refilled while the layout is idle. */
+    fun FeedCacheWindow(cardHeight: Dp = FeedCardHeight): LazyLayoutCacheWindow =
         LazyLayoutCacheWindow(
             ahead = cardHeight * 2 + 12.dp,
             behind = cardHeight,
