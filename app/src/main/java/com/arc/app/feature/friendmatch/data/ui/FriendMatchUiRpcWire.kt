@@ -326,6 +326,50 @@ internal data class FriendMatchChangedWire(
     val changed: Boolean = true,
 )
 
+internal fun FriendMatchGameAttemptWire.toUi() = GameAttemptUi(
+    sessionId = sessionId,
+    gameNo = gameNo,
+    attemptNo = attemptNo,
+    status = friendMatchWireEnum(status),
+    hostScore = hostScore,
+    joinerScore = joinerScore,
+    submittedBy = submittedBy,
+    confirmedAt = confirmedAt,
+    voidedAt = voidedAt,
+)
+
+internal fun FriendMatchGameCodeWire.toUi() = PrivateGameCodeUi(
+    sessionId = sessionId,
+    gameNo = gameNo,
+    code = code,
+    password = password,
+    revealedAt = revealedAt,
+    expiresAt = expiresAt,
+)
+
+internal fun FriendMatchFriendWire.toUi() = FriendCardUi(
+    user = user.toUi(),
+    createdAt = createdAt,
+)
+
+internal fun FriendMatchFriendRequestWire.toUi() = FriendRequestCardUi(
+    requestId = requestId,
+    sender = sender.toUi(),
+    recipient = recipient.toUi(),
+    status = friendMatchWireEnum(status),
+    createdAt = createdAt,
+)
+
+internal fun FriendMatchHeadToHeadWire.toUi() = HeadToHeadUi(
+    opponent = opponent.toUi(),
+    series = series.toUi(),
+    games = games.toUi(),
+    recentMatches = recentMatches.toUi(FriendMatchHistoryItemWire::toUi),
+)
+
+/** Decodes the `changed` receipt shared by boolean-only RPCs (leave/close/block/report/...). */
+internal fun FriendMatchChangedWire.toUi(): Boolean = changed
+
 internal fun FriendMatchPlayerStatsWire.toUi() = PlayerStatsUi(
     series = series.toUi(),
     games = games.toUi(),
