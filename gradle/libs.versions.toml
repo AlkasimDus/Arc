@@ -19,6 +19,7 @@ junit = "4.13.2"
 robolectric = "4.18.1"          # Stage 9b: JVM UI tests (verified latest stable 2026-12-16)
 coroutinesTest = "1.11.0"       # matches resolved kotlinx-coroutines-core (SCR-08 ViewModel tests)
 ktor = "3.6.0"                  # matches ktor resolved by supabase-kt 3.9.0 (engine pin)
+coil = "3.6.3"                   # tag verified on github.com/coil-kt/coil; built with Kotlin 2.4.10 (3.7.0 needs 2.5)
 
 [libraries]
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -50,6 +51,9 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # Required engine: supabase-kt ships ktor-client-core only; without an engine
 # createSupabaseClient() throws at first injection (Tournaments-tab crash).
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
+# Avatar cache for the Friend Match board (ARC-31). Fetches through the OkHttp that Ktor already brings.
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock", version.ref = "ktor" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }

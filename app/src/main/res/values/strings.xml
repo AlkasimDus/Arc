@@ -225,4 +225,166 @@
     <string name="auth_splash_tag">splash</string>
     <string name="profile_title">Player profile</string>
     <string name="profile_body">Your profile card arrives with the accounts increment.</string>
+
+    <!-- Friend Match overlay service (ARC-33). The notification never names a session or a code. -->
+    <string name="fm_overlay_channel_name">Match overlay</string>
+    <string name="fm_overlay_notification_title">Match overlay is on</string>
+    <string name="fm_overlay_notification_body">Tap to return to Arc.</string>
+    <string name="fm_overlay_notification_stop">Turn off</string>
+    <string name="fm_overlay_open_game">Open eFootball</string>
+    <string name="fm_overlay_game_not_installed">eFootball isn\'t installed</string>
+    <string name="fm_overlay_game_failed">Couldn\'t open eFootball</string>
+    <string name="fm_overlay_open_arc">Open Arc</string>
+
+    <!-- Overlay bubble and panel (ARC-45, ui.md §5.6 and §6). A name argument is the opponent. -->
+    <string name="fm_overlay_bubble_label">Arc match overlay: %1$s</string>
+    <string name="fm_overlay_expand">Expand panel</string>
+    <string name="fm_overlay_minimize">Minimize</string>
+    <string name="fm_overlay_more">More options</string>
+    <string name="fm_overlay_single_game">Arc · Single game</string>
+    <string name="fm_overlay_series_title">Arc · Best of %1$d · Game %2$d of %1$d</string>
+    <string name="fm_overlay_score_line">You %1$d – %2$d %3$s</string>
+    <string name="fm_overlay_score_short">%1$d–%2$d</string>
+    <string name="fm_overlay_you">You</string>
+    <string name="fm_overlay_back">Back</string>
+    <string name="fm_overlay_retry">Retry</string>
+    <string name="fm_overlay_reconnecting">Reconnecting…</string>
+    <plurals name="fm_overlay_minutes_left">
+        <item quantity="one">About %1$d minute left</item>
+        <item quantity="other">About %1$d minutes left</item>
+    </plurals>
+
+    <string name="fm_overlay_status_your_turn">Your turn to get ready</string>
+    <string name="fm_overlay_status_enter_code">Enter the room code</string>
+    <string name="fm_overlay_status_get_code">Get the room code</string>
+    <string name="fm_overlay_status_live">Live</string>
+    <string name="fm_overlay_status_confirm">Confirm the result</string>
+    <string name="fm_overlay_status_between">Between games</string>
+    <string name="fm_overlay_status_complete">Series complete</string>
+    <string name="fm_overlay_waiting_for">Waiting for %1$s…</string>
+    <string name="fm_overlay_waiting_start">Waiting for %1$s to start the game…</string>
+    <string name="fm_overlay_waiting_confirm">Waiting for %1$s to confirm…</string>
+    <string name="fm_overlay_waiting_code">Waiting for the host to share the room code.</string>
+
+    <string name="fm_overlay_open_arc_for_more">Open Arc to chat, report or block</string>
+    <string name="fm_overlay_hide_keep_match">Hide overlay, keep the match</string>
+    <string name="fm_overlay_end_session">End session</string>
+    <string name="fm_overlay_end_title">End this match?</string>
+    <string name="fm_overlay_end_body">It ends for you and %1$s, and you can\'t undo it. Confirmed games still count.</string>
+    <string name="fm_overlay_keep_playing">Keep playing</string>
+
+    <string name="fm_overlay_ready_title">Ready for game %1$d?</string>
+    <string name="fm_overlay_ready_body">The room code comes next, once both of you are ready.</string>
+    <string name="fm_overlay_ready">I\'m ready</string>
+    <string name="fm_overlay_voided">Game %1$d was voided and doesn\'t count. Play it again.</string>
+
+    <string name="fm_overlay_room_number">MATCH ROOM NO.</string>
+    <string name="fm_overlay_host_step_open">eFootball → Match → Friend Match</string>
+    <string name="fm_overlay_host_step_create">Create 1 vs 1 Match Room</string>
+    <string name="fm_overlay_host_step_rules">Rules: %1$s</string>
+    <string name="fm_overlay_rule_minutes">%1$d min</string>
+    <string name="fm_overlay_rule_extra_time">ET</string>
+    <string name="fm_overlay_rule_no_extra_time">no ET</string>
+    <string name="fm_overlay_rule_penalties">pens</string>
+    <string name="fm_overlay_rule_no_penalties">no pens</string>
+    <plurals name="fm_overlay_rule_subs">
+        <item quantity="one">%1$d sub</item>
+        <item quantity="other">%1$d subs</item>
+    </plurals>
+    <string name="fm_overlay_paste">Paste</string>
+    <string name="fm_overlay_code_progress">Match room number, %1$d of %2$d digits entered</string>
+    <string name="fm_overlay_add_password">Add room password (optional)</string>
+    <string name="fm_overlay_password_optional">Room password (optional)</string>
+    <string name="fm_overlay_share_code">Share code</string>
+    <string name="fm_overlay_code_from_listing">Use the code from my listing</string>
+    <string name="fm_overlay_privacy_note">Arc can\'t see your game screen</string>
+    <string name="fm_overlay_code_shared">Code shared</string>
+    <string name="fm_overlay_host_start_hint">Start when %1$s has joined your eFootball room.</string>
+    <string name="fm_overlay_start_game">Start game</string>
+    <string name="fm_overlay_change_code">Change code</string>
+
+    <string name="fm_overlay_reveal_code">Reveal code</string>
+    <string name="fm_overlay_check_again">Check again</string>
+    <string name="fm_overlay_code_hidden">Room code hidden</string>
+    <string name="fm_overlay_code_spoken">Room code: %1$s</string>
+    <string name="fm_overlay_seconds_short">%1$ds</string>
+    <plurals name="fm_overlay_hides_in">
+        <item quantity="one">Hides in %1$d second</item>
+        <item quantity="other">Hides in %1$d seconds</item>
+    </plurals>
+    <string name="fm_overlay_password_value">Password: %1$s</string>
+    <string name="fm_overlay_copy_password">Copy password</string>
+    <string name="fm_overlay_copy_code">Copy code</string>
+    <string name="fm_overlay_copied">Copied</string>
+    <string name="fm_overlay_in_room">I\'m in the room</string>
+    <string name="fm_overlay_you_are_in_room">You\'re in the room</string>
+    <string name="fm_overlay_show_code_again">Show the code again</string>
+    <string name="fm_overlay_joiner_steps">eFootball → Friend Match → Search Match Room → paste the code</string>
+    <string name="fm_overlay_joiner_meanwhile">Meanwhile in eFootball: Match → Friend Match → Search Match Room.</string>
+    <string name="fm_overlay_code_note">The code hides after 30 seconds</string>
+
+    <string name="fm_overlay_playing_body">Come back here when the game is over.</string>
+    <string name="fm_overlay_record_result">Record result</string>
+    <string name="fm_overlay_result_title">Game %1$d result</string>
+    <string name="fm_overlay_goal_more">One more goal for %1$s</string>
+    <string name="fm_overlay_goal_less">One goal less for %1$s</string>
+    <plurals name="fm_overlay_goals">
+        <item quantity="one">%1$s: %2$d goal</item>
+        <item quantity="other">%1$s: %2$d goals</item>
+    </plurals>
+    <string name="fm_overlay_pick_won">I won</string>
+    <string name="fm_overlay_pick_draw">Draw</string>
+    <string name="fm_overlay_pick_lost">%1$s won</string>
+    <string name="fm_overlay_report_result">Report result</string>
+    <string name="fm_overlay_result_note">%1$s has 5 minutes to confirm</string>
+    <string name="fm_overlay_you_reported">You reported</string>
+    <string name="fm_overlay_they_reported">%1$s reported</string>
+    <string name="fm_overlay_confirm_result">Confirm result</string>
+    <string name="fm_overlay_only_confirmed_count">Only confirmed results count toward the series and stats.</string>
+    <string name="fm_overlay_dispute">Dispute</string>
+    <string name="fm_overlay_dispute_title">Dispute this score?</string>
+    <string name="fm_overlay_dispute_body">The series stops until a moderator decides, and you can\'t take it back. This game won\'t count until then.</string>
+    <string name="fm_overlay_disputed_title">Result disputed</string>
+    <string name="fm_overlay_disputed_body">A moderator has to decide. This game doesn\'t count until then. You can also end the session; confirmed games still count.</string>
+
+    <string name="fm_overlay_game_confirmed">Game %1$d confirmed</string>
+    <string name="fm_overlay_you_lead">You lead %1$d–%2$d</string>
+    <string name="fm_overlay_they_lead">%1$s leads %2$d–%3$d</string>
+    <string name="fm_overlay_level">Level at %1$d–%2$d</string>
+    <string name="fm_overlay_next_game">Play game %1$d</string>
+    <string name="fm_overlay_next_host">You\'ll create the next room once both of you are ready.</string>
+    <string name="fm_overlay_next_joiner">%1$s creates the next room once both of you are ready.</string>
+    <string name="fm_overlay_win_letter">W</string>
+    <string name="fm_overlay_draw_letter">D</string>
+    <string name="fm_overlay_loss_letter">L</string>
+    <string name="fm_overlay_series_won">SERIES WON</string>
+    <string name="fm_overlay_series_drawn">SERIES DRAWN</string>
+    <string name="fm_overlay_series_lost">SERIES LOST</string>
+    <string name="fm_overlay_you_win_series">You win the series %1$d–%2$d</string>
+    <string name="fm_overlay_series_level">Series drawn %1$d–%2$d</string>
+    <string name="fm_overlay_they_win_series">%1$s wins the series %2$d–%3$d</string>
+    <string name="fm_overlay_game_number">Game %1$d</string>
+    <string name="fm_overlay_back_to_arc">Back to Arc</string>
+    <string name="fm_overlay_done">Done</string>
+    <string name="fm_overlay_closed_title">Match closed</string>
+    <string name="fm_overlay_expired_title">Match expired</string>
+    <string name="fm_overlay_confirmed_still_count">Confirmed games still count.</string>
+    <string name="fm_overlay_dismiss">Dismiss</string>
+
+    <string name="fm_overlay_notice_invalid_code">Room codes are 8 digits. Check the Match Room No. in eFootball.</string>
+    <string name="fm_overlay_notice_rate_limited">You\'re doing that too fast. Try again in a moment.</string>
+    <plurals name="fm_overlay_notice_rate_limited_for">
+        <item quantity="one">You\'re doing that too fast. Try again in %1$d second.</item>
+        <item quantity="other">You\'re doing that too fast. Try again in %1$d seconds.</item>
+    </plurals>
+    <string name="fm_overlay_notice_code_missing">No code is shared for this game yet. Enter it here.</string>
+    <string name="fm_overlay_notice_not_in_room">%1$s hasn\'t entered the room yet.</string>
+    <string name="fm_overlay_notice_moved_on">This match moved on. Refreshing…</string>
+    <string name="fm_overlay_notice_no_connection">No connection. Try again.</string>
+    <string name="fm_overlay_notice_failed">That didn\'t work. Try again.</string>
+
+    <!-- Friend Match board (ARC-31) -->
+    <string name="fm_board_expired">Expired</string>
+    <string name="fm_board_expires_minutes">Expires in %1$d min</string>
+    <string name="fm_board_expires_soon">Expires in under a minute</string>
 </resources>
