@@ -45,8 +45,9 @@ sealed interface HomeRpcDecoded {
 internal fun decodeHomeEnvelope(body: String): HomeRpcDecoded = try {
     val envelope = homeRpcJson.decodeFromString<HomeEnvelopeWire>(body)
     if (envelope.ok) {
-        val data = envelope.data ?: throw SerializationException("home RPC success without data")
-        HomeRpcDecoded.Data(data)
+        // `home_resume_card` legitimately returns `data: null`; surface it as
+        // JsonNull so decoders can distinguish "nothing to resume" from errors.
+        HomeRpcDecoded.Data(envelope.data ?: JsonNull)
     } else {
         val error = envelope.error ?: throw SerializationException("home RPC error without details")
         HomeRpcDecoded.Error(
