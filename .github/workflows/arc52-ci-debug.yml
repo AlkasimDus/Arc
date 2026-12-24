@@ -1,0 +1,131 @@
+name: ARC-52 CI debug
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ANDROID_HOME:-}"
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Hydrate the pinned Robolectric offline SDK jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache_dir=/var/tmp/robolectric-deps
+          mkdir -p "$cache_dir" /var/tmp/earena-build/.gradle-user-home
+          while IFS='|' read -r jar version; do
+            destination="$cache_dir/$jar"
+            if [[ ! -s "$destination" ]]; then
+              download_url="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}"
+              temp_file="${destination}.tmp"
+              retries=0
+              until curl -fsSL --connect-timeout 15 --max-time 180 \
+                -o "$temp_file" "$download_url" && test -s "$temp_file"; do
+                rm -f "$temp_file"
+                if (( retries >= 3 )); then
+                  echo "Robolectric SDK missing: could not download $jar"
+                  exit 1
+                fi
+                retries=$((retries + 1))
+                delay=$((retries * 2))
+                sleep "$delay"
+              done
+              mv "$temp_file" "$destination"
+            fi
+            test -s "$destination"
+          done <<'JARS'
+          android-all-instrumented-14-robolectric-10818077-i7.jar|14-robolectric-10818077-i7
+          android-all-instrumented-16-robolectric-13921718-2-i7.jar|16-robolectric-13921718-2-i7
+          JARS
+
+      - name: Compile main and unit test sources
+        id: compile
+        shell: bash
+        run: |
+          set -uo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:compileDebugUnitTestKotlin \
+            --no-daemon --no-watch-fs --stacktrace --console=plain \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            2>&1 | tee arc52-compile.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "## compileDebugUnitTestKotlin exit=$rc"
+            echo '```'
+            if grep -E '^e: ' arc52-compile.log >/dev/null 2>&1; then
+              grep -E '^e: ' arc52-compile.log | head -150
+            else
+              grep -E 'FAILURE:|What went wrong|Could not|error:' arc52-compile.log | head -60
+              echo '--- tail ---'
+              tail -50 arc52-compile.log
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Android lint
+        id: lint
+        if: success()
+        shell: bash
+        run: |
+          set -uo pipefail
+          ./gradlew :app:lintDebug \
+            --no-daemon --no-watch-fs --stacktrace --console=plain \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            2>&1 | tee arc52-lint.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "## lintDebug exit=$rc"
+            echo '```'
+            grep -E 'Error:|error:|FAILURE:|What went wrong' arc52-lint.log | head -80 || tail -40 arc52-lint.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Unit tests
+        id: tests
+        if: success()
+        shell: bash
+        run: |
+          set -uo pipefail
+          ./gradlew :app:testDebugUnitTest \
+            --no-daemon --no-watch-fs --stacktrace --console=plain \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            2>&1 | tee arc52-test.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "## testDebugUnitTest exit=$rc"
+            echo '```'
+            grep -E ' FAILED$|FAILED$|e: |FAILURE:|What went wrong' arc52-test.log | head -80 || tail -40 arc52-test.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
