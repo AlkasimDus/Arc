@@ -1,6 +1,7 @@
 package com.arc.app.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,6 +36,13 @@ class ArcShellTest {
     private fun setShell() {
         compose.setContent {
             ArcAppShell(
+                homeContent = {
+                    ArcEmptyState(
+                        icon = Icons.Filled.Home,
+                        title = "Welcome to Arc",
+                        body = "Your hub before and after every match.",
+                    )
+                },
                 tournamentsContent = { _ ->
                     ArcEmptyState(
                         icon = Icons.Filled.Star,

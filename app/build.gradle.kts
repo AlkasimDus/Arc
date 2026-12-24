@@ -22,6 +22,13 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
 
+    // Feature-scoped resources for the Home tab (HOMEPAGE-SPEC v1 logo & placeholders)
+    sourceSets {
+        getByName("main") {
+            res.srcDir("src/main/java/com/arc/app/feature/home/ui/res")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.arc.app"
         minSdk = 24
@@ -80,6 +87,10 @@ android {
                 it.systemProperty(
                     "friendmatch.screenshotDir",
                     friendMatchScreenshotDirectory.get().asFile.absolutePath,
+                )
+                it.systemProperty(
+                    "home.screenshotDir",
+                    layout.buildDirectory.dir("reports/home-screenshots").get().asFile.absolutePath,
                 )
                 // Cap worker heap + lean GC: this 2 GB box leaves ~950 MB for
                 // gradle daemon + test worker combined; anything bigger and the
