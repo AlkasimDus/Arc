@@ -199,6 +199,23 @@ jobs:
           fi
           exit "$rc"
 
+      - name: Report failing unit test names
+        if: failure() && steps.unit_tests.outcome == 'failure'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter('testcase'):
+                  for failure in case.findall('failure'):
+                      msg = ' '.join((failure.get('message') or '').split())[:240]
+                      print(f"::error title=JUnit failure::{case.get('classname')}.{case.get('name')} :: {msg}")
+          PY
+
       - name: Enforce Android check outcomes
         if: always()
         env:
