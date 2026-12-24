@@ -14,7 +14,7 @@ overlay is in [`docs/security/overlay-audit.md`](../security/overlay-audit.md).
 | Any countdown | `val now = rememberBoardClock(clock::nowMs)`, then `CountdownText(expiresAtMs, now)` | Pass `now` down unread |
 | Avatars | `PlayerAvatar(displayName, avatarUrl)` | Loads from Arc's own `avatars` bucket only |
 | Starting the overlay | `OverlayServiceStarter.start(sessionId)` from a tap | Returns why it did not start |
-| Overlay UI (ARC-32) | Replace the `OverlayContent` binding in `DefaultOverlayContent.kt` | Drag: `controls.startDrag()`. Text field: `controls.setTextInputActive(true)` while it is open |
+| Overlay UI | `overlay/ui`, bound in `OverlayContentModule.kt` | Every state has a sample in `OverlayPreviews.kt`, which the previews and a render test share. Drag: `controls.startDrag()`. Bubble or panel: `controls.setExpanded(…)`. Text field: `controls.setTextInputActive(true)` while it is open. No dialogs or popups: they open a window without the protections |
 | Real remote config | Replace the binding in `FriendMatchConfigModule.kt` | Until then the overlay and the game launch stay off, by contract §9 |
 
 ## Board with 600 listings (ARC-31)
@@ -57,8 +57,14 @@ alter publication supabase_realtime add table public.fm_sessions;
 
 ## Overlay service (ARC-33)
 
-It stops when the session ends, the user logs out, the permission or the config is withdrawn, the
-window is refused, or nothing happened for 20 minutes. The longest timed stage is 15 minutes.
+It stops when the session ends. If the player is in the game and has the overlay in front of them, it
+first shows the result for up to 60 seconds. It also stops when the user logs out, the permission or
+the config is withdrawn, the window is refused, or nothing happened for 20 minutes. The longest timed
+stage is 15 minutes.
+
+The overlay sits on top of a running game, so it does as little as it can: a closed bubble has no
+timer except for the result countdown, the live halo pulses three times and then rests, and an open
+panel folds after 15 idle seconds. All motion follows Android's animation setting.
 
 Play Console, before release: the `specialUse` service type needs a declaration of what the service
 does, what the user loses when it is delayed or interrupted, and a video of the user starting it. The
@@ -68,6 +74,7 @@ manifest already carries the matching description.
 
 - [ ] Overlay above the real game, in landscape, on Android 8, 12, 14 and 16
 - [ ] Keyboard and paste in the overlay on a Samsung, a Xiaomi and a Tecno or Infinix phone
+- [ ] The restyled panel over bright and dark pitches, and with the largest font size
 - [ ] Battery savers of the same vendors during a full match
 - [ ] Launching the game, once the package id is verified
 - [ ] Frame times of the finished board screen, on a mid-range phone

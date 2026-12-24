@@ -1,5 +1,6 @@
 package com.arc.app.feature.friendmatch.service
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
@@ -8,6 +9,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
@@ -45,7 +47,10 @@ class SecureOverlayWindow(
 ) : OverlayWindow {
 
     private var root: OverlayRoot? = null
+    private var dock = OverlayDock()
+    private var isExpanded = false
     private var dragAnchor: OverlayPosition? = null
+    private var snap: ValueAnimator? = null
     private val params = WindowManager.LayoutParams()
 
     override val isShowing: Boolean get() = root != null
@@ -63,10 +68,16 @@ class SecureOverlayWindow(
             // Drops taps that arrive through another app's window lying on top (tapjacking).
             filterTouchesWhenObscured = true
             addView(createView(context))
-            // Posted: the window must not be moved from inside its own layout pass.
-            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> view.post(::keepOnScreen) }
+            addOnLayoutChangeListener { view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                val isResized = right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop
+                // Posted: the window must not be moved from inside its own layout pass.
+                if (isResized) view.post(::keepOnScreen)
+            }
         }
-        val start = positions.load()
+        dock = positions.load()
+        isExpanded = false
+        // Its size is not known yet, so this is a corner of the screen. The first layout corrects it.
+        val start = dock.restIn(bounds(view), isExpanded)
         params.apply {
             type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             flags = BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -94,6 +105,7 @@ class SecureOverlayWindow(
         val view = root ?: return
         root = null
         dragAnchor = null
+        snap?.cancel()
         // Immediate, so the content is detached before this returns rather than a frame later.
         runCatching { windowManager.removeViewImmediate(view) }
         view.removeAllViews()
@@ -102,6 +114,7 @@ class SecureOverlayWindow(
     /** From now on the window follows the finger that is down, until it lifts. */
     fun startDrag() {
         val finger = root?.finger ?: return
+        snap?.cancel()
         dragAnchor = OverlayPosition(finger.x - params.x, finger.y - params.y)
     }
 
@@ -110,8 +123,27 @@ class SecureOverlayWindow(
         moveTo(OverlayPosition(finger.x - anchor.x, finger.y - anchor.y))
         if (isLifted) {
             dragAnchor = null
-            positions.save(OverlayPosition(params.x, params.y))
+            val view = root ?: return
+            dock = dock.droppedAt(OverlayPosition(params.x, params.y), bounds(view), isExpanded)
+            positions.save(dock)
+            snapToSide(dock.restIn(bounds(view), isExpanded))
         }
+    }
+
+    /** Never left in the middle of the pitch. Android skips the animation when the player turned it off. */
+    private fun snapToSide(rest: OverlayPosition) {
+        snap = ValueAnimator.ofInt(params.x, rest.x).apply {
+            duration = SNAP_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { moveTo(OverlayPosition(it.animatedValue as Int, params.y)) }
+            start()
+        }
+    }
+
+    /** The bubble and the panel rest in different places. The next layout moves the window there. */
+    fun setExpanded(expanded: Boolean) {
+        isExpanded = expanded
+        if (!expanded) setFocusable(false)
     }
 
     fun setFocusable(focusable: Boolean) {
@@ -123,12 +155,21 @@ class SecureOverlayWindow(
     }
 
     /** Call on rotation: eFootball is landscape, so the window usually has to move. */
-    fun keepOnScreen() = moveTo(OverlayPosition(params.x, params.y))
+    fun keepOnScreen() {
+        val view = root ?: return
+        if (dragAnchor != null) return
+        snap?.cancel()
+        moveTo(dock.restIn(bounds(view), isExpanded))
+    }
+
+    private fun bounds(view: View): OverlayBounds {
+        val screen = context.resources.displayMetrics
+        return OverlayBounds(screen.widthPixels, screen.heightPixels, view.width, view.height)
+    }
 
     private fun moveTo(target: OverlayPosition) {
         val view = root ?: return
-        val screen = context.resources.displayMetrics
-        val position = target.clampedTo(screen.widthPixels, screen.heightPixels, view.width, view.height)
+        val position = target.clampedTo(bounds(view))
         if (position.x == params.x && position.y == params.y) return
         params.x = position.x
         params.y = position.y
@@ -142,6 +183,8 @@ class SecureOverlayWindow(
     }
 
     private companion object {
+        const val SNAP_MS = 260L
+
         /** FLAG_SECURE is defense-in-depth only: it does not stop every way to capture a screen. */
         const val BASE_FLAGS = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_SECURE
@@ -174,16 +217,21 @@ private class OverlayRoot(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val screen = resources.displayMetrics
-        val maxWidth = minOf((MAX_WIDTH_DP * screen.density).roundToInt(), (screen.widthPixels * 0.9f).roundToInt())
-        val maxHeight = (screen.heightPixels * 0.8f).roundToInt()
+        val maxWidth = minOf(MAX_WIDTH_DP * screen.density, screen.widthPixels - SIDE_MARGINS_DP * screen.density)
+        val isLandscape = screen.widthPixels > screen.heightPixels
+        val maxHeight = screen.heightPixels * if (isLandscape) MAX_HEIGHT_LANDSCAPE else MAX_HEIGHT_PORTRAIT
         super.onMeasure(
-            MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST),
-            MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(maxWidth.roundToInt(), MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(maxHeight.roundToInt(), MeasureSpec.AT_MOST),
         )
     }
 
+    /** ui.md §5.6. */
     private companion object {
-        const val MAX_WIDTH_DP = 320
+        const val MAX_WIDTH_DP = 340
+        const val SIDE_MARGINS_DP = 32
+        const val MAX_HEIGHT_PORTRAIT = 0.72f
+        const val MAX_HEIGHT_LANDSCAPE = 0.60f
     }
 }
 

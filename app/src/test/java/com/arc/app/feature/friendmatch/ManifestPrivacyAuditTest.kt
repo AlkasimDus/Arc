@@ -77,6 +77,16 @@ class ManifestPrivacyAuditTest {
     }
 
     @Test
+    fun `nothing in the overlay opens a second, unprotected window`() {
+        // Compose gives each of these a window of its own, without the flags of the first.
+        val overlay = sources.filterKeys { it.startsWith("feature/friendmatch/overlay/ui/") }
+        assertTrue(overlay.isNotEmpty())
+        for (opener in listOf("Dialog(", "Popup(", "DropdownMenu(", "ModalBottomSheet(", "TooltipBox(")) {
+            assertEquals(opener, emptySet<String>(), overlay.filterValues { opener in it }.keys)
+        }
+    }
+
+    @Test
     fun `no push, realtime or data code can start the overlay or the game`() {
         assertEquals(setOf("$SERVICE/MatchOverlayService.kt"), filesWith("startForegroundService("))
         for (entryPoint in listOf("OverlayServiceStarter", "EfootballLauncher", "MatchOverlayService", "launchGame(")) {
