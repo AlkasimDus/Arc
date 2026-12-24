@@ -199,12 +199,21 @@ jobs:
           fi
           exit "$rc"
 
-      - name: Report failing unit test names
-        if: failure() && steps.unit_tests.outcome == 'failure'
+      - name: Report compact Android check diagnostics
+        if: always()
         shell: bash
         run: |
           python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
+          import glob, os, xml.etree.ElementTree as ET
+          for label, path in (
+              ('lint', 'arc-build-evidence/gradle-lint.txt'),
+              ('compile_tests', 'arc-build-evidence/gradle-compile-tests.txt'),
+              ('unit_tests', 'arc-build-evidence/gradle-test.txt'),
+          ):
+              if os.path.exists(path):
+                  lines = [l.strip() for l in open(path, errors='replace') if ' e: ' in l or l.startswith('e: ') or 'FAILED' in l or 'What went wrong' in l]
+                  for line in lines[:12]:
+                      print(f"::error title={label} diagnostic::{line[:400]}")
           for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
               try:
                   root = ET.parse(path).getroot()
