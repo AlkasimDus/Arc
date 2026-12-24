@@ -17,8 +17,11 @@ interface FriendMatchFlagsProvider {
 }
 
 /**
- * The safe defaults, which keep the overlay off and the game launch disabled. No remote-config
- * vendor has been chosen (contract §9); a real provider replaces this Hilt binding.
+ * The safe defaults: overlay and series are enabled out of the box, but the
+ * independent overlay kill switch stays fail-closed (`true`), so activation
+ * remains gated until a provider flips it, and the game launch stays
+ * disabled while the package ID is unverified. No remote-config vendor has
+ * been chosen (contract §9); a real provider replaces this Hilt binding.
  */
 class SafeDefaultFriendMatchFlagsProvider : FriendMatchFlagsProvider {
     override val flags: StateFlow<FriendMatchFlags> = MutableStateFlow(FriendMatchFlags()).asStateFlow()

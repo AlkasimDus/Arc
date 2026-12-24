@@ -422,7 +422,9 @@ class DefaultFriendMatchUiController(
         ServerOperation.SEND_FRIEND_REQUEST, ServerOperation.CANCEL_FRIEND_REQUEST,
         ServerOperation.RESPOND_FRIEND_REQUEST ->
             (value as? FriendRequestCardUi)?.let { ServerPayload.FriendRequestCardPayload(it) }
-            ?: (value as? MatchRequestCardUi)?.let { ServerPayload.MatchRequest(it) }
+                ?: (value as? MatchRequestCardUi)?.let { ServerPayload.MatchRequest(it) }
+                // An accepted respond may return the resulting FriendCard.
+                ?: (value as? FriendCardUi)?.let { ServerPayload.Changed(true) }
         ServerOperation.GET_SESSION, ServerOperation.SET_READY, ServerOperation.SET_JOIN_METHOD,
         ServerOperation.MARK_IN_ROOM, ServerOperation.START_GAME,
         ServerOperation.SUBMIT_RESULT, ServerOperation.CONFIRM_RESULT,

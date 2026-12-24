@@ -1,7 +1,11 @@
 package com.arc.app.feature.friendmatch.data.ui
 
 import com.arc.app.feature.friendmatch.ui.common.ConfirmedGameScoreUi
+import com.arc.app.feature.friendmatch.ui.common.FriendCardUi
+import com.arc.app.feature.friendmatch.ui.common.FriendRequestCardUi
+import com.arc.app.feature.friendmatch.ui.common.GameAttemptUi
 import com.arc.app.feature.friendmatch.ui.common.GameStatsUi
+import com.arc.app.feature.friendmatch.ui.common.HeadToHeadUi
 import com.arc.app.feature.friendmatch.ui.common.JoinMethodUi
 import com.arc.app.feature.friendmatch.ui.common.MatchHistoryItemUi
 import com.arc.app.feature.friendmatch.ui.common.MatchRequestCardUi
@@ -11,6 +15,7 @@ import com.arc.app.feature.friendmatch.ui.common.PageUi
 import com.arc.app.feature.friendmatch.ui.common.ParticipantRoleUi
 import com.arc.app.feature.friendmatch.ui.common.PlayerStatsBucketUi
 import com.arc.app.feature.friendmatch.ui.common.PlayerStatsUi
+import com.arc.app.feature.friendmatch.ui.common.PrivateGameCodeUi
 import com.arc.app.feature.friendmatch.ui.common.PublicPlayerUi
 import com.arc.app.feature.friendmatch.ui.common.RoomListingCardUi
 import com.arc.app.feature.friendmatch.ui.common.SeriesResultUi
@@ -19,7 +24,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 
 /** Wire DTOs for the Friend Match RPC envelope and the frozen §3 response shapes. */
 internal val friendMatchUiJson = Json { ignoreUnknownKeys = true }
@@ -267,6 +275,110 @@ private fun FriendMatchConfirmedGameWire.toUi() = ConfirmedGameScoreUi(
     hostScore = hostScore,
     joinerScore = joinerScore,
 )
+
+@Serializable
+internal data class FriendMatchGameAttemptWire(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("game_no") val gameNo: Int,
+    @SerialName("attempt_no") val attemptNo: Int = 1,
+    val status: String,
+    @SerialName("host_score") val hostScore: Int? = null,
+    @SerialName("joiner_score") val joinerScore: Int? = null,
+    @SerialName("submitted_by") val submittedBy: String? = null,
+    @SerialName("confirmed_at") val confirmedAt: String? = null,
+    @SerialName("voided_at") val voidedAt: String? = null,
+)
+
+@Serializable
+internal data class FriendMatchGameCodeWire(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("game_no") val gameNo: Int,
+    val code: String,
+    val password: String? = null,
+    @SerialName("revealed_at") val revealedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
+@Serializable
+internal data class FriendMatchFriendWire(
+    val user: FriendMatchPublicPlayerWire,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+internal data class FriendMatchFriendRequestWire(
+    @SerialName("request_id") val requestId: String,
+    val sender: FriendMatchPublicPlayerWire,
+    val recipient: FriendMatchPublicPlayerWire,
+    val status: String,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+internal data class FriendMatchHeadToHeadWire(
+    val opponent: FriendMatchPublicPlayerWire,
+    val series: FriendMatchSeriesStatsWire,
+    val games: FriendMatchGameStatsWire,
+    @SerialName("recent_matches") val recentMatches: FriendMatchPageWire<FriendMatchHistoryItemWire>,
+)
+
+@Serializable
+internal data class FriendMatchChangedWire(
+    val changed: Boolean = true,
+)
+
+internal fun FriendMatchGameAttemptWire.toUi() = GameAttemptUi(
+    sessionId = sessionId,
+    gameNo = gameNo,
+    attemptNo = attemptNo,
+    status = friendMatchWireEnum(status),
+    hostScore = hostScore,
+    joinerScore = joinerScore,
+    submittedBy = submittedBy,
+    confirmedAt = confirmedAt,
+    voidedAt = voidedAt,
+)
+
+internal fun FriendMatchGameCodeWire.toUi() = PrivateGameCodeUi(
+    sessionId = sessionId,
+    gameNo = gameNo,
+    code = code,
+    password = password,
+    revealedAt = revealedAt,
+    expiresAt = expiresAt,
+)
+
+internal fun FriendMatchFriendWire.toUi() = FriendCardUi(
+    user = user.toUi(),
+    createdAt = createdAt,
+)
+
+internal fun FriendMatchFriendRequestWire.toUi() = FriendRequestCardUi(
+    requestId = requestId,
+    sender = sender.toUi(),
+    recipient = recipient.toUi(),
+    status = friendMatchWireEnum(status),
+    createdAt = createdAt,
+)
+
+internal fun FriendMatchHeadToHeadWire.toUi() = HeadToHeadUi(
+    opponent = opponent.toUi(),
+    series = series.toUi(),
+    games = games.toUi(),
+    recentMatches = recentMatches.toUi { it.toUi() },
+)
+
+/** Decodes the `changed` receipt shared by boolean-only RPCs (leave/close/block/report/...). */
+internal fun FriendMatchChangedWire.toUi(): Boolean = changed
+
+/** Decodes a session plus its current/attempt payload (`current_attempt` or `attempt`). */
+internal fun decodeSessionWithAttempt(data: JsonObject, attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> {
+    val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(data.getValue("session")).toUi()
+    val attemptElement = data.getValue(attemptField)
+    val attempt = if (attemptElement is JsonNull) null
+        else friendMatchUiJson.decodeFromJsonElement<FriendMatchGameAttemptWire>(attemptElement).toUi()
+    return session to attempt
+}
 
 internal fun FriendMatchPlayerStatsWire.toUi() = PlayerStatsUi(
     series = series.toUi(),
