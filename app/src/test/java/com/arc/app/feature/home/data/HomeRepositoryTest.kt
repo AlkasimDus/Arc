@@ -25,22 +25,14 @@ class HomeRepositoryTest {
     private val activityBody = """{"ok":true,"data":{"notifications":[],"friendlies":[],"sessions":[]}}"""
 
     private class FakeRpcClient : HomeRpcClient {
-        val callCounts = ConcurrentHashMap<String, AtomicInteger>()
-        var delayMs: Long = 0
-        var overrides: Map<String, HomeRpcResult> = emptyMap()
-
-        override suspend fun rpc(function: String): HomeRpcResult {
-            callCounts.computeIfAbsent(function) { AtomicInteger(0) }.incrementAndGet()
-            if (delayMs > 0) delay(delayMs)
-            return overrides[function] ?: HomeRpcResult.Success(
-                when (function) {
-                    DefaultHomeRepository.HOME_USER_SUMMARY -> summaryBody
-                    DefaultHomeRepository.HOME_RESUME_CARD -> resumeBody
-                    DefaultHomeRepository.HOME_RECENT_ACTIVITY -> activityBody
-                    else -> emptyArrayBody
-                },
-            )
-        }
+        override suspend fun rpc(function: String): HomeRpcResult = HomeRpcResult.Success(
+            when (function) {
+                DefaultHomeRepository.HOME_USER_SUMMARY -> summaryBody
+                DefaultHomeRepository.HOME_RESUME_CARD -> resumeBody
+                DefaultHomeRepository.HOME_RECENT_ACTIVITY -> activityBody
+                else -> emptyArrayBody
+            },
+        )
     }
 
     private class FakeAuth : AuthRepository {
