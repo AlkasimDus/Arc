@@ -370,15 +370,6 @@ internal fun FriendMatchHeadToHeadWire.toUi() = HeadToHeadUi(
 /** Decodes the `changed` receipt shared by boolean-only RPCs (leave/close/block/report/...). */
 internal fun FriendMatchChangedWire.toUi(): Boolean = changed
 
-/** Decodes a session plus its current/attempt payload (`current_attempt` or `attempt`). */
-internal fun JsonObject.decodeSessionWithAttempt(attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> {
-    val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(getValue("session")).toUi()
-    val attemptElement: JsonElement = getValue(attemptField)
-    val attempt = if (attemptElement is JsonNull) null else
-        friendMatchUiJson.decodeFromJsonElement<FriendMatchGameAttemptWire>(attemptElement).toUi()
-    return session to attempt
-}
-
 internal fun FriendMatchPlayerStatsWire.toUi() = PlayerStatsUi(
     series = series.toUi(),
     games = games.toUi(),
