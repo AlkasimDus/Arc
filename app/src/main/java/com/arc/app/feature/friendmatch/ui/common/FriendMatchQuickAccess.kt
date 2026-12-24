@@ -104,7 +104,7 @@ fun FriendMatchQuickAccess(
                     modifier = Modifier
                         .padding(top = 1.dp)
                         .size(width = 16.dp, height = 2.dp)
-                        .background(if (isSelected) ArcColors.Orange else ArcColors.Surface1),
+                        .background(if (isSelected) ArcColors.OrangeFill else ArcColors.Surface1),
                 )
             }
         }

@@ -111,11 +111,18 @@ private fun applyServerOk(
         )
         else -> state
     }
-    ServerOperation.JOIN_LISTING,
+    ServerOperation.JOIN_LISTING -> when (payload) {
+        is ServerPayload.SessionSnapshot -> state.copy(
+            activeSession = payload.session,
+            rooms = reduceRoomBoard(state.rooms, RoomBoardIntent.JoinSucceeded(payload.session.sessionId)),
+            lobby = reduceLobby(state.lobby, LobbyIntent.Snapshot(payload.session, payload.attempt)),
+            announcement = "Match ready",
+        )
+        else -> state
+    }
     ServerOperation.ACCEPT_REQUEST -> when (payload) {
         is ServerPayload.SessionSnapshot -> state.copy(
             activeSession = payload.session,
-            rooms = reduceRoomBoard(state.rooms, RoomBoardIntent.JoinFinished),
             requests = reduceRequests(state.requests, RequestsIntent.ActionFinished),
             lobby = reduceLobby(state.lobby, LobbyIntent.Snapshot(payload.session, payload.attempt)),
             announcement = "Match ready",

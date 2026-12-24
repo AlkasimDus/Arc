@@ -1,5 +1,8 @@
 package com.arc.app.core.designsystem
 
+import androidx.compose.ui.graphics.Color
+import com.arc.app.ui.theme.ArcLightScheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,11 +40,13 @@ class ContrastRuleTest {
     }
 
     @Test
-    fun `white on orange FAILS contrast - documents the design ban`() {
-        // This asserts WHY white-on-orange is banned (docs/05 §2.6):
-        // if this ever goes >= 4.5 the design rule should be revisited.
-        val ratio = contrastRatio(ArcColors.WHITE, ArcColors.ORANGE_500)
-        assertTrue("white-on-orange ratio was $ratio, expected < 4.5", ratio < 4.5)
+    fun `light actions use white labels while links use higher contrast orange`() {
+        assertEquals(Color.White, ArcLightScheme.onPrimary)
+        assertEquals(Color(0xFFD95800), ArcLightScheme.onPrimaryContainer)
+        val orangeTextRatio = contrastRatio(0xFFD95800, 0xFFFFFFFF)
+        val electricOrangeRatio = contrastRatio(ArcColors.ORANGE_500, 0xFFFFFFFF)
+        assertTrue("specified orange text should exceed 3:1", orangeTextRatio >= 3.0)
+        assertTrue("specified orange text should improve on the brighter action fill", orangeTextRatio > electricOrangeRatio)
     }
 
     @Test

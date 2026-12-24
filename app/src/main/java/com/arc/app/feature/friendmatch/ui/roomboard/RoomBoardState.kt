@@ -1,7 +1,9 @@
 package com.arc.app.feature.friendmatch.ui.roomboard
 
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchErrorCode
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchFailure
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchFilters
+import com.arc.app.feature.friendmatch.ui.common.toErrorCopy
 import com.arc.app.feature.friendmatch.ui.common.PageUi
 import com.arc.app.feature.friendmatch.ui.common.RoomListingCardUi
 import com.arc.app.feature.friendmatch.ui.common.SeriesFormatUi
@@ -17,6 +19,7 @@ data class RoomBoardUiState(
     val realtimeConnected: Boolean = false,
     val joiningListingId: String? = null,
     val joinIdempotencyKey: String? = null,
+    val joinedSessionId: String? = null,
     val inlineFailure: FriendMatchFailure? = null,
     val staleNotice: Boolean = false,
     val announcement: String? = null,
@@ -35,6 +38,9 @@ sealed interface RoomBoardIntent {
     data class RealtimeRooms(val rooms: List<RoomListingCardUi>, val stale: Boolean = false) : RoomBoardIntent
     data class Join(val listingId: String, val idempotencyKey: String) : RoomBoardIntent
     data object JoinFinished : RoomBoardIntent
+    data class JoinSucceeded(val sessionId: String) : RoomBoardIntent
+    data object ConsumeJoinSuccess : RoomBoardIntent
+    data object ClearJoinFailure : RoomBoardIntent
     data class JoinFailed(val failure: FriendMatchFailure) : RoomBoardIntent
     data class RoomsLoaded(val page: PageUi<RoomListingCardUi>, val append: Boolean) : RoomBoardIntent
     data class LoadFailed(val failure: FriendMatchFailure) : RoomBoardIntent
@@ -98,18 +104,43 @@ fun reduceRoomBoard(state: RoomBoardUiState, intent: RoomBoardIntent): RoomBoard
     is RoomBoardIntent.Join -> if (state.joiningListingId != null) state else state.copy(
         joiningListingId = intent.listingId,
         joinIdempotencyKey = intent.idempotencyKey,
+        joinedSessionId = null,
         inlineFailure = null,
+        announcement = null,
+        staleNotice = false,
     )
     RoomBoardIntent.JoinFinished -> state.copy(joiningListingId = null, joinIdempotencyKey = null)
-    is RoomBoardIntent.JoinFailed -> state.copy(
+    is RoomBoardIntent.JoinSucceeded -> state.copy(
+        rooms = state.rooms.filterNot { it.listingId == state.joiningListingId },
+        isLoading = false,
+        isRefreshing = false,
         joiningListingId = null,
         joinIdempotencyKey = null,
-        inlineFailure = intent.failure,
-        announcement = "Could not join room",
-        // ROOM_FULL / ROOM_EXPIRED / PLATFORM_MISMATCH / REQUEST_TAKEN / RATE_LIMITED
-        // guidance requires refreshing from the server, never a client-side mutation.
-        staleNotice = true,
+        joinedSessionId = intent.sessionId,
+        inlineFailure = null,
+        staleNotice = false,
+        announcement = "Match ready",
     )
+    RoomBoardIntent.ConsumeJoinSuccess -> state.copy(joinedSessionId = null)
+    RoomBoardIntent.ClearJoinFailure -> state.copy(inlineFailure = null, announcement = null)
+    is RoomBoardIntent.JoinFailed -> {
+        val code = (intent.failure as? FriendMatchFailure.Rpc)?.error?.code
+        val removeStaleCard = code == FriendMatchErrorCode.ROOM_FULL || code == FriendMatchErrorCode.ROOM_EXPIRED
+        val copy = intent.failure.toErrorCopy()
+        state.copy(
+            rooms = if (removeStaleCard) {
+                state.rooms.filterNot { it.listingId == state.joiningListingId }
+            } else {
+                state.rooms
+            },
+            joiningListingId = null,
+            joinIdempotencyKey = null,
+            joinedSessionId = null,
+            inlineFailure = intent.failure,
+            announcement = copy.body,
+            staleNotice = copy.refreshBoard,
+        )
+    }
     is RoomBoardIntent.RoomsLoaded -> state.copy(
         rooms = if (intent.append) state.rooms + intent.page.items else intent.page.items,
         nextCursor = intent.page.nextCursor,

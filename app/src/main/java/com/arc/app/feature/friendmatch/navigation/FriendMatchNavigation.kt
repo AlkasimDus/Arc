@@ -52,6 +52,12 @@ fun FriendMatchRouteScreen(
 ) {
     val ui by controller.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(ui.rooms.joinedSessionId) {
+        val sessionId = ui.rooms.joinedSessionId ?: return@LaunchedEffect
+        onNavigate(FriendMatchRoutes.lobby(sessionId))
+        controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.ConsumeJoinSuccess))
+    }
+
     ProvideFriendMatchAccessibility {
     val loggedOut = guardAuth(isAuthenticated, route) is RouteAccess.LoggedOut
     if (loggedOut) {
@@ -102,6 +108,10 @@ fun FriendMatchRouteScreen(
                 },
                 onBack = onBack,
                 onCreateRoom = { onNavigate(FriendMatchRoutes.CREATE_ROOM) },
+                onOpenLobby = {
+                    val sessionId = ui.activeSession?.sessionId
+                    onNavigate(sessionId?.let { FriendMatchRoutes.lobby(it) } ?: FriendMatchRoutes.LOBBY_HOME)
+                },
             )
         }
         FriendMatchRoutes.CREATE_ROOM -> {

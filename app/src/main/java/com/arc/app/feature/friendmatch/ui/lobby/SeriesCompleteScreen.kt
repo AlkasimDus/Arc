@@ -86,7 +86,7 @@ fun SeriesCompleteContent(
                     Box(
                         modifier = Modifier
                             .size(56.dp)
-                            .background(ArcColors.Orange, ArcShape.Card),
+                            .background(ArcColors.OrangeFill, ArcShape.Card),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

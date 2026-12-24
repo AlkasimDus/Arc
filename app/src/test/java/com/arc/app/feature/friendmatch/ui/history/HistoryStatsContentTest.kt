@@ -3,6 +3,7 @@ package com.arc.app.feature.friendmatch.ui.history
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.arc.app.core.designsystem.ArcTheme
@@ -51,6 +52,25 @@ class HistoryStatsContentTest {
             ConfirmedGameScoreUi(2, 1, 0),
         ),
     )
+
+    @Test
+    fun `empty Matches state uses the line art pitch instead of the info icon`() {
+        compose.setContent {
+            ArcTheme {
+                HistoryContent(
+                    state = HistoryUiState(),
+                    onIntent = {},
+                    onOpenHeadToHead = {},
+                    onOpenSafety = { _, _ -> },
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("No matches yet").assertExists()
+        compose.onNodeWithTag("history_empty_pitch").assertExists()
+        compose.onNodeWithContentDescription("Line-art football pitch").assertExists()
+    }
 
     @Test
     fun `history expands to confirmed game scores and reports unconfirmed as not counted`() {

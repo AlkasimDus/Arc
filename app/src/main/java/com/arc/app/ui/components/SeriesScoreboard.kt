@@ -105,7 +105,7 @@ private fun GamePip(state: ArcPipState) {
                     drawCircle(ArcColors.Surface3)
                     drawCircle(ArcColors.Orange, radius = 5.dp.toPx(), alpha = 0.45f)
                 }
-                ArcPipState.WON -> drawCircle(ArcColors.Orange)
+                ArcPipState.WON -> drawCircle(ArcColors.OrangeFill)
                 ArcPipState.LOST -> drawCircle(ArcColors.Red)
                 ArcPipState.DRAW -> drawCircle(ArcColors.Yellow)
             }

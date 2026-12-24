@@ -483,7 +483,7 @@ private fun SeriesProgressPips(session: com.arc.app.feature.friendmatch.ui.commo
             val joinerWin = index >= hostWins && index < completedCount
             val isCurrent = !hostWin && !joinerWin && index == currentIndex
             val fill = when {
-                hostWin -> ArcColors.Orange
+                hostWin -> ArcColors.OrangeFill
                 joinerWin -> ArcColors.Red
                 else -> ArcColors.Surface2
             }
@@ -515,7 +515,7 @@ private fun SeriesProgressPips(session: com.arc.app.feature.friendmatch.ui.commo
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendPip(color = ArcColors.Orange, label = "Host win")
+        LegendPip(color = ArcColors.OrangeFill, label = "Host win")
         Spacer(Modifier.size(12.dp))
         LegendPip(color = ArcColors.Red, label = "Joiner win")
         Spacer(Modifier.size(12.dp))

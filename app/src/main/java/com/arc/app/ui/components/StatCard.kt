@@ -58,7 +58,7 @@ fun StatRing(
                 style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = StrokeCap.Round),
             )
             drawArc(
-                color = ArcColors.Orange,
+                color = ArcColors.OrangeFill,
                 startAngle = -90f,
                 sweepAngle = 360f * (clamped / 100f),
                 useCenter = false,

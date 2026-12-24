@@ -22,6 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 
@@ -71,6 +72,54 @@ class RoomBoardReducerTest {
         )
         assertEquals(null, failed.joiningListingId)
         assertTrue(failed.staleNotice)
+    }
+
+    @Test
+    fun `full and expired join errors remove the attempted stale card and announce exact copy`() {
+        val loaded = reduceRoomBoard(
+            RoomBoardUiState(),
+            RoomBoardIntent.RoomsLoaded(PageUi(listOf(room("a"), room("b"))), append = false),
+        )
+        val joining = reduceRoomBoard(loaded, RoomBoardIntent.Join("a", "key-1"))
+        val full = reduceRoomBoard(
+            joining,
+            RoomBoardIntent.JoinFailed(
+                FriendMatchFailure.Rpc(
+                    FriendMatchRpcError(FriendMatchErrorCode.ROOM_FULL, "server detail", retryable = false),
+                ),
+            ),
+        )
+        assertEquals(listOf("b"), full.rooms.map { it.listingId })
+        assertEquals("Someone just took the last slot. Check other open rooms.", full.announcement)
+        assertTrue(full.staleNotice)
+
+        val expiredJoining = reduceRoomBoard(loaded, RoomBoardIntent.Join("a", "key-2"))
+        val expired = reduceRoomBoard(
+            expiredJoining,
+            RoomBoardIntent.JoinFailed(
+                FriendMatchFailure.Rpc(
+                    FriendMatchRpcError(FriendMatchErrorCode.ROOM_EXPIRED, "server detail", retryable = false),
+                ),
+            ),
+        )
+        assertEquals(listOf("b"), expired.rooms.map { it.listingId })
+        assertEquals("This room closed. The host may have started or left.", expired.announcement)
+    }
+
+    @Test
+    fun `successful join exposes a one shot session id for lobby navigation`() {
+        val starting = reduceRoomBoard(
+            RoomBoardUiState(rooms = listOf(room("a"))),
+            RoomBoardIntent.Join("a", "join-key"),
+        )
+        val joined = reduceRoomBoard(starting, RoomBoardIntent.JoinSucceeded("session-1"))
+        assertEquals("session-1", joined.joinedSessionId)
+        assertEquals(null, joined.joiningListingId)
+        assertEquals(null, joined.joinIdempotencyKey)
+        assertFalse(joined.isLoading)
+        assertFalse(joined.isRefreshing)
+        assertEquals(emptyList<RoomListingCardUi>(), joined.rooms)
+        assertEquals(null, reduceRoomBoard(joined, RoomBoardIntent.ConsumeJoinSuccess).joinedSessionId)
     }
 
     @Test
@@ -129,6 +178,62 @@ class RoomBoardContentTest {
         // Room board DTO has no room_code/room_password fields at all.
         compose.onNodeWithText("room_code").assertDoesNotExist()
         compose.onNodeWithText("room_password").assertDoesNotExist()
+    }
+
+    @Test
+    fun `already in session presents Go to lobby and Stay actions`() {
+        var openedLobby = false
+        compose.setContent {
+            ArcTheme {
+                RoomBoardContent(
+                    state = RoomBoardUiState(
+                        inlineFailure = FriendMatchFailure.Rpc(
+                            FriendMatchRpcError(
+                                FriendMatchErrorCode.ALREADY_IN_SESSION,
+                                "server detail",
+                                retryable = false,
+                            ),
+                        ),
+                    ),
+                    seriesEnabled = true,
+                    onIntent = {},
+                    onJoin = {},
+                    onBack = {},
+                    onCreateRoom = {},
+                    onOpenLobby = { openedLobby = true },
+                )
+            }
+        }
+
+        compose.onNodeWithText("You're already in a lobby. Leave it to join another.").assertExists()
+        compose.onNodeWithText("Stay").assertExists()
+        compose.onNodeWithText("Go to lobby").performClick()
+        assertTrue(openedLobby)
+    }
+
+    @Test
+    fun `blocked join shows only the generic unavailable copy`() {
+        val intents = mutableListOf<RoomBoardIntent>()
+        compose.setContent {
+            ArcTheme {
+                RoomBoardContent(
+                    state = RoomBoardUiState(
+                        inlineFailure = FriendMatchFailure.Rpc(
+                            FriendMatchRpcError(FriendMatchErrorCode.BLOCKED, "server detail", retryable = false),
+                        ),
+                    ),
+                    seriesEnabled = true,
+                    onIntent = { intents += it },
+                    onJoin = {},
+                    onBack = {},
+                    onCreateRoom = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("This room isn't available.").assertExists()
+        compose.onNodeWithText("OK").performClick()
+        assertTrue(intents.contains(RoomBoardIntent.ClearJoinFailure))
     }
 
     @Test
