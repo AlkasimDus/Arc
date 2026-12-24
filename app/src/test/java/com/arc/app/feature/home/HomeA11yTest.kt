@@ -2,7 +2,6 @@ package com.arc.app.feature.home
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertHasRole
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionEqualTo
@@ -55,6 +54,14 @@ class HomeA11yTest {
     private fun roleOf(node: SemanticsNodeInteraction): Role? =
         node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role)
 
+    private fun assertRole(node: SemanticsNodeInteraction, expected: Role) {
+        assertEquals(
+            "TalkBack role must be $expected",
+            expected,
+            roleOf(node),
+        )
+    }
+
     @Test
     fun `interactive targets meet the 48dp minimum`() {
         compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
@@ -99,35 +106,35 @@ class HomeA11yTest {
 
         // Buttons: bell, hero CTA (EX-1 accepted), See All, brand-adjacent controls.
         val bell = compose.onNodeWithTag("home_notifications")
-        bell.assertHasRole(Role.Button)
+        assertRole(bell, Role.Button)
         bell.assertContentDescriptionEqualTo("Notifications, 3 unread")
-        compose.onNodeWithTag("home_hero_cta").assertHasRole(Role.Button)
+        assertRole(compose.onNodeWithTag("home_hero_cta"), Role.Button)
         compose.onNodeWithTag("home_hero_cta")
             .assertContentDescriptionEqualTo("Register Now for Summer Cup 2026")
-        compose.onAllNodesWithContentDescription("See All")[0].assertHasRole(Role.Button)
+        assertRole(compose.onAllNodesWithContentDescription("See All")[0], Role.Button)
 
         // Chips: role Tab + selection state.
         val allChip = compose.onNodeWithContentDescription("All categories")
-        allChip.assertHasRole(Role.Tab)
+        assertRole(allChip, Role.Tab)
         allChip.assertIsSelected()
         val tournamentsChip = compose.onNodeWithContentDescription("Tournaments category")
-        tournamentsChip.assertHasRole(Role.Tab)
+        assertRole(tournamentsChip, Role.Tab)
         tournamentsChip.assertIsNotSelected()
 
         // Hero dots: role Tab, first selected, rest not.
         val slide1 = compose.onNodeWithContentDescription("Hero slide 1: Summer Cup 2026")
-        slide1.assertHasRole(Role.Tab)
+        assertRole(slide1, Role.Tab)
         slide1.assertIsSelected()
-        compose.onNodeWithContentDescription("Hero slide 2: Summer Cup 2026")
-            .assertHasRole(Role.Tab)
-            .assertIsNotSelected()
+        val slide2 = compose.onNodeWithContentDescription("Hero slide 2: Summer Cup 2026")
+        assertRole(slide2, Role.Tab)
+        slide2.assertIsNotSelected()
 
         // Bottom tabs: role Tab + selection + chat unread description.
         val homeTab = compose.onNodeWithTag("home_tab_home")
-        homeTab.assertHasRole(Role.Tab)
+        assertRole(homeTab, Role.Tab)
         homeTab.assertIsSelected()
         val chatTab = compose.onNodeWithTag("home_tab_chat")
-        chatTab.assertHasRole(Role.Tab)
+        assertRole(chatTab, Role.Tab)
         chatTab.assertIsNotSelected()
         chatTab.assertContentDescriptionEqualTo("Chat, 3 unread")
     }
@@ -191,7 +198,7 @@ class HomeA11yTest {
         }
         compose.waitForIdle()
         val errorRetry = compose.onNodeWithTag("home_error_retry")
-        errorRetry.assertHasRole(Role.Button)
+        assertRole(errorRetry, Role.Button)
         assertTrue(boundsOf(errorRetry).height >= 48f)
 
         // Offline stale banner retry (fresh rule state via re-setContent is not
@@ -205,7 +212,7 @@ class HomeA11yTest {
         compose.waitForIdle()
 
         val offlineRetry = compose.onNodeWithTag("home_offline_retry")
-        offlineRetry.assertHasRole(Role.Button)
+        assertRole(offlineRetry, Role.Button)
         assertTrue(boundsOf(offlineRetry).height >= 48f)
         offlineRetry.assertContentDescriptionEqualTo("Retry loading home feed")
 
