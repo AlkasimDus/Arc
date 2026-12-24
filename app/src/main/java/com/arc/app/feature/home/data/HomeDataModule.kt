@@ -2,7 +2,7 @@ package com.arc.app.feature.home.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.Preferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.arc.app.feature.home.data.cache.DataStoreHomeFeedCache
 import com.arc.app.feature.home.data.cache.HomeFeedCache
