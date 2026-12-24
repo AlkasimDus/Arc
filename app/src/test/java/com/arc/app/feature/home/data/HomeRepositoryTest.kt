@@ -15,18 +15,13 @@ import org.junit.Test
 /** Repository assembly tests (ARC-51). */
 class HomeRepositoryTest {
 
-    private val summaryBody = """{"ok":true,"data":{"profile":{"user_id":"u1","display_name":"Alex","username":"alex","avatar_url":null,"platform":"ps5","region":"eu"},"unread_notifications":0,"unread_chat":3,"active_session_count":0,"series_played":0,"series_won":0}}"""
-    private val resumeBody = """{"ok":true,"data":null}"""
-    private val emptyArrayBody = """{"ok":true,"data":[]}"""
-    private val activityBody = """{"ok":true,"data":{"notifications":[],"friendlies":[],"sessions":[]}}"""
-
     private class FakeRpcClient : HomeRpcClient {
         override suspend fun rpc(function: String): HomeRpcResult = HomeRpcResult.Success(
             when (function) {
-                DefaultHomeRepository.HOME_USER_SUMMARY -> summaryBody
-                DefaultHomeRepository.HOME_RESUME_CARD -> resumeBody
-                DefaultHomeRepository.HOME_RECENT_ACTIVITY -> activityBody
-                else -> emptyArrayBody
+                DefaultHomeRepository.HOME_USER_SUMMARY -> """{"ok":true,"data":{"profile":{"user_id":"u1","display_name":"Alex","username":"alex","avatar_url":null,"platform":"ps5","region":"eu"},"unread_notifications":0,"unread_chat":3,"active_session_count":0,"series_played":0,"series_won":0}}"""
+                DefaultHomeRepository.HOME_RESUME_CARD -> """{"ok":true,"data":null}"""
+                DefaultHomeRepository.HOME_RECENT_ACTIVITY -> """{"ok":true,"data":{"notifications":[],"friendlies":[],"sessions":[]}}"""
+                else -> """{"ok":true,"data":[]}"""
             },
         )
     }
