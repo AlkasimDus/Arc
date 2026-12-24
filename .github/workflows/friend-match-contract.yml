@@ -199,27 +199,27 @@ jobs:
           fi
           exit "$rc"
 
-      - name: DIAG emit gradle failure tails
+      - name: DIAG emit gradle test failures
         if: always()
         shell: bash
         run: |
           python3 - <<'PYDIAG'
-          import glob, os
-          for path in sorted(glob.glob('arc-build-evidence/gradle-*.txt')):
-              text = open(path, errors='replace').read()
-              name = os.path.basename(path)
-              # Emit lines mentioning errors plus surrounding context
-              lines = text.splitlines()
-              hits = []
-              for i, line in enumerate(lines):
-                  if any(k in line for k in ('e: ', 'FAILED', 'error:', 'FAILURE:', 'What went wrong', 'Execution failed', '> Task :app:lintDebug FAILED', 'Exception')):
-                      hits.append(f"[{i}] {line}")
-              body = "\n".join(hits[:60])
-              if not body:
-                  body = "\n".join(lines[-40:])
-              for idx in range(0, len(body), 1600):
-                  chunk = body[idx:idx+1600].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-                  print(f"::error title=DIAG {name} chunk {idx//1600}::{chunk}")
+          import glob
+          text = open('arc-build-evidence/gradle-test.txt', errors='replace').read()
+          lines = text.splitlines()
+          hits = [f"[{i}] {l}" for i, l in enumerate(lines) if any(k in l for k in ('FAILED', 'e: file:', 'Assertion', 'Expected', 'actual:', 'What went wrong', 'Execution failed', 'Test failed', 'java.lang.'))]
+          body = "\n".join(hits[:80]) or "\n".join(lines[-30:])
+          chunks = [body[i:i+1500] for i in range(0, min(len(body), 4500), 1500)]
+          for idx, chunk in enumerate(chunks):
+              c = chunk.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f"::error title=DIAGTEST {idx}::{c}")
+          for xf in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')) + sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')):
+              x = open(xf, errors='replace').read()
+              if '<failure' in x or '<error' in x:
+                  import re
+                  fails = re.findall(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<(?:failure|error)[^>]*>(.{0,1200})', x, re.S)
+                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:6])
+                  print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
           PYDIAG
 
       - name: Enforce Android check outcomes
