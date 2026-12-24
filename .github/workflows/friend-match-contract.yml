@@ -199,17 +199,6 @@ jobs:
           fi
           exit "$rc"
 
-      - name: Diagnostic gradle tails
-        if: always()
-        shell: bash
-        run: |
-          for f in gradle-lint.txt gradle-compile-tests.txt gradle-test.txt; do
-            if [ -s "arc-build-evidence/$f" ]; then
-              b64="$(grep -n -A 25 "What went wrong" "arc-build-evidence/$f" | head -c 2200 | base64 -w0)"
-              echo "::error title=DIAG_${f}::${b64}"
-            fi
-          done
-
       - name: Enforce Android check outcomes
         if: always()
         env:

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.arc.app.core.designsystem.ArcEmptyState
 import com.arc.app.feature.home.ui.theme.HomeColors
+import com.arc.app.feature.home.ui.theme.HomeShape
 import com.arc.app.feature.home.ui.theme.HomeSpacing
 import com.arc.app.feature.home.ui.theme.HomeType
 
