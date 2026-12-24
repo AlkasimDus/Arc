@@ -42,7 +42,7 @@ class ArcPaletteTest {
     }
 
     @Test
-    fun `shape and spacing tokens match ui.md`() {
+    fun `shape and spacing tokens match ui spec`() {
         assertEquals(48f, ArcSpacing.MinTouchTarget.value)
         assertEquals(34f, ArcSpacing.ChipHeight.value)
         assertEquals(20f, ArcSpacing.ScreenPadding.value)
