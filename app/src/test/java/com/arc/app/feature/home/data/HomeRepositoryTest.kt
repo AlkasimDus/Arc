@@ -5,16 +5,12 @@ import com.arc.app.feature.auth.data.AuthRepository
 import com.arc.app.feature.auth.domain.AuthResult
 import com.arc.app.feature.home.domain.model.HomeFeed
 import io.github.jan.supabase.auth.status.SessionStatus
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 /** Repository assembly, degradation, and single-flight tests (ARC-51). */
 class HomeRepositoryTest {
