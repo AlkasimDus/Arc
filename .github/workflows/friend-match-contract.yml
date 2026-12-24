@@ -207,7 +207,7 @@ jobs:
             if [ -s "arc-build-evidence/$f" ]; then
               b64="$(tail -c 1800 "arc-build-evidence/$f" | base64 -w0)"
               echo "::error title=DIAGTAIL_${f}::${b64}"
-              w="$(grep -n -A 20 "What went wrong" "arc-build-evidence/$f" | head -c 1500 | base64 -w0)"
+              w="$({ grep -n -A 20 "What went wrong" "arc-build-evidence/$f" || true; } | head -c 1500 | base64 -w0)"
               echo "::error title=DIAGWW_${f}::${w}"
             fi
           done
