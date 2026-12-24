@@ -41,6 +41,19 @@ class HomeRepositoryTest {
     }
 
     @Test
+    fun `envelope decodes summary body as data`() {
+        val decoded = decodeHomeEnvelope(
+            """{"ok":true,"data":{"profile":{"user_id":"u1","display_name":"Alex","username":"alex","avatar_url":null,"platform":"ps5","region":"eu"},"unread_notifications":0,"unread_chat":3,"active_session_count":0,"series_played":0,"series_won":0}}""",
+        )
+        assertTrue(decoded is HomeRpcDecoded.Data)
+        val summary = decodeHomeUserSummary(
+            """{"ok":true,"data":{"profile":{"user_id":"u1","display_name":"Alex","username":"alex","avatar_url":null,"platform":"ps5","region":"eu"},"unread_notifications":0,"unread_chat":3,"active_session_count":0,"series_played":0,"series_won":0}}""",
+        )
+        assertEquals("Alex", summary.profile.displayName)
+        assertEquals(3, summary.unreadChat)
+    }
+
+    @Test
     fun `loadFeed assembles a HomeFeed from all six RPCs`() = runTest {
         val repo = DefaultHomeRepository(FakeRpcClient(), FakeAuth())
         val result = repo.loadFeed()
