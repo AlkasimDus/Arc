@@ -1,19 +1,14 @@
 package com.arc.app.feature.home.data.cache
 
-import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.arc.app.feature.home.domain.model.HomeFeed
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
-
-private val Context.homeFeedDataStore by preferencesDataStore(name = "arc_home_cache")
+import javax.inject.Singleton
 
 /**
  * Last-known home feed snapshot, keyed by `auth.uid()` so one account's feed
@@ -28,8 +23,9 @@ interface HomeFeedCache {
     suspend fun evictAll()
 }
 
+@Singleton
 class DataStoreHomeFeedCache @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val preferences: DataStore<Preferences>,
 ) : HomeFeedCache {
 
     private val json = Json {
@@ -38,25 +34,29 @@ class DataStoreHomeFeedCache @Inject constructor(
     }
 
     override suspend fun read(userId: String): HomeFeed? {
-        val stored = context.homeFeedDataStore.data.first()[keyFor(userId)] as? String ?: return null
-        return runCatching { json.decodeFromString<HomeFeed>(stored) }.getOrNull()
+        val stored = preferences.data.first()[keyFor(userId)] as? String ?: return null
+        return runCatching {
+            json.decodeFromString(HomeFeed.serializer(), stored)
+        }.getOrNull()
     }
 
     override suspend fun write(userId: String, feed: HomeFeed) {
-        context.homeFeedDataStore.edit { preferences ->
-            preferences[keyFor(userId)] = json.encodeToString(feed)
+        preferences.edit { prefs ->
+            prefs[keyFor(userId)] = json.encodeToString(HomeFeed.serializer(), feed)
         }
     }
 
     override suspend fun evict(userId: String) {
-        context.homeFeedDataStore.edit { preferences ->
-            preferences.remove(keyFor(userId))
+        preferences.edit { prefs ->
+            prefs.remove(keyFor(userId))
         }
     }
 
     override suspend fun evictAll() {
-        context.homeFeedDataStore.edit { preferences ->
-            preferences.keys.filter { it.name.startsWith(KEY_PREFIX) }.forEach { preferences.remove(it) }
+        preferences.edit { prefs ->
+            prefs.keys
+                .filter { it.name.startsWith(KEY_PREFIX) }
+                .forEach { prefs.remove(it) }
         }
     }
 
