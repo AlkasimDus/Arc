@@ -34,32 +34,53 @@ class DataStoreHomeFeedCache @Inject constructor(
     }
 
     override suspend fun read(userId: String): HomeFeed? {
-        // Bisect probe: presence check only, no deserialization yet.
         val stored = preferences.data.first()[keyFor(userId)] as? String ?: return null
-        return if (stored.isBlank()) null else null
+        return runCatching {
+            json.decodeFromString(HomeFeed.serializer(), stored)
+        }.getOrNull()
     }
 
     override suspend fun write(userId: String, feed: HomeFeed) {
         preferences.edit { prefs ->
-            prefs[keyFor(userId)] = "present"
+            prefs[keyFor(userId)] = json.encodeToString(HomeFeed.serializer(), feed)
+            val index = readIndex(prefs)
+            if (userId !in index) {
+                prefs[INDEX_KEY] = (index + userId).joinToString(INDEX_SEPARATOR)
+            }
         }
     }
-
 
     override suspend fun evict(userId: String) {
         preferences.edit { prefs ->
             prefs.remove(keyFor(userId))
+            val index = readIndex(prefs)
+            if (userId in index) {
+                prefs[INDEX_KEY] = (index - userId).joinToString(INDEX_SEPARATOR)
+            }
         }
     }
 
     override suspend fun evictAll() {
-        // Bisect probe: no-op for now.
+        preferences.edit { prefs ->
+            readIndex(prefs).forEach { prefs.remove(keyFor(it)) }
+            prefs.remove(INDEX_KEY)
+        }
     }
 
     private fun keyFor(userId: String): Preferences.Key<String> =
         stringPreferencesKey("$KEY_PREFIX$userId")
 
+    /** User ids with a cached snapshot, stored as one comma-joined value. */
+    private fun readIndex(prefs: Preferences): Set<String> =
+        (prefs[INDEX_KEY] as? String)
+            ?.split(INDEX_SEPARATOR)
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            .orEmpty()
+
     companion object {
         private const val KEY_PREFIX = "home_feed_"
+        private const val INDEX_SEPARATOR = ","
+        private val INDEX_KEY: Preferences.Key<String> = stringPreferencesKey("home_feed_index")
     }
 }
