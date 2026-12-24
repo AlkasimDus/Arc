@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -27,16 +26,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -48,11 +47,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arc.app.R
+import com.arc.app.feature.home.domain.model.FeaturedTournament
+import com.arc.app.feature.home.domain.model.HeroItem
+import com.arc.app.feature.home.domain.model.HomeRecentActivity
+import com.arc.app.feature.home.domain.model.HomeRoute
+import com.arc.app.feature.home.domain.model.LiveMatch
+import com.arc.app.feature.home.domain.model.QuickAction
 import com.arc.app.feature.home.ui.theme.HomeColors
 import com.arc.app.feature.home.ui.theme.HomeShape
 import com.arc.app.feature.home.ui.theme.HomeSpacing
 import com.arc.app.feature.home.ui.theme.HomeType
-import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 /** (1) Top bar — official Arc logo badge, brand name, notifications with orange dot. */
 @Composable
@@ -178,93 +184,76 @@ fun HomeSearchBar(
     }
 }
 
-private data class HeroSlide(
-    val title: String,
-    val tagline: String,
-    val prize: String,
-    val cta: String,
-)
-
-private val HeroSlides = listOf(
-    HeroSlide("Summer Cup 2026", "Play . Compete . Enjoy", "$5,000", "Register Now"),
-    HeroSlide("Winter Cup 2027", "Play . Compete . Enjoy", "$3,500", "Register Now"),
-    HeroSlide("Arc Masters 2026", "Play . Compete . Enjoy", "$2,000", "Join Now"),
-)
-
 /** (4) Hero carousel — navy card, stadium #10 placeholder with L92%->R35% gradient. */
 @Composable
-fun HomeHeroCarousel(onHeroAction: () -> Unit) {
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val currentPage = listState.firstVisibleItemIndex.coerceIn(0, HeroSlides.lastIndex)
+fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
+    val pageCount = hero.pageCount.coerceAtLeast(1)
+    val activePage = hero.activePage.coerceIn(0, pageCount - 1)
 
     Column {
-        LazyRow(
-            state = listState,
-            contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
-            horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
-            modifier = Modifier.testTag("home_hero_carousel"),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HomeSpacing.Horizontal)
+                .height(300.dp)
+                .clip(HomeShape.Hero)
+                .background(HomeColors.Navy)
+                .testTag("home_hero_carousel"),
         ) {
-            itemsIndexed(HeroSlides) { _, slide ->
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.ic_home_hero_stadium),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Text(
+                text = "#10",
+                style = HomeType.HeroTitle.copy(fontSize = 52.sp, color = HomeColors.White.copy(alpha = 0.85f)),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 88.dp, end = 28.dp),
+            )
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        0f to HomeColors.Navy.copy(alpha = 0.92f),
+                        1f to HomeColors.Navy.copy(alpha = 0.35f),
+                    ),
+                ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(250.dp)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(hero.script, style = HomeType.HeroScript)
+                Text(hero.title, style = HomeType.HeroTitle, maxLines = 2)
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.size(width = 48.dp, height = 3.dp).background(HomeColors.Orange))
+                Spacer(Modifier.height(12.dp))
+                if (hero.tagline.isNotBlank()) {
+                    Text(hero.tagline, style = HomeType.HeroBody)
+                    Spacer(Modifier.height(8.dp))
+                }
+                hero.prizeLabel?.let { prize ->
+                    Text("Prize Pool: $prize", style = HomeType.HeroPrize)
+                    Spacer(Modifier.height(16.dp))
+                }
                 Box(
                     modifier = Modifier
-                        .fillParentMaxWidth()
-                        .height(300.dp)
-                        .clip(HomeShape.Hero)
-                        .background(HomeColors.Navy),
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = painterResource(R.drawable.ic_home_hero_stadium),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Text(
-                        text = "#10",
-                        style = HomeType.HeroTitle.copy(fontSize = 52.sp, color = HomeColors.White.copy(alpha = 0.85f)),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 88.dp, end = 28.dp),
-                    )
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(
-                            Brush.horizontalGradient(
-                                0f to HomeColors.Navy.copy(alpha = 0.92f),
-                                1f to HomeColors.Navy.copy(alpha = 0.35f),
-                            ),
-                        ),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(250.dp)
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text("Arc", style = HomeType.HeroScript)
-                        Text(slide.title, style = HomeType.HeroTitle, maxLines = 2)
-                        Spacer(Modifier.height(10.dp))
-                        Box(Modifier.size(width = 48.dp, height = 3.dp).background(HomeColors.Orange))
-                        Spacer(Modifier.height(12.dp))
-                        Text(slide.tagline, style = HomeType.HeroBody)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Prize Pool: ${slide.prize}", style = HomeType.HeroPrize)
-                        Spacer(Modifier.height(16.dp))
-                        Box(
-                            modifier = Modifier
-                                .height(HomeSpacing.TouchTarget)
-                                .clip(HomeShape.Tile)
-                                .background(HomeColors.Orange)
-                                .clickable(onClick = onHeroAction)
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = "${slide.cta} for ${slide.title}"
-                                }
-                                .padding(horizontal = 20.dp)
-                                .testTag("home_hero_cta"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("${slide.cta} →", style = HomeType.Cta)
+                        .height(HomeSpacing.TouchTarget)
+                        .clip(HomeShape.Tile)
+                        .background(HomeColors.Orange)
+                        .clickable(onClick = onHeroAction)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "${hero.ctaLabel} for ${hero.title}"
                         }
-                    }
+                        .padding(horizontal = 20.dp)
+                        .testTag("home_hero_cta"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("${hero.ctaLabel} →", style = HomeType.Cta)
                 }
             }
         }
@@ -274,23 +263,22 @@ fun HomeHeroCarousel(onHeroAction: () -> Unit) {
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
-            HeroSlides.forEachIndexed { index, slide ->
+            (0 until pageCount).forEach { index ->
                 Box(
                     modifier = Modifier
                         .size(48.dp, 28.dp)
-                        .clickable { scope.launch { listState.animateScrollToItem(index) } }
                         .semantics {
                             role = Role.Tab
-                            selected = currentPage == index
-                            contentDescription = "Hero slide ${index + 1}: ${slide.title}"
+                            selected = activePage == index
+                            contentDescription = "Hero slide ${index + 1}: ${hero.title}"
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = if (currentPage == index) 22.dp else 6.dp, height = 6.dp)
+                            .size(width = if (activePage == index) 22.dp else 6.dp, height = 6.dp)
                             .background(
-                                if (currentPage == index) HomeColors.Orange else HomeColors.BarInactive,
+                                if (activePage == index) HomeColors.Orange else HomeColors.BarInactive,
                                 HomeShape.Pill,
                             ),
                     )
@@ -361,9 +349,18 @@ fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Uni
     }
 }
 
-/** (6) Featured Tournaments placeholder card matching the approved render. */
+/** (6) Featured Tournaments card driven by the domain [FeaturedTournament]. */
 @Composable
-fun FeaturedTournamentCard(onOpen: () -> Unit) {
+fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
+    val organizer = featured.organizer?.takeIf { it.isNotBlank() }
+    val initials = organizer?.split(Regex("\\s+"))
+        ?.mapNotNull { it.firstOrNull()?.uppercaseChar()?.toString() }
+        ?.take(3)
+        ?.joinToString("")
+        ?.takeIf { it.isNotEmpty() } ?: "Arc"
+    val teams = featured.maxParticipants ?: featured.participantCount
+    val prize = featured.prizePool?.let { "$" + NumberFormat.getNumberInstance(Locale.US).format(it) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -373,7 +370,11 @@ fun FeaturedTournamentCard(onOpen: () -> Unit) {
             .background(HomeColors.Card)
             .border(1.dp, HomeColors.Line, HomeShape.Card)
             .clickable(onClick = onOpen)
-            .semantics { contentDescription = "SEF eFootball Championship 2026, registration open, 5000 dollar prize pool" }
+            .semantics {
+                contentDescription = "${featured.name}, " +
+                    (if (featured.registrationOpen) "registration open, " else "") +
+                    (prize?.let { "$it prize pool" } ?: "no prize pool")
+            }
             .testTag("home_featured_card"),
     ) {
         Box(
@@ -395,13 +396,15 @@ fun FeaturedTournamentCard(onOpen: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 HomeIcon(R.drawable.ic_home_trophy, contentDescription = null, tint = HomeColors.White, size = 28.dp)
                 Spacer(Modifier.height(4.dp))
-                Text("SEF", style = HomeType.HeroTitle.copy(fontSize = 20.sp), maxLines = 1)
-                Text(
-                    "Sade Esport\nFederation",
-                    style = HomeType.Meta.copy(fontSize = 10.sp, color = HomeColors.White.copy(alpha = 0.85f)),
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                )
+                Text(initials, style = HomeType.HeroTitle.copy(fontSize = 20.sp), maxLines = 1)
+                if (!organizer.isNullOrBlank()) {
+                    Text(
+                        organizer,
+                        style = HomeType.Meta.copy(fontSize = 10.sp, color = HomeColors.White.copy(alpha = 0.85f)),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                    )
+                }
             }
         }
         Column(
@@ -409,38 +412,44 @@ fun FeaturedTournamentCard(onOpen: () -> Unit) {
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                "SEF eFootball Championship 2026",
+                featured.name,
                 style = HomeType.TileLabel.copy(fontSize = 15.sp, lineHeight = 20.sp),
                 maxLines = 2,
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HomeIcon(R.drawable.ic_home_calendar, contentDescription = null, tint = HomeColors.Muted, size = 12.dp)
-                    Text("Dec 20 - 31, 2026", style = HomeType.Meta.copy(fontSize = 11.sp), maxLines = 1, softWrap = false)
+                featured.startsAt?.let { date ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HomeIcon(R.drawable.ic_home_calendar, contentDescription = null, tint = HomeColors.Muted, size = 12.dp)
+                        Text(date, style = HomeType.Meta.copy(fontSize = 11.sp), maxLines = 1, softWrap = false)
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     HomeIcon(R.drawable.ic_home_people, contentDescription = null, tint = HomeColors.Muted, size = 12.dp)
-                    Text("128 Teams", style = HomeType.Meta.copy(fontSize = 11.sp), maxLines = 1, softWrap = false)
+                    Text("$teams Teams", style = HomeType.Meta.copy(fontSize = 11.sp), maxLines = 1, softWrap = false)
                 }
             }
-            Row(
-                modifier = Modifier
-                    .background(HomeColors.BadgeBg, HomeShape.Pill)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(Modifier.size(6.dp).background(HomeColors.BadgeDot, CircleShape))
-                Text("Registration Open .", style = HomeType.Badge, maxLines = 1, softWrap = false)
+            if (featured.registrationOpen) {
+                Row(
+                    modifier = Modifier
+                        .background(HomeColors.BadgeBg, HomeShape.Pill)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(Modifier.size(6.dp).background(HomeColors.BadgeDot, CircleShape))
+                    Text("Registration Open .", style = HomeType.Badge, maxLines = 1, softWrap = false)
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$5,000 Prize Pool", style = HomeType.Prize, maxLines = 1, softWrap = false)
+                if (prize != null) {
+                    Text("$prize Prize Pool", style = HomeType.Prize, maxLines = 1, softWrap = false)
+                }
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .size(HomeSpacing.TouchTarget)
                         .background(HomeColors.Orange, CircleShape)
-                        .semantics { contentDescription = "Open SEF eFootball Championship 2026" },
+                        .semantics { contentDescription = "Open ${featured.name}" },
                     contentAlignment = Alignment.Center,
                 ) {
                     HomeIcon(R.drawable.ic_home_arrow, contentDescription = null, tint = HomeColors.White, size = 20.dp)
@@ -450,61 +459,24 @@ fun FeaturedTournamentCard(onOpen: () -> Unit) {
     }
 }
 
-private data class LiveMatch(
-    val id: String,
-    val label: String,
-    val left: String,
-    val right: String,
-    val score: String,
-    val leftAvatar: Int,
-    val rightAvatar: Int?,
-    val status: String,
-    val crestStyle: Boolean = false,
-)
-
-private val LiveMatches = listOf(
-    LiveMatch(
-        id = "rangers-united",
-        label = "Rangers FC vs United FC",
-        left = "Rangers",
-        right = "United",
-        score = "1 - 0",
-        leftAvatar = R.drawable.ic_home_crest_rangers,
-        rightAvatar = R.drawable.ic_home_crest_united,
-        status = "Live . 32'",
-        crestStyle = true,
-    ),
-    LiveMatch(
-        id = "ninja-shroud",
-        label = "Ninja vs Shroud",
-        left = "Ninja",
-        right = "Shroud",
-        score = "2 - 1",
-        leftAvatar = R.drawable.ic_home_avatar_ninja,
-        rightAvatar = R.drawable.ic_home_avatar_shroud,
-        status = "Live . 68'",
-    ),
-    LiveMatch(
-        id = "tenz-s1mple",
-        label = "TenZ vs s1mple",
-        left = "TenZ",
-        right = "s1mple",
-        score = "0 - 0",
-        leftAvatar = R.drawable.ic_home_avatar_tenz,
-        rightAvatar = R.drawable.ic_home_avatar_s1mple,
-        status = "Live . 12'",
-    ),
-)
-
 /** (7) Live Now horizontal rail — third card clips at right edge, no wrap. */
 @Composable
-fun HomeLiveRail(onLiveMatch: (String) -> Unit) {
+fun HomeLiveRail(matches: List<LiveMatch>, onLiveMatch: (String) -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
         horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
         modifier = Modifier.testTag("home_live_rail"),
     ) {
-        items(LiveMatches, key = { it.id }) { match ->
+        items(matches, key = { it.id }) { match ->
+            val left = match.playerA.displayName
+            val right = match.playerB.displayName
+            val label = "$left vs $right"
+            val score = "${match.scoreA} - ${match.scoreB}"
+            val status = if (match.minute != null) "Live . ${match.minute}'" else if (match.isLive) "Live" else match.status
+            val crestStyle = left.equals("Rangers", ignoreCase = true) || left.equals("United", ignoreCase = true)
+            val leftAvatar = placeholderAvatar(left)
+            val rightAvatar = placeholderAvatar(right)
+
             Column(
                 modifier = Modifier
                     .width(268.dp)
@@ -512,7 +484,7 @@ fun HomeLiveRail(onLiveMatch: (String) -> Unit) {
                     .background(HomeColors.Card)
                     .border(1.dp, HomeColors.Line, HomeShape.Card)
                     .clickable { onLiveMatch(match.id) }
-                    .semantics { contentDescription = "${match.label}, ${match.score}, ${match.status}" }
+                    .semantics { contentDescription = "$label, $score, $status" }
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -520,24 +492,24 @@ fun HomeLiveRail(onLiveMatch: (String) -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(HomeShape.Tile)
-                        .background(if (match.crestStyle) HomeColors.Navy else HomeColors.Track)
+                        .background(if (crestStyle) HomeColors.Navy else HomeColors.Track)
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     androidx.compose.foundation.Image(
-                        painter = painterResource(match.leftAvatar),
+                        painter = painterResource(leftAvatar),
                         contentDescription = null,
                         modifier = Modifier.size(36.dp),
                     )
                     Text(
-                        match.score,
-                        style = if (match.crestStyle) HomeType.Score else HomeType.ScoreSmall,
+                        score,
+                        style = if (crestStyle) HomeType.Score else HomeType.ScoreSmall,
                         maxLines = 1,
                         softWrap = false,
                     )
                     androidx.compose.foundation.Image(
-                        painter = painterResource(match.rightAvatar ?: match.leftAvatar),
+                        painter = painterResource(rightAvatar),
                         contentDescription = null,
                         modifier = Modifier.size(36.dp),
                     )
@@ -547,66 +519,72 @@ fun HomeLiveRail(onLiveMatch: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("${match.left} vs ${match.right}", style = HomeType.Meta.copy(color = HomeColors.Ink), maxLines = 1, softWrap = false)
-                    Box(
-                        modifier = Modifier
-                            .background(HomeColors.Orange, HomeShape.Pill)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    ) {
-                        Text("LIVE", style = HomeType.LiveTag, maxLines = 1)
+                    Text(label, style = HomeType.Meta.copy(color = HomeColors.Ink), maxLines = 1, softWrap = false)
+                    if (match.isLive) {
+                        Box(
+                            modifier = Modifier
+                                .background(HomeColors.Orange, HomeShape.Pill)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text("LIVE", style = HomeType.LiveTag, maxLines = 1)
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(6.dp).background(HomeColors.Green, CircleShape))
-                    Text(match.status, style = HomeType.Meta.copy(fontSize = 11.sp), maxLines = 1)
+                    Text(status, style = HomeType.Meta.copy(fontSize = 11.sp), maxLines = 1)
                 }
             }
         }
     }
 }
 
-private data class QuickAction(
-    val label: String,
+private fun placeholderAvatar(name: String): Int = when {
+    name.equals("Rangers", ignoreCase = true) -> R.drawable.ic_home_crest_rangers
+    name.equals("United", ignoreCase = true) -> R.drawable.ic_home_crest_united
+    name.equals("Ninja", ignoreCase = true) -> R.drawable.ic_home_avatar_ninja
+    name.equals("Shroud", ignoreCase = true) -> R.drawable.ic_home_avatar_shroud
+    name.equals("TenZ", ignoreCase = true) -> R.drawable.ic_home_avatar_tenz
+    name.equals("s1mple", ignoreCase = true) -> R.drawable.ic_home_avatar_s1mple
+    else -> R.drawable.ic_home_people
+}
+
+private data class QuickTileStyle(
     val bg: Color,
     val solid: Color,
     val iconRes: Int,
-    val tag: String,
 )
 
-private val QuickActions = listOf(
-    QuickAction("Join Tournament", HomeColors.PeachBg, HomeColors.PeachSolid, R.drawable.ic_home_trophy, "home_action_join"),
-    QuickAction("Create Friendly", HomeColors.BlueBg, HomeColors.BlueSolid, R.drawable.ic_home_gamepad, "home_action_friendly"),
-    QuickAction("My Stats", HomeColors.LavenderBg, HomeColors.LavenderSolid, R.drawable.ic_home_bars, "home_action_stats"),
-    QuickAction("Invite Friend", HomeColors.MintBg, HomeColors.MintSolid, R.drawable.ic_home_people, "home_action_invite"),
-)
+private fun quickTileStyle(tintKey: String): QuickTileStyle = when (tintKey) {
+    "primary" -> QuickTileStyle(HomeColors.PeachBg, HomeColors.PeachSolid, R.drawable.ic_home_trophy)
+    "accent" -> QuickTileStyle(HomeColors.BlueBg, HomeColors.BlueSolid, R.drawable.ic_home_gamepad)
+    "success" -> QuickTileStyle(HomeColors.MintBg, HomeColors.MintSolid, R.drawable.ic_home_people)
+    "warning" -> QuickTileStyle(HomeColors.LavenderBg, HomeColors.LavenderSolid, R.drawable.ic_home_bars)
+    else -> QuickTileStyle(HomeColors.Track, HomeColors.Navy, R.drawable.ic_home_arrow)
+}
 
-/** (8) Quick Actions 2x2 tiles h72 r16 gap12. */
+/** (8) Quick Actions 2x2 tiles h72 r16 gap12, driven by domain [QuickAction]. */
 @Composable
-fun HomeQuickActions(callbacks: HomeCallbacks) {
-    val handlers = listOf(
-        callbacks.onJoinTournament,
-        callbacks.onCreateFriendly,
-        callbacks.onMyStats,
-        callbacks.onInviteFriend,
-    )
+fun HomeQuickActions(actions: List<QuickAction>, onAction: (QuickAction) -> Unit) {
     Column(
         modifier = Modifier.padding(horizontal = HomeSpacing.Horizontal),
         verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
     ) {
-        QuickActions.chunked(2).forEachIndexed { row, actions ->
+        actions.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
-                actions.forEachIndexed { col, action ->
-                    val onClick = handlers[row * 2 + col]
+                row.forEach { action ->
+                    val style = quickTileStyle(action.tintKey)
+                    val label = stringResource(action.labelRes)
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .height(72.dp)
                             .clip(HomeShape.Tile)
-                            .background(action.bg)
-                            .clickable(onClick = onClick)
-                            .semantics { contentDescription = action.label }
+                            .background(style.bg)
+                            .clickable { onAction(action) }
+                            .semantics { contentDescription = label }
                             .padding(12.dp)
-                            .testTag(action.tag),
+                            .testTag("home_action_${action.id}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -614,19 +592,107 @@ fun HomeQuickActions(callbacks: HomeCallbacks) {
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(HomeShape.IconTile)
-                                .background(action.solid),
+                                .background(style.solid),
                             contentAlignment = Alignment.Center,
                         ) {
-                            HomeIcon(action.iconRes, contentDescription = null, tint = HomeColors.White, size = 20.dp)
+                            HomeIcon(style.iconRes, contentDescription = null, tint = HomeColors.White, size = 20.dp)
                         }
                         Text(
-                            action.label,
+                            label,
                             style = HomeType.TileLabel.copy(fontSize = 12.sp),
                             maxLines = 2,
                             modifier = Modifier.weight(1f),
                         )
-                        HomeIcon(R.drawable.ic_home_arrow, contentDescription = null, tint = action.solid, size = 16.dp)
+                        HomeIcon(R.drawable.ic_home_arrow, contentDescription = null, tint = style.solid, size = 16.dp)
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Stale-cache banner shown when [HomeUiState.Populated.isStale] is true.
+ * TODO(ARC-52): replace this ui-local stub with Agent 5's OfflineRetryBanner once merged.
+ */
+@Composable
+fun OfflineRetryBanner(onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HomeSpacing.Horizontal)
+            .clip(HomeShape.Tile)
+            .background(HomeColors.Card)
+            .border(1.dp, HomeColors.Line, HomeShape.Tile)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
+    ) {
+        HomeIcon(R.drawable.ic_home_bell, contentDescription = null, tint = HomeColors.Amber, size = 20.dp)
+        Text(
+            "You're offline. Showing your last saved feed.",
+            style = HomeType.Meta.copy(color = HomeColors.Secondary),
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .height(HomeSpacing.TouchTarget)
+                .clip(HomeShape.Tile)
+                .background(HomeColors.Track)
+                .clickable(onClick = onRetry)
+                .semantics { role = Role.Button; contentDescription = "Retry loading home feed" }
+                .padding(horizontal = 16.dp)
+                .testTag("home_offline_retry"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Retry", style = HomeType.Badge.copy(color = HomeColors.Ink))
+        }
+    }
+}
+
+/** Recent Activity section — hidden by HomeContent when all activity buckets are empty. */
+@Composable
+fun HomeRecentActivitySection(activity: HomeRecentActivity) {
+    Column(verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
+        Text(
+            HomePreviewSeed.RECENT_ACTIVITY_TITLE,
+            style = HomeType.SectionTitle,
+            modifier = Modifier.padding(horizontal = HomeSpacing.Horizontal),
+        )
+        val entries = buildList {
+            activity.notifications.forEach { n ->
+                add(n.title?.takeIf { it.isNotBlank() } ?: n.type to (n.body ?: n.type))
+            }
+            activity.friendlies.forEach { f ->
+                add("Friendly vs ${f.opponent.displayName}" to (f.result ?: f.status))
+            }
+            activity.sessions.forEach { s ->
+                val opponent = s.opponent?.displayName ?: "Opponent"
+                add("Match vs $opponent" to "${s.hostSeriesWins} - ${s.joinerSeriesWins} · ${s.seriesFormat}")
+            }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
+            horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
+            modifier = Modifier.testTag("home_recent_activity"),
+        ) {
+            items(entries, key = { "${it.first}-${it.second}" }) { entry ->
+                Column(
+                    modifier = Modifier
+                        .width(220.dp)
+                        .clip(HomeShape.Card)
+                        .background(HomeColors.Card)
+                        .border(1.dp, HomeColors.Line, HomeShape.Card)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(entry.first, style = HomeType.TileLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        entry.second,
+                        style = HomeType.Meta,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -635,22 +701,26 @@ fun HomeQuickActions(callbacks: HomeCallbacks) {
 
 private data class BottomTab(
     val label: String,
-    val route: String,
+    val routeKey: String,
     val iconRes: Int,
-    val badge: Int = 0,
+    val target: HomeRoute? = null,
 )
 
 private val BottomTabs = listOf(
-    BottomTab("Home", HomeRoutes.HOME, R.drawable.ic_home_home),
-    BottomTab("Tournaments", HomeRoutes.TOURNAMENTS, R.drawable.ic_home_trophy),
-    BottomTab("Friendlies", HomeRoutes.FRIENDLIES, R.drawable.ic_home_play),
-    BottomTab("Chat", HomeRoutes.CHAT, R.drawable.ic_home_chat, 3),
-    BottomTab("Me", HomeRoutes.PROFILE, R.drawable.ic_home_person),
+    BottomTab("Home", "home", R.drawable.ic_home_home),
+    BottomTab("Tournaments", "tournaments", R.drawable.ic_home_trophy, HomeRoute.Tournaments),
+    BottomTab("Friendlies", "friendlies", R.drawable.ic_home_play, HomeRoute.Friendlies),
+    BottomTab("Chat", "chat", R.drawable.ic_home_chat, HomeRoute.Chat),
+    BottomTab("Me", "profile", R.drawable.ic_home_person, HomeRoute.Me),
 )
 
 /** (9) Navy bottom bar, top r24 h80, Home active orange + 3x24 underline, Chat red badge. */
 @Composable
-fun HomeBottomBar(unreadChat: Int, onNavigate: (String) -> Unit) {
+fun HomeBottomBar(
+    unreadChat: Int,
+    onNavigate: (String) -> Unit = {},
+    onRoute: (HomeRoute) -> Unit = { route -> onNavigate(route.shellRoute()) },
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -659,20 +729,20 @@ fun HomeBottomBar(unreadChat: Int, onNavigate: (String) -> Unit) {
             .background(HomeColors.Navy),
     ) {
         BottomTabs.forEach { tab ->
-            val selected = tab.route == HomeRoutes.HOME
+            val selected = tab.routeKey == "home"
             val tint = if (selected) HomeColors.Orange else HomeColors.BarInactive
-            val badge = if (tab.route == HomeRoutes.CHAT) unreadChat else 0
+            val badge = if (tab.routeKey == "chat") unreadChat else 0
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable { onNavigate(tab.route) }
+                    .clickable { tab.target?.let(onRoute) }
                     .semantics {
                         role = Role.Tab
                         this.selected = selected
                         contentDescription = if (badge > 0) "${tab.label}, $badge unread" else tab.label
                     }
-                    .testTag("home_tab_${tab.route}"),
+                    .testTag("home_tab_${tab.routeKey}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
