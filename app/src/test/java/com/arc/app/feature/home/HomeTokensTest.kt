@@ -10,7 +10,7 @@ import org.junit.Test
 /** Pure JVM guard for the frozen HOMEPAGE-SPEC v1 Arc Light-default palette. */
 class HomeTokensTest {
 
-    private fun argb(c: Color): String = c.value.toString(16).padStart(8, '0').uppercase()
+    private fun argb(c: Color): String = c.value.toString(16).padStart(8, '0').uppercase().take(8)
 
     @Test
     fun `frozen light palette hex tokens`() {

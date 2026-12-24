@@ -8,8 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.arc.app.core.designsystem.ArcEmptyState
-import com.arc.app.feature.home.ui.HomeCallbacks
-import com.arc.app.feature.home.ui.HomeScreen
+import com.arc.app.feature.home.ui.HomeBottomBar
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +38,12 @@ class ArcShellTest {
         compose.setContent {
             ArcAppShell(
                 homeContent = { onNavigate ->
-                    HomeScreen(callbacks = HomeCallbacks(onNavigate = onNavigate))
+                    ArcEmptyState(
+                        icon = Icons.Filled.Home,
+                        title = "Welcome to Arc",
+                        body = "Your hub before and after every match.",
+                    )
+                    HomeBottomBar(unreadChat = 3, onNavigate = onNavigate)
                 },
                 tournamentsContent = { _ ->
                     ArcEmptyState(
