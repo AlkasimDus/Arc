@@ -659,16 +659,16 @@ fun HomeRecentActivitySection(activity: HomeRecentActivity) {
             style = HomeType.SectionTitle,
             modifier = Modifier.padding(horizontal = HomeSpacing.Horizontal),
         )
-        val entries = buildList {
+        val entries = buildList<Pair<String, String>> {
             activity.notifications.forEach { n ->
-                add(n.title?.takeIf { it.isNotBlank() } ?: n.type to (n.body ?: n.type))
+                add(Pair(n.title?.takeIf { it.isNotBlank() } ?: n.type, n.body ?: n.type))
             }
             activity.friendlies.forEach { f ->
-                add("Friendly vs ${f.opponent.displayName}" to (f.result ?: f.status))
+                add(Pair("Friendly vs ${f.opponent.displayName}", f.result ?: f.status))
             }
             activity.sessions.forEach { s ->
                 val opponent = s.opponent?.displayName ?: "Opponent"
-                add("Match vs $opponent" to "${s.hostSeriesWins} - ${s.joinerSeriesWins} · ${s.seriesFormat}")
+                add(Pair("Match vs $opponent", "${s.hostSeriesWins} - ${s.joinerSeriesWins} · ${s.seriesFormat}"))
             }
         }
         LazyRow(
