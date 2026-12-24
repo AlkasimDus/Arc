@@ -205,8 +205,10 @@ jobs:
         run: |
           for f in gradle-lint.txt gradle-compile-tests.txt gradle-test.txt; do
             if [ -s "arc-build-evidence/$f" ]; then
-              b64="$(grep -n -A 25 "What went wrong" "arc-build-evidence/$f" | head -c 2200 | base64 -w0)"
-              echo "::error title=DIAG_${f}::${b64}"
+              b64="$(tail -c 1800 "arc-build-evidence/$f" | base64 -w0)"
+              echo "::error title=DIAGTAIL_${f}::${b64}"
+              w="$(grep -n -A 20 "What went wrong" "arc-build-evidence/$f" | head -c 1500 | base64 -w0)"
+              echo "::error title=DIAGWW_${f}::${w}"
             fi
           done
 
