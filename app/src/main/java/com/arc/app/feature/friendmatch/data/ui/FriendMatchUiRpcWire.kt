@@ -360,13 +360,6 @@ internal fun FriendMatchFriendRequestWire.toUi() = FriendRequestCardUi(
     createdAt = createdAt,
 )
 
-internal fun FriendMatchHeadToHeadWire.toUi() = HeadToHeadUi(
-    opponent = opponent.toUi(),
-    series = series.toUi(),
-    games = games.toUi(),
-    recentMatches = recentMatches.toUi(FriendMatchHistoryItemWire::toUi),
-)
-
 /** Decodes the `changed` receipt shared by boolean-only RPCs (leave/close/block/report/...). */
 internal fun FriendMatchChangedWire.toUi(): Boolean = changed
 
