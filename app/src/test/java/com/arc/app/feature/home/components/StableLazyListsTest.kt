@@ -169,7 +169,6 @@ class StableLazyListsTest {
         // At rest: one row, 16dp padding, fixed 268dp card, second card clipped at the edge.
         val first = bounds("rangers")
         val second = bounds("ninja")
-        java.io.File("/tmp/arc52-diag.txt").appendText("TEST2a first=$first second=$second\n")
         assertEquals(first.top, second.top)
         assertEquals(HomeSpacing.Horizontal, first.left)
         assertEquals(284.dp, first.right)
@@ -180,7 +179,6 @@ class StableLazyListsTest {
         compose.waitForIdle()
         val ninjaNow = bounds("ninja")
         val third = bounds("tenz")
-        java.io.File("/tmp/arc52-diag.txt").appendText("TEST2b ninja=$ninjaNow third=$third\n")
         assertEquals(ninjaNow.top, third.top)
         assertEquals(284.dp, ninjaNow.right)
         assertEquals(296.dp, third.left)

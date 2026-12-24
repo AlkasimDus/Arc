@@ -150,12 +150,8 @@ jobs:
             2>&1 | tee arc-build-evidence/gradle-lint.txt
           rc=${PIPESTATUS[0]}
           if [[ "$rc" != 0 ]]; then
-            msg="$(grep -E 'Error:|FAILURE|What went wrong' arc-build-evidence/gradle-lint.txt | head -25 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(tail -c 1000 arc-build-evidence/gradle-lint.txt | tr -d '\r' | tr '\n' '~')"
-            msg="${msg//%/}"
-            echo "::error title=ARC52-lint-exit-$rc::$msg"
-          else
-            echo "::notice title=ARC52-lint::ok"
+            tail_text="$(tail -c 1800 arc-build-evidence/gradle-lint.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=lintDebug failed (exit $rc)::$tail_text"
           fi
           exit "$rc"
 
@@ -176,13 +172,8 @@ jobs:
             2>&1 | tee arc-build-evidence/gradle-compile-tests.txt
           rc=${PIPESTATUS[0]}
           if [[ "$rc" != 0 ]]; then
-            msg="$(grep -E '^e: ' arc-build-evidence/gradle-compile-tests.txt | head -30 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(grep -E 'FAILURE|What went wrong|Could not' arc-build-evidence/gradle-compile-tests.txt | head -15 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(tail -c 1000 arc-build-evidence/gradle-compile-tests.txt | tr -d '\r' | tr '\n' '~')"
-            msg="${msg//%/}"
-            echo "::error title=ARC52-compile-exit-$rc::$msg"
-          else
-            echo "::notice title=ARC52-compile::ok"
+            tail_text="$(tail -c 1800 arc-build-evidence/gradle-compile-tests.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=compileDebugUnitTestKotlin failed (exit $rc)::$tail_text"
           fi
           exit "$rc"
 
@@ -203,12 +194,8 @@ jobs:
             2>&1 | tee arc-build-evidence/gradle-test.txt
           rc=${PIPESTATUS[0]}
           if [[ "$rc" != 0 ]]; then
-            msg="$(grep -E ' FAILED$|^e: |FAILURE|What went wrong' arc-build-evidence/gradle-test.txt | head -30 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(tail -c 1000 arc-build-evidence/gradle-test.txt | tr -d '\r' | tr '\n' '~')"
-            msg="${msg//%/}"
-            echo "::error title=ARC52-test-exit-$rc::$msg"
-          else
-            echo "::notice title=ARC52-test::ok"
+            tail_text="$(tail -c 1800 arc-build-evidence/gradle-test.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=testDebugUnitTest failed (exit $rc)::$tail_text"
           fi
           exit "$rc"
 
@@ -221,35 +208,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ev=arc-build-evidence
-          if [[ "$LINT_OUTCOME" != success ]]; then
-            msg="$(grep -E 'Error:|FAILURE|What went wrong' "$ev/gradle-lint.txt" 2>/dev/null | head -25 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(tail -c 800 "$ev/gradle-lint.txt" 2>/dev/null | tr -d '\r' | tr '\n' '~')"
-            [[ -z "$msg" ]] && msg="no-log size=$(wc -c < "$ev/gradle-lint.txt" 2>/dev/null || echo x)"
-            msg="${msg//%/}"
-            echo "::error title=ARC52-lint::$msg"
-          fi
-          if [[ "$COMPILE_OUTCOME" != success ]]; then
-            msg="$(grep -E '^e: ' "$ev/gradle-compile-tests.txt" 2>/dev/null | head -40 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(grep -E 'FAILURE|What went wrong|Could not' "$ev/gradle-compile-tests.txt" 2>/dev/null | head -20 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(tail -c 800 "$ev/gradle-compile-tests.txt" 2>/dev/null | tr -d '\r' | tr '\n' '~')"
-            [[ -z "$msg" ]] && msg="no-log size=$(wc -c < "$ev/gradle-compile-tests.txt" 2>/dev/null || echo x)"
-            msg="${msg//%/}"
-            echo "::error title=ARC52-compile::$msg"
-          fi
-          if [[ "$TEST_OUTCOME" != success ]]; then
-            msg=""
-            if [[ -s /tmp/arc52-diag.txt ]]; then
-              msg="DIAG:$(tr '\n' '|' < /tmp/arc52-diag.txt) "
-            fi
-            msg="${msg}$(grep -E ' FAILED$' -A8 "$ev/gradle-test.txt" 2>/dev/null | grep -vE '^at |^--$' | head -80 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(grep -E 'AssertionError|Assertion failed|expected:' "$ev/gradle-test.txt" 2>/dev/null | head -20 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(grep -E ' FAILED$|^e: |FAILURE|What went wrong' "$ev/gradle-test.txt" 2>/dev/null | head -40 | tr '\n' '|')"
-            [[ -z "$msg" ]] && msg="$(tail -c 800 "$ev/gradle-test.txt" 2>/dev/null | tr -d '\r' | tr '\n' '~')"
-            [[ -z "$msg" ]] && msg="no-log size=$(wc -c < "$ev/gradle-test.txt" 2>/dev/null || echo x)"
-            msg="${msg//%/}"
-            echo "::error title=ARC52-test::$msg"
-          fi
           if [[ "$LINT_OUTCOME" != success || "$COMPILE_OUTCOME" != success || "$TEST_OUTCOME" != success ]]; then
             echo "::error title=Android checks failed::lint=$LINT_OUTCOME; test_compile=$COMPILE_OUTCOME; unit_tests=$TEST_OUTCOME"
             exit 1
