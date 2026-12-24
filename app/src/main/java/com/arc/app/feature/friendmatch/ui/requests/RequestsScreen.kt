@@ -2,6 +2,8 @@ package com.arc.app.feature.friendmatch.ui.requests
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
@@ -19,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.friendmatch.ui.common.FmAsyncContent
 import com.arc.app.feature.friendmatch.ui.common.FmCountdownHint
@@ -30,6 +35,7 @@ import com.arc.app.feature.friendmatch.ui.common.FmRulesSummary
 import com.arc.app.feature.friendmatch.ui.common.FmSecondaryButton
 import com.arc.app.feature.friendmatch.ui.common.FmStatusChip
 import com.arc.app.feature.friendmatch.ui.common.FmStatusTone
+import com.arc.app.ui.components.ArcFilterChip
 import com.arc.app.feature.friendmatch.ui.common.FmTopBar
 import com.arc.app.feature.friendmatch.ui.common.MatchRequestCardUi
 import com.arc.app.feature.friendmatch.ui.common.SeriesFormatUi
@@ -132,6 +138,7 @@ fun RequestsContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CreateRequestForm(
     draft: MatchRequestDraft,
@@ -143,49 +150,66 @@ private fun CreateRequestForm(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Series format", style = MaterialTheme.typography.titleMedium)
         val formats = if (seriesEnabled) SeriesFormatUi.entries else listOf(SeriesFormatUi.SINGLE)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             formats.forEach { format ->
-                FmSecondaryButton(
-                    text = format.wire,
+                ArcFilterChip(
+                    label = format.wire,
+                    selected = draft.seriesFormat == format,
                     onClick = { onIntent(RequestsIntent.SetDraft(draft.copy(seriesFormat = format))) },
-                    enabled = draft.seriesFormat != format,
+                    modifier = Modifier.testTag("create_request_format_${format.name.lowercase()}"),
                 )
             }
         }
         Text("Team type", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             TeamTypeUi.entries.forEach { team ->
-                FmSecondaryButton(
-                    text = team.wire.replace('_', ' '),
+                ArcFilterChip(
+                    label = team.wire.replace('_', ' '),
+                    selected = draft.teamType == team,
                     onClick = { onIntent(RequestsIntent.SetDraft(draft.copy(teamType = team))) },
-                    enabled = draft.teamType != team,
+                    modifier = Modifier.testTag("create_request_team_${team.name.lowercase()}"),
                 )
             }
         }
         Text("TTL: ${draft.ttlMinutes} minutes", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             listOf(5, 15, 30).forEach { ttl ->
-                FmSecondaryButton(
-                    text = "$ttl min",
+                ArcFilterChip(
+                    label = "$ttl min",
+                    selected = draft.ttlMinutes == ttl,
                     onClick = { onIntent(RequestsIntent.SetDraft(draft.copy(ttlMinutes = ttl))) },
-                    enabled = draft.ttlMinutes != ttl,
+                    modifier = Modifier.testTag("create_request_ttl_$ttl"),
                 )
             }
         }
         Text("Match length", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             listOf(5, 10, 15).forEach { length ->
-                FmSecondaryButton(
-                    text = "$length min",
+                ArcFilterChip(
+                    label = "$length min",
+                    selected = draft.rules.matchLengthMinutes == length,
                     onClick = {
                         onIntent(RequestsIntent.SetDraft(draft.copy(rules = draft.rules.copy(matchLengthMinutes = length))))
                     },
-                    enabled = draft.rules.matchLengthMinutes != length,
+                    modifier = Modifier.testTag("create_request_length_$length"),
                 )
             }
         }
@@ -204,14 +228,19 @@ private fun CreateRequestForm(
             Text("Penalties")
         }
         Text("Max substitutions: ${draft.rules.maxSubstitutions}", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             (0..5).forEach { count ->
-                FmSecondaryButton(
-                    text = "$count",
+                ArcFilterChip(
+                    label = "$count",
+                    selected = draft.rules.maxSubstitutions == count,
                     onClick = {
                         onIntent(RequestsIntent.SetDraft(draft.copy(rules = draft.rules.copy(maxSubstitutions = count))))
                     },
-                    enabled = draft.rules.maxSubstitutions != count,
+                    a11yLabel = "Maximum substitutions: $count",
+                    modifier = Modifier.testTag("create_request_max_subs_$count"),
                 )
             }
         }

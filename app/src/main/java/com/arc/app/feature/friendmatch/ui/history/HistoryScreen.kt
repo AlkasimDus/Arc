@@ -35,6 +35,7 @@ import com.arc.app.feature.friendmatch.ui.common.FmAsyncContent
 import com.arc.app.feature.friendmatch.ui.common.FmErrorBanner
 import com.arc.app.feature.friendmatch.ui.common.FmLiveAnnouncement
 import com.arc.app.feature.friendmatch.ui.common.FmMinTouchTarget
+import com.arc.app.feature.friendmatch.ui.common.FmPrimaryButton
 import com.arc.app.feature.friendmatch.ui.common.FmSecondaryButton
 import com.arc.app.feature.friendmatch.ui.common.FmStatusChip
 import com.arc.app.feature.friendmatch.ui.common.FmStatusTone
@@ -50,6 +51,7 @@ import com.arc.app.feature.friendmatch.ui.safety.SafetySource
 import com.arc.app.feature.friendmatch.ui.safety.SafetyTarget
 import com.arc.app.ui.components.ArcAvatar
 import com.arc.app.ui.components.ArcFilterChip
+import com.arc.app.ui.components.ArcPitchIllustration
 import com.arc.app.ui.components.ResultPill
 import com.arc.app.ui.theme.ArcColors
 import com.arc.app.ui.theme.ArcShape
@@ -122,6 +124,14 @@ fun HistoryContent(
             emptyBody = "Once you and an opponent confirm a result, it shows up here.",
             emptyActionLabel = if (selectedFormat == null) "Find a 1v1" else "Clear filter",
             onEmptyAction = { if (selectedFormat == null) onOpenPlay() else selectedFormat = null },
+            emptyContent = {
+                HistoryPitchEmptyState(
+                    title = if (selectedFormat == null) "No matches yet" else "No ${formatLabel(selectedFormat!!)} matches",
+                    body = "Once you and an opponent confirm a result, it shows up here.",
+                    actionLabel = if (selectedFormat == null) "Find a 1v1" else "Clear filter",
+                    onAction = { if (selectedFormat == null) onOpenPlay() else selectedFormat = null },
+                )
+            },
         ) {
             val months = filteredItems.groupBy { it.completedAt?.take(7) ?: "Recent" }.toList()
             LazyColumn(
@@ -166,6 +176,47 @@ fun HistoryContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HistoryPitchEmptyState(
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        ArcPitchIllustration(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("history_empty_pitch"),
+        )
+        Text(
+            text = title,
+            style = ArcType.TitleSm,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text = body,
+            style = ArcType.BodySm,
+            color = ArcColors.Text2,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        FmPrimaryButton(
+            text = actionLabel,
+            onClick = onAction,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+        )
     }
 }
 

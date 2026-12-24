@@ -1,79 +1,81 @@
 package com.arc.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 
-private val ColorLightBg = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
-private val ColorLightSurface = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
-private val ColorLightSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFEDF1F7)
-private val ColorLightOutline = androidx.compose.ui.graphics.Color(0xFFD9E0EA)
-private val ColorLightOutlineStrong = androidx.compose.ui.graphics.Color(0xFFB9C4D6)
+private val ColorLightBg = Color(0xFFF3F5F9)
+private val ColorLightSurface = Color(0xFFFFFFFF)
+private val ColorLightSurfaceVariant = Color(0xFFE9EDF5)
+private val ColorLightSurfaceSelected = Color(0xFFE2E8F0)
+private val ColorLightOutline = Color(0xFFCBD5E1)
+private val ColorLightText = Color(0xFF091326)
+private val ColorLightTextSecondary = Color(0xFF475569)
+private val ColorLightOrangeText = Color(0xFFD95800)
+private val ColorArcOrange = Color(0xFFFF6B00)
 
-/**
- * Material 3 color schemes derived strictly from [ArcColors].
- * Dark ("Stadium Night") is the default; dynamic color is disabled so the
- * Electric Orange / Deep Navy brand trio can never be replaced by wallpaper
- * palettes.
- */
+/** Material 3 Stadium Night palette; dynamic color stays disabled. */
 val ArcDarkScheme = darkColorScheme(
-    primary = ArcColors.Orange,
-    onPrimary = ArcColors.OrangeInk,
-    primaryContainer = ArcColors.Surface3,
-    onPrimaryContainer = ArcColors.Orange,
-    secondary = ArcColors.Cyan,
-    onSecondary = ArcColors.Bg,
-    secondaryContainer = ArcColors.Surface2,
-    onSecondaryContainer = ArcColors.Orange,
-    tertiary = ArcColors.Violet,
-    onTertiary = ArcColors.Bg,
-    background = ArcColors.Bg,
-    onBackground = ArcColors.Text,
-    surface = ArcColors.Surface1,
-    onSurface = ArcColors.Text,
-    surfaceVariant = ArcColors.Surface2,
-    onSurfaceVariant = ArcColors.Text2,
-    surfaceContainer = ArcColors.Surface2,
-    surfaceContainerHigh = ArcColors.Surface2,
-    surfaceContainerHighest = ArcColors.Surface3,
-    outline = ArcColors.Line,
-    outlineVariant = ArcColors.LineStrong,
-    error = ArcColors.Red,
-    onError = ArcColors.Text,
+    primary = ColorArcOrange,
+    onPrimary = Color(0xFF060D1C),
+    primaryContainer = Color(0xFF1B3057),
+    onPrimaryContainer = ColorArcOrange,
+    secondary = Color(0xFF49D6FF),
+    onSecondary = Color(0xFF060D1C),
+    secondaryContainer = Color(0xFF132342),
+    onSecondaryContainer = ColorArcOrange,
+    tertiary = Color(0xFFA493FF),
+    onTertiary = Color(0xFF060D1C),
+    background = Color(0xFF060D1C),
+    onBackground = Color.White,
+    surface = Color(0xFF0C1830),
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF132342),
+    onSurfaceVariant = Color(0xFFB8C4D9),
+    surfaceContainer = Color(0xFF132342),
+    surfaceContainerHigh = Color(0xFF132342),
+    surfaceContainerHighest = Color(0xFF1B3057),
+    outline = Color(0xFF1B3057),
+    outlineVariant = Color(0xFF7A8BA8),
+    error = Color(0xFFFF5D6C),
+    onError = Color.White,
 )
 
-/** Optional light scheme (ui.md §2.2) using contrast-safe `-text` variants. */
+/** Light-first palette with a separate orange text accent and white action labels. */
 val ArcLightScheme = lightColorScheme(
-    primary = ArcColors.Orange,
-    onPrimary = ArcColors.OrangeInk,
+    primary = ColorArcOrange,
+    onPrimary = Color.White,
     primaryContainer = ColorLightSurface,
-    onPrimaryContainer = ArcColors.OrangeText,
-    secondary = ArcColors.Bg,
-    onSecondary = ArcColors.Text,
+    onPrimaryContainer = ColorLightOrangeText,
+    secondary = ColorLightSurfaceVariant,
+    onSecondary = ColorLightText,
     secondaryContainer = ColorLightSurfaceVariant,
-    onSecondaryContainer = ArcColors.OrangeText,
+    onSecondaryContainer = ColorLightOrangeText,
+    tertiary = Color(0xFF5B4BD6),
+    onTertiary = Color.White,
     background = ColorLightBg,
-    onBackground = ArcColors.Bg,
+    onBackground = ColorLightText,
     surface = ColorLightSurface,
-    onSurface = ArcColors.Bg,
+    onSurface = ColorLightText,
     surfaceVariant = ColorLightSurfaceVariant,
-    onSurfaceVariant = Color(0xFF47536B),
+    onSurfaceVariant = ColorLightTextSecondary,
     surfaceContainer = ColorLightBg,
     surfaceContainerHigh = ColorLightSurfaceVariant,
-    surfaceContainerHighest = Color(0xFFE2E8F1),
+    surfaceContainerHighest = ColorLightSurfaceSelected,
     outline = ColorLightOutline,
-    outlineVariant = ColorLightOutlineStrong,
-    error = ArcColors.Red,
-    onError = Color(0xFFC4263A),
+    outlineVariant = ColorLightOutline,
+    error = Color(0xFFC4263A),
+    onError = Color.White,
 )
 
 @Composable
 fun ArcTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    ArcColors.applyDarkTheme(darkTheme)
     MaterialTheme(
         colorScheme = if (darkTheme) ArcDarkScheme else ArcLightScheme,
         typography = ArcBrandTypography,

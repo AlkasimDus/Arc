@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +48,8 @@ import com.arc.app.feature.friendmatch.ui.common.FmSecondaryButton
 import com.arc.app.feature.friendmatch.ui.common.FmStatusChip
 import com.arc.app.feature.friendmatch.ui.common.FmStatusTone
 import com.arc.app.feature.friendmatch.ui.common.FmTopBar
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchErrorCode
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchFailure
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchFilters
 import com.arc.app.feature.friendmatch.ui.common.ListingStatusUi
 import com.arc.app.feature.friendmatch.ui.common.MatchRulesUi
@@ -78,6 +81,7 @@ fun RoomBoardContent(
     onJoin: (String) -> Unit,
     onBack: () -> Unit,
     onCreateRoom: () -> Unit,
+    onOpenLobby: () -> Unit = {},
 ) {
     var showFilters by remember { mutableStateOf(false) }
     Column(
@@ -109,15 +113,49 @@ fun RoomBoardContent(
                 tone = FmStatusTone.CAUTION,
             )
         }
-        state.inlineFailure?.let { failure ->
+        val joinFailureCode = (state.inlineFailure as? FriendMatchFailure.Rpc)?.error?.code
+        state.inlineFailure?.takeIf {
+            joinFailureCode != FriendMatchErrorCode.ALREADY_IN_SESSION &&
+                joinFailureCode != FriendMatchErrorCode.BLOCKED
+        }?.let { failure ->
             FmErrorBanner(
                 failure = failure,
                 onRetry = {
                     if (failure.toErrorCopy().refreshBoard) {
                         onIntent(RoomBoardIntent.Refresh)
                     } else {
-                        onIntent(RoomBoardIntent.JoinFinished)
+                        onIntent(RoomBoardIntent.ClearJoinFailure)
                     }
+                },
+            )
+        }
+        if (joinFailureCode == FriendMatchErrorCode.ALREADY_IN_SESSION) {
+            val copy = state.inlineFailure!!.toErrorCopy()
+            AlertDialog(
+                onDismissRequest = { onIntent(RoomBoardIntent.ClearJoinFailure) },
+                title = { Text(copy.title) },
+                text = { Text(copy.body) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onIntent(RoomBoardIntent.ClearJoinFailure)
+                            onOpenLobby()
+                        },
+                    ) { Text("Go to lobby") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { onIntent(RoomBoardIntent.ClearJoinFailure) }) { Text("Stay") }
+                },
+            )
+        }
+        if (joinFailureCode == FriendMatchErrorCode.BLOCKED) {
+            val copy = state.inlineFailure!!.toErrorCopy()
+            AlertDialog(
+                onDismissRequest = { onIntent(RoomBoardIntent.ClearJoinFailure) },
+                title = { Text(copy.title) },
+                text = { Text(copy.body) },
+                confirmButton = {
+                    TextButton(onClick = { onIntent(RoomBoardIntent.ClearJoinFailure) }) { Text("OK") }
                 },
             )
         }

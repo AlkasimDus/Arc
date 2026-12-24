@@ -1,17 +1,13 @@
 package com.arc.app.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import com.arc.app.ui.theme.ArcColors as UiArcColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * ARC-44 / docs/design/ui.md §2 — regression guard for the Stage 9 smoke finding:
- * Material 3's baseline purple must not leak into bottom navigation or pills.
- * Brand dark ("Stadium Night") is the default; navy ink on Electric Orange.
- */
+/** ARC-44 / ARC-46 — guards the fixed Dark scheme and approved Light scheme. */
 class ThemeColorsTest {
-
     private fun luminance(c: Color): Double {
         fun channel(v: Float): Double {
             val s = v.toDouble()
@@ -23,9 +19,7 @@ class ThemeColorsTest {
     private fun contrast(a: Color, b: Color): Double {
         val la = luminance(a)
         val lb = luminance(b)
-        val hi = maxOf(la, lb)
-        val lo = minOf(la, lb)
-        return (hi + 0.05) / (lo + 0.05)
+        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
     @Test
@@ -36,6 +30,7 @@ class ThemeColorsTest {
             "primary must be orange-dominant, not baseline purple",
             DarkColors.primary.red > DarkColors.primary.blue,
         )
+        assertTrue(contrast(DarkColors.onPrimary, DarkColors.primary) >= 4.5)
     }
 
     @Test
@@ -48,23 +43,20 @@ class ThemeColorsTest {
     }
 
     @Test
-    fun lightSchemeUsesContrastSafeOrangeTextVariant() {
-        assertEquals(Color(0xFFB45309), LightColors.onSecondaryContainer)
-        assertEquals(Color(0xFFB45309), LightColors.onPrimaryContainer)
-        assertEquals(Color(0xFFEDF1F7), LightColors.secondaryContainer)
-        assertEquals(Color(0xFFF5F7FA), LightColors.surfaceContainer)
-    }
-
-    @Test
-    fun navyLabelOnOrangeMeetsWCAG_AA() {
-        val ratio = contrast(DarkColors.onPrimary, DarkColors.primary)
-        assertTrue("navy on Electric Orange = %.2f:1, need >= 4.5:1".format(ratio), ratio >= 4.5)
-    }
-
-    @Test
-    fun whiteOnOrangeStaysBanned() {
-        // ui.md §8 — documents the ban (~2.86:1) so nobody "fixes" it by using white.
-        val ratio = contrast(Color(0xFFFFFFFF), Color(0xFFFF6B00))
-        assertTrue("white on Electric Orange must remain failing: %.2f:1".format(ratio), ratio < 4.5)
+    fun lightSchemeUsesRequestedPaletteAndDeeperOrangeTextVariant() {
+        assertEquals(Color(0xFFF3F5F9), LightColors.background)
+        assertEquals(Color.White, LightColors.surface)
+        assertEquals(Color(0xFFE9EDF5), LightColors.surfaceVariant)
+        assertEquals(Color(0xFFCBD5E1), LightColors.outline)
+        assertEquals(Color(0xFF091326), LightColors.onSurface)
+        assertEquals(Color(0xFF475569), LightColors.onSurfaceVariant)
+        assertEquals(Color(0xFFFF6B00), LightColors.primary)
+        assertEquals(Color.White, LightColors.onPrimary)
+        assertEquals(Color(0xFFD95800), LightColors.onPrimaryContainer)
+        assertEquals(Color(0xFFD95800), UiArcColors.OrangeText)
+        val orangeTextContrast = contrast(LightColors.onPrimaryContainer, LightColors.surface)
+        val electricOrangeContrast = contrast(Color(0xFFFF6B00), LightColors.surface)
+        assertTrue("accent text/icon should exceed 3:1", orangeTextContrast >= 3.0)
+        assertTrue("text accent should be more legible than the action fill", orangeTextContrast > electricOrangeContrast)
     }
 }

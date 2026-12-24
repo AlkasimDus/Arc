@@ -113,7 +113,7 @@ fun CreateRoomContent(
         LinearProgressIndicator(
             progress = { (state.step.ordinal + 1) / CreateRoomStep.entries.size.toFloat() },
             modifier = Modifier.fillMaxWidth().height(4.dp),
-            color = ArcColors.Orange,
+            color = ArcColors.OrangeFill,
             trackColor = ArcColors.Surface2,
         )
         FmLiveAnnouncement(state.announcement)
@@ -241,7 +241,7 @@ private fun SetupPitchIllustration(modifier: Modifier = Modifier) {
             style = Stroke(stroke),
         )
         drawArc(
-            color = ArcColors.Orange.copy(alpha = 0.85f),
+            color = ArcColors.OrangeFill.copy(alpha = 0.85f),
             startAngle = -55f,
             sweepAngle = 110f,
             useCenter = false,

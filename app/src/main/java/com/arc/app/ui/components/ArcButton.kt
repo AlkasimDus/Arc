@@ -55,7 +55,7 @@ fun ArcButton(
             modifier = baseModifier,
             shape = ArcShape.Button,
             colors = ButtonDefaults.buttonColors(
-                containerColor = ArcColors.Orange,
+                containerColor = ArcColors.OrangeFill,
                 contentColor = ArcColors.OrangeInk,
                 disabledContainerColor = ArcColors.Surface3,
                 disabledContentColor = ArcColors.Text3,

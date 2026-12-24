@@ -161,7 +161,7 @@ fun ArcAppShell(
                                         Box(
                                             modifier = Modifier
                                                 .size(4.dp)
-                                                .background(ArcColors.Orange, CircleShape),
+                                                .background(ArcColors.OrangeFill, CircleShape),
                                         )
                                     }
                                 }

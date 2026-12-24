@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import com.arc.app.feature.friendmatch.ui.common.FmSecondaryButton
 import com.arc.app.feature.friendmatch.ui.common.FmStatusChip
 import com.arc.app.feature.friendmatch.ui.common.FmStatusTone
 import com.arc.app.feature.friendmatch.ui.common.FmTopBar
+import com.arc.app.core.designsystem.ArcAppearanceSelector
 import com.arc.app.feature.friendmatch.ui.common.JoinMethodUi
 
 /**
@@ -148,10 +151,16 @@ fun OverlayOnboardingContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FmTopBar(title = "Overlay setup", onBack = onBack)
+        ArcAppearanceSelector(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
         com.arc.app.feature.friendmatch.ui.common.FmLiveAnnouncement(state.announcement)
         Text(
             text = "Optional in-game helper",

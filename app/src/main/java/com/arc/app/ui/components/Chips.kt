@@ -191,7 +191,7 @@ fun ArcFilterChip(
                 androidx.compose.foundation.layout.Box(
                     modifier = Modifier
                         .size(5.dp)
-                        .background(ArcColors.Orange, androidx.compose.foundation.shape.CircleShape),
+                        .background(ArcColors.OrangeFill, androidx.compose.foundation.shape.CircleShape),
                 )
             }
             Text(

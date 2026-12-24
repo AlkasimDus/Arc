@@ -229,17 +229,22 @@ fun FmAsyncContent(
     emptyBody: String,
     emptyActionLabel: String? = null,
     onEmptyAction: (() -> Unit)? = null,
+    emptyContent: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     when {
         isLoading -> FmLoadingState()
-        items.isEmpty() -> ArcEmptyState(
-            icon = Icons.Filled.Info,
-            title = emptyTitle,
-            body = emptyBody,
-            actionLabel = emptyActionLabel,
-            onAction = onEmptyAction,
-        )
+        items.isEmpty() -> if (emptyContent != null) {
+            emptyContent()
+        } else {
+            ArcEmptyState(
+                icon = Icons.Filled.Info,
+                title = emptyTitle,
+                body = emptyBody,
+                actionLabel = emptyActionLabel,
+                onAction = onEmptyAction,
+            )
+        }
         else -> content()
     }
 }

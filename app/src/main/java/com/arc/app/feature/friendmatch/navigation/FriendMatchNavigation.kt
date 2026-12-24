@@ -3,6 +3,7 @@ package com.arc.app.feature.friendmatch.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arc.app.feature.friendmatch.overlay.onboarding.OverlayOnboardingIntent
 import com.arc.app.feature.friendmatch.overlay.onboarding.OverlayPermissionStatus
@@ -30,6 +31,9 @@ import com.arc.app.feature.friendmatch.ui.safety.SafetyIntent
 import com.arc.app.feature.friendmatch.ui.stats.HeadToHeadContent
 import com.arc.app.feature.friendmatch.ui.stats.StatsContent
 import com.arc.app.feature.friendmatch.ui.stats.StatsIntent
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 
 /**
  * Route-level composition for all Friend Match routes (contract §7).
@@ -51,6 +55,18 @@ fun FriendMatchRouteScreen(
     overlayPermissionProvider: () -> Boolean = { false },
 ) {
     val ui by controller.uiState.collectAsStateWithLifecycle()
+
+    val currentOnNavigate by rememberUpdatedState(onNavigate)
+    LaunchedEffect(controller) {
+        controller.uiState
+            .map { it.rooms.joinedSessionId }
+            .distinctUntilChanged()
+            .filterNotNull()
+            .collect { sessionId ->
+                currentOnNavigate(FriendMatchRoutes.lobby(sessionId))
+                controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.ConsumeJoinSuccess))
+            }
+    }
 
     ProvideFriendMatchAccessibility {
     val loggedOut = guardAuth(isAuthenticated, route) is RouteAccess.LoggedOut
@@ -102,6 +118,10 @@ fun FriendMatchRouteScreen(
                 },
                 onBack = onBack,
                 onCreateRoom = { onNavigate(FriendMatchRoutes.CREATE_ROOM) },
+                onOpenLobby = {
+                    val sessionId = ui.activeSession?.sessionId
+                    onNavigate(sessionId?.let { FriendMatchRoutes.lobby(it) } ?: FriendMatchRoutes.LOBBY_HOME)
+                },
             )
         }
         FriendMatchRoutes.CREATE_ROOM -> {

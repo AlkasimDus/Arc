@@ -139,6 +139,12 @@ class ChatThreadViewModel @Inject constructor(
         val retryable: Boolean? = null,
     ) : Exception()
 
+    private data class PendingVoiceFailure(
+        val reason: VoiceSendFailureReason,
+        val retryable: Boolean,
+        val error: AppError?,
+    )
+
     private sealed interface FinalizeOutcome {
         data object Offered : FinalizeOutcome
         data object PendingHandoff : FinalizeOutcome
@@ -191,6 +197,8 @@ class ChatThreadViewModel @Inject constructor(
     private val voiceReservationLock = Any()
     /** IDs are reserved across queued + active voice work, until a terminal result. */
     private val reservedVoiceMessageIds = mutableSetOf<String>()
+    /** Retryable failure is exposed only after its queued worker releases the reservation. */
+    private val pendingVoiceFailures = mutableMapOf<String, PendingVoiceFailure>()
 
     /** Ids whose last failure was a network error (auto-retry on reconnect). */
     private val networkFailedIds = mutableSetOf<String>()
@@ -1135,7 +1143,11 @@ class ChatThreadViewModel @Inject constructor(
     }
 
     private fun releaseVoiceReservation(messageId: String) {
-        synchronized(voiceReservationLock) { reservedVoiceMessageIds.remove(messageId) }
+        val messageRes = synchronized(voiceReservationLock) {
+            reservedVoiceMessageIds.remove(messageId)
+            pendingVoiceFailures.remove(messageId)?.let { applyVoiceFailure(messageId, it) }
+        }
+        messageRes?.let(::showVoiceFailure)
     }
 
     private fun updateVoiceSendState(messageId: String, state: VoiceSendState) {
@@ -1477,21 +1489,41 @@ class ChatThreadViewModel @Inject constructor(
         retryable: Boolean,
         error: AppError?,
     ) {
+        val failure = PendingVoiceFailure(reason, retryable, error)
+        val messageRes = synchronized(voiceReservationLock) {
+            if (messageId in reservedVoiceMessageIds) {
+                // Don't expose retry until the FIFO worker has released this ID.
+                // Otherwise an immediate retry can be rejected as already in-flight.
+                pendingVoiceFailures[messageId] = failure
+                null
+            } else {
+                applyVoiceFailure(messageId, failure)
+            }
+        }
+        messageRes?.let(::showVoiceFailure)
+    }
+
+    /** Caller holds [voiceReservationLock] so failure publication is ordered with retries. */
+    private fun applyVoiceFailure(messageId: String, failure: PendingVoiceFailure): Int {
+        val error = failure.error
         if (error is AppError.Network) networkFailedIds.add(messageId) else networkFailedIds.remove(messageId)
         setLocalStatus(messageId, MessageStatus.FAILED)
-        updateVoiceSendState(messageId, VoiceSendState.Failed(reason, retryable))
+        updateVoiceSendState(messageId, VoiceSendState.Failed(failure.reason, failure.retryable))
         val rateLimited = (error as? AppError.Http)?.statusCode == 429
-        val messageRes = when {
+        return when {
             rateLimited -> R.string.chat_rate_limited
-            retryable && reason == VoiceSendFailureReason.STORAGE -> R.string.chat_voice_upload_failed
-            retryable && reason == VoiceSendFailureReason.INSERT -> R.string.chat_voice_insert_failed
-            retryable && reason == VoiceSendFailureReason.LOCAL_CLEANUP -> R.string.chat_voice_cleanup_failed
-            retryable && reason == VoiceSendFailureReason.SESSION_CLOSED -> R.string.chat_voice_session_failed
-            retryable -> R.string.chat_voice_send_retryable
-            reason == VoiceSendFailureReason.CONTENT_MISMATCH -> R.string.chat_voice_content_mismatch
-            reason == VoiceSendFailureReason.INVALID_DRAFT -> R.string.chat_voice_invalid_draft
+            failure.retryable && failure.reason == VoiceSendFailureReason.STORAGE -> R.string.chat_voice_upload_failed
+            failure.retryable && failure.reason == VoiceSendFailureReason.INSERT -> R.string.chat_voice_insert_failed
+            failure.retryable && failure.reason == VoiceSendFailureReason.LOCAL_CLEANUP -> R.string.chat_voice_cleanup_failed
+            failure.retryable && failure.reason == VoiceSendFailureReason.SESSION_CLOSED -> R.string.chat_voice_session_failed
+            failure.retryable -> R.string.chat_voice_send_retryable
+            failure.reason == VoiceSendFailureReason.CONTENT_MISMATCH -> R.string.chat_voice_content_mismatch
+            failure.reason == VoiceSendFailureReason.INVALID_DRAFT -> R.string.chat_voice_invalid_draft
             else -> R.string.chat_voice_send_failed
         }
+    }
+
+    private fun showVoiceFailure(messageRes: Int) {
         _events.tryEmit(ScreenEvent.ShowMessage(context.getString(messageRes)))
     }
 

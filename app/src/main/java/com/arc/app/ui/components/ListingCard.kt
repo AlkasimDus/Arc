@@ -63,10 +63,10 @@ fun ArcMark(
     Box(
         modifier = modifier
             .size(size)
-            .background(ArcColors.Orange, ArcShape.Tag),
+            .background(ArcColors.OrangeFill, ArcShape.Tag),
         contentAlignment = Alignment.Center,
     ) {
-        Text("A", style = ArcType.TitleSm, color = ArcColors.Bg)
+        Text("A", style = ArcType.TitleSm, color = ArcColors.BrandNavy)
     }
 }
 
@@ -164,7 +164,7 @@ fun TtlProgress(
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val barColor = when {
-        clamped > 0.5f -> ArcColors.Orange
+        clamped > 0.5f -> ArcColors.OrangeFill
         clamped > 0.2f -> ArcColors.Yellow
         else -> ArcColors.Red
     }

@@ -16,31 +16,30 @@ data class ErrorCopy(
 
 fun FriendMatchRpcError.toErrorCopy(): ErrorCopy = when (code) {
     FriendMatchErrorCode.ROOM_FULL -> ErrorCopy(
-        title = "Room already taken",
-        body = "Someone claimed this room first. Refresh the board to see open rooms.",
+        title = "Room full",
+        body = "Someone just took the last slot. Check other open rooms.",
         retryLabel = "Refresh rooms",
         refreshBoard = true,
     )
     FriendMatchErrorCode.ROOM_EXPIRED -> ErrorCopy(
-        title = "This listing is no longer available",
-        body = "It closed or timed out. Head back to the board for current rooms.",
+        title = "Room closed",
+        body = "This room closed. The host may have started or left.",
         retryLabel = "Back to rooms",
         refreshBoard = true,
     )
     FriendMatchErrorCode.PLATFORM_MISMATCH -> ErrorCopy(
         title = "Platform mismatch",
-        body = "Friend Match in this version is for eFootball Android only. Show compatible rooms.",
+        body = "Friend Match only works on the same platform. This room is Mobile only.",
         retryLabel = "Show compatible rooms",
         refreshBoard = true,
     )
     FriendMatchErrorCode.BLOCKED -> ErrorCopy(
-        title = "This match isn't available",
-        body = "This room or player can't be viewed right now.",
+        title = "Match unavailable",
+        body = "This room isn't available.",
     )
     FriendMatchErrorCode.ALREADY_IN_SESSION -> ErrorCopy(
-        title = "You already have a match in progress",
-        body = "Finish or leave your current match before joining another.",
-        retryLabel = "Open current match",
+        title = "You're already in a lobby",
+        body = "You're already in a lobby. Leave it to join another.",
     )
     FriendMatchErrorCode.REQUEST_TAKEN -> ErrorCopy(
         title = "Another player got there first",

@@ -96,6 +96,7 @@ class SupabaseFriendMatchUiGatewayTest {
         )!!
         assertEquals("fm_join_listing", join.function)
         assertEquals("listing-1", join.parameters.getValue("p_listing_id").jsonPrimitive.content)
+        assertEquals("EFOOTBALL_ANDROID", join.parameters.getValue("p_platform").jsonPrimitive.content)
         assertEquals("00000000-0000-0000-0000-000000000002", join.parameters.getValue("p_idempotency_key").jsonPrimitive.content)
 
         val createRequest = friendMatchRpcCallFor(
@@ -204,6 +205,31 @@ class SupabaseFriendMatchUiGatewayTest {
         val failure = (error as FriendMatchGatewayResult.Failure).failure
         assertTrue(failure is FriendMatchFailure.Rpc)
         assertEquals(FriendMatchErrorCode.ROOM_FULL, (failure as FriendMatchFailure.Rpc).error.code)
+    }
+
+    @Test
+    fun `join RPC envelope preserves each stable error code`() {
+        val request = FriendMatchRequest.JoinListing(
+            listingId = "listing-1",
+            platform = PlatformUi.EFOOTBALL_ANDROID,
+            idempotencyKey = "join-key",
+        )
+        listOf(
+            FriendMatchErrorCode.ALREADY_IN_SESSION,
+            FriendMatchErrorCode.PLATFORM_MISMATCH,
+            FriendMatchErrorCode.ROOM_FULL,
+            FriendMatchErrorCode.ROOM_EXPIRED,
+            FriendMatchErrorCode.BLOCKED,
+        ).forEach { expectedCode ->
+            val decoded = decodeFriendMatchRpcResponse(
+                request,
+                """{"ok":false,"error":{"code":"${expectedCode.wire}","message":"server detail","retryable":false}}""",
+            )
+            assertTrue("${expectedCode.wire} should remain an RPC failure", decoded is FriendMatchGatewayResult.Failure)
+            val failure = (decoded as FriendMatchGatewayResult.Failure).failure
+            assertTrue(failure is FriendMatchFailure.Rpc)
+            assertEquals(expectedCode, (failure as FriendMatchFailure.Rpc).error.code)
+        }
     }
 
     @Test

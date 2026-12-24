@@ -53,6 +53,7 @@ class FriendMatchUiControllerTest {
         assertEquals("l1", join.listingId)
         assertEquals("join-key-1", join.idempotencyKey)
         assertEquals("s1", controller.uiState.value.activeSession?.sessionId)
+        assertEquals("s1", controller.uiState.value.rooms.joinedSessionId)
         controller.onIntent(FriendMatchIntent.CreateRoom(CreateRoomIntent.SetPlatformConfirmed(true)))
         controller.onIntent(FriendMatchIntent.CreateRoom(CreateRoomIntent.Submit("create-key-1")))
         val create = gateway.calls.filterIsInstance<FriendMatchRequest.CreateListing>().single()

@@ -19,12 +19,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +51,9 @@ import com.arc.app.feature.friendmatch.ui.common.FmErrorBanner
 import com.arc.app.feature.friendmatch.ui.common.FmLiveAnnouncement
 import com.arc.app.feature.friendmatch.ui.common.FmMessageBanner
 import com.arc.app.feature.friendmatch.ui.common.FmPrimaryButton
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchErrorCode
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchFailure
+import com.arc.app.feature.friendmatch.ui.common.toErrorCopy
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchFiltersSheet
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchQuickAccess
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchQuickTab
@@ -93,6 +98,7 @@ fun MatchHubContent(
         SessionStatusUi.CANCELED,
         SessionStatusUi.EXPIRED,
     )
+    val joinFailureCode = (roomsState.inlineFailure as? FriendMatchFailure.Rpc)?.error?.code
 
     Column(
         modifier = Modifier
@@ -221,10 +227,19 @@ fun MatchHubContent(
                     tone = com.arc.app.feature.friendmatch.ui.common.FmStatusTone.CAUTION,
                 )
             }
-            roomsState.inlineFailure?.let { failure ->
+            roomsState.inlineFailure?.takeIf {
+                joinFailureCode != FriendMatchErrorCode.ALREADY_IN_SESSION &&
+                    joinFailureCode != FriendMatchErrorCode.BLOCKED
+            }?.let { failure ->
                 FmErrorBanner(
                     failure = failure,
-                    onRetry = { onRoomsIntent(RoomBoardIntent.Refresh) },
+                    onRetry = {
+                        if (failure.toErrorCopy().refreshBoard) {
+                            onRoomsIntent(RoomBoardIntent.Refresh)
+                        } else {
+                            onRoomsIntent(RoomBoardIntent.ClearJoinFailure)
+                        }
+                    },
                 )
             }
             if (!overlayPermissionGranted || !overlayEnabled) {
@@ -255,7 +270,7 @@ fun MatchHubContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            CircularProgressIndicator(color = ArcColors.Orange)
+                            CircularProgressIndicator(color = ArcColors.OrangeFill)
                             Text("Finding open rooms…", style = ArcType.BodySm, modifier = Modifier.padding(top = 12.dp))
                         }
                     }
@@ -300,6 +315,37 @@ fun MatchHubContent(
                 }
             }
         }
+    }
+
+    if (joinFailureCode == FriendMatchErrorCode.ALREADY_IN_SESSION) {
+        val copy = roomsState.inlineFailure!!.toErrorCopy()
+        AlertDialog(
+            onDismissRequest = { onRoomsIntent(RoomBoardIntent.ClearJoinFailure) },
+            title = { Text(copy.title) },
+            text = { Text(copy.body) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRoomsIntent(RoomBoardIntent.ClearJoinFailure)
+                        onOpenLobby(activeSession?.sessionId)
+                    },
+                ) { Text("Go to lobby") }
+            },
+            dismissButton = {
+                TextButton(onClick = { onRoomsIntent(RoomBoardIntent.ClearJoinFailure) }) { Text("Stay") }
+            },
+        )
+    }
+    if (joinFailureCode == FriendMatchErrorCode.BLOCKED) {
+        val copy = roomsState.inlineFailure!!.toErrorCopy()
+        AlertDialog(
+            onDismissRequest = { onRoomsIntent(RoomBoardIntent.ClearJoinFailure) },
+            title = { Text(copy.title) },
+            text = { Text(copy.body) },
+            confirmButton = {
+                TextButton(onClick = { onRoomsIntent(RoomBoardIntent.ClearJoinFailure) }) { Text("OK") }
+            },
+        )
     }
 
     if (showFilters) {
@@ -420,7 +466,7 @@ private fun FriendMatchPitchEmptyState(
                         style = Stroke(stroke),
                     )
                     drawArc(
-                        color = ArcColors.Orange.copy(alpha = 0.8f),
+                        color = ArcColors.OrangeFill.copy(alpha = 0.8f),
                         startAngle = -65f,
                         sweepAngle = 130f,
                         useCenter = false,
