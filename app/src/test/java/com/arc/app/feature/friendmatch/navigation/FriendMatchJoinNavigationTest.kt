@@ -1,11 +1,12 @@
 package com.arc.app.feature.friendmatch.navigation
 
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchIntent
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchUiController
@@ -38,8 +39,10 @@ class FriendMatchJoinNavigationTest {
     val compose = createComposeRule()
 
     private class JoinedRoomController : FriendMatchUiController {
+        @Volatile
         var joinIntentObserved = false
             private set
+        @Volatile
         var joinSuccessApplied = false
             private set
 
@@ -96,9 +99,11 @@ class FriendMatchJoinNavigationTest {
         }
 
         compose.onNodeWithTag("join_button")
+            .performScrollTo()
+            .assertIsDisplayed()
             .assertHasClickAction()
             .assertIsEnabled()
-            .performTouchInput { click() }
+            .performClick()
         compose.runOnIdle {
             assertTrue("Room Board did not dispatch the join intent", controller.joinIntentObserved)
             assertTrue("The fake join controller did not apply its success response", controller.joinSuccessApplied)
