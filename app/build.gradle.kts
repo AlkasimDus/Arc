@@ -80,6 +80,12 @@ android {
             // Stage 9b: Robolectric needs merged manifest + resources on the JVM
             isIncludeAndroidResources = true
             all {
+                // TEMP (ARC-52 debug): print full assertion messages to the console.
+                it.testLogging { container ->
+                    container.showStandardStreams = true
+                    container.exceptionFormat =
+                        org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                }
                 // Serve Robolectric's android-all jar from ext4: reads of ~/.m2
                 // on JuiceFS FUSE stall the test worker in D-state.
                 it.systemProperty("robolectric.offline", "true")
