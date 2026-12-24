@@ -6,10 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Stage 9 regression guard for the on-device smoke finding (2026-12-16):
- * Material 3's baseline purple leaked into the bottom NavigationBar because
- * secondaryContainer / surfaceContainer were left at library defaults.
- * Brand (docs/05): orange / navy / white-grey only; navy-on-orange labels.
+ * ARC-44 / docs/design/ui.md §2 — regression guard for the Stage 9 smoke finding:
+ * Material 3's baseline purple must not leak into bottom navigation or pills.
+ * Brand dark ("Stadium Night") is the default; navy ink on Electric Orange.
  */
 class ThemeColorsTest {
 
@@ -30,38 +29,42 @@ class ThemeColorsTest {
     }
 
     @Test
-    fun lightSelectionPillIsBrandOrange() {
-        assertEquals(Color(ArcColors.ORANGE_300), LightColors.secondaryContainer)
-        assertEquals(Color(ArcColors.NAVY_900), LightColors.onSecondaryContainer)
-        // Anti-purple: orange must dominate blue (M3 baseline #E8DEF8 has blue > red).
+    fun darkSelectionPillIsBrandOrangeWithNavyInk() {
+        assertEquals(Color(0xFFFF6B00), DarkColors.primary)
+        assertEquals(Color(0xFF060D1C), DarkColors.onPrimary)
         assertTrue(
-            "secondaryContainer must be orange-dominant, not baseline purple",
-            LightColors.secondaryContainer.red > LightColors.secondaryContainer.blue,
+            "primary must be orange-dominant, not baseline purple",
+            DarkColors.primary.red > DarkColors.primary.blue,
         )
     }
 
     @Test
-    fun lightNavBarSurfaceIsNeutralGrey() {
-        assertEquals(Color(ArcColors.GREY_50), LightColors.surfaceContainer)
+    fun darkNavBarSurfaceIsDeepNavyNotPurple() {
+        assertEquals(Color(0xFF060D1C), DarkColors.background)
+        assertEquals(Color(0xFF0C1830), DarkColors.surface)
+        assertEquals(Color(0xFF132342), DarkColors.surfaceContainer)
+        assertEquals(Color(0xFF132342), DarkColors.secondaryContainer)
+        assertTrue(DarkColors.secondaryContainer.blue > DarkColors.secondaryContainer.red)
     }
 
     @Test
-    fun darkSelectionPillIsNavyWithOrangeMark() {
-        assertEquals(Color(ArcColors.NAVY_700), DarkColors.secondaryContainer)
-        assertEquals(Color(ArcColors.ORANGE_300), DarkColors.onSecondaryContainer)
-        assertEquals(Color(ArcColors.NAVY_800), DarkColors.surfaceContainer)
+    fun lightSchemeUsesContrastSafeOrangeTextVariant() {
+        assertEquals(Color(0xFFB45309), LightColors.onSecondaryContainer)
+        assertEquals(Color(0xFFB45309), LightColors.onPrimaryContainer)
+        assertEquals(Color(0xFFEDF1F7), LightColors.secondaryContainer)
+        assertEquals(Color(0xFFF5F7FA), LightColors.surfaceContainer)
     }
 
     @Test
-    fun navyLabelOnOrangePillMeetsWCAG_AA() {
-        val ratio = contrast(LightColors.onSecondaryContainer, LightColors.secondaryContainer)
-        assertTrue("navy on ORANGE_300 pill = %.2f:1, need >= 4.5:1".format(ratio), ratio >= 4.5)
+    fun navyLabelOnOrangeMeetsWCAG_AA() {
+        val ratio = contrast(DarkColors.onPrimary, DarkColors.primary)
+        assertTrue("navy on Electric Orange = %.2f:1, need >= 4.5:1".format(ratio), ratio >= 4.5)
     }
 
     @Test
     fun whiteOnOrangeStaysBanned() {
-        // docs/05 §2.6 — documents the ban (2.7:1) so nobody "fixes" it by using white.
-        val ratio = contrast(Color(ArcColors.WHITE), Color(ArcColors.ORANGE_500))
-        assertTrue("white on ORANGE_500 must remain failing: %.2f:1".format(ratio), ratio < 4.5)
+        // ui.md §8 — documents the ban (~2.86:1) so nobody "fixes" it by using white.
+        val ratio = contrast(Color(0xFFFFFFFF), Color(0xFFFF6B00))
+        assertTrue("white on Electric Orange must remain failing: %.2f:1".format(ratio), ratio < 4.5)
     }
 }

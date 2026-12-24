@@ -1,5 +1,7 @@
 package com.arc.app.feature.friendmatch.ui.matchhub
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,19 +11,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.friendmatch.ui.common.FmMessageBanner
 import com.arc.app.feature.friendmatch.ui.common.FmPrimaryButton
-import com.arc.app.feature.friendmatch.ui.common.FmSecondaryButton
 import com.arc.app.feature.friendmatch.ui.common.FmStatusChip
 import com.arc.app.feature.friendmatch.ui.common.FmStatusTone
 import com.arc.app.feature.friendmatch.ui.common.FmTopBar
 import com.arc.app.feature.friendmatch.ui.common.MatchSessionUi
 import com.arc.app.feature.friendmatch.ui.common.SessionStatusUi
+import com.arc.app.ui.components.ArcMark
+import com.arc.app.ui.theme.ArcColors
+import com.arc.app.ui.theme.ArcShape
+import com.arc.app.ui.theme.ArcType
 
 /**
  * ARC-25 — Match Hub: Rooms, Requests, Friends, My Matches, Stats and Settings
@@ -42,7 +49,11 @@ fun MatchHubContent(
     onOpenLobby: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ArcColors.Bg),
+    ) {
         FmTopBar(title = "Friend Match", onBack = onBack)
         Column(
             modifier = Modifier
@@ -51,18 +62,33 @@ fun MatchHubContent(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                "1v1 eFootball Android · Single, Bo3 and Bo5",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ArcMark()
+                Column {
+                    Text("Find a 1v1", style = ArcType.Title)
+                    Text(
+                        "1v1 eFootball Android · Single, Bo3 and Bo5",
+                        style = ArcType.BodySm,
+                        color = ArcColors.Text2,
+                    )
+                }
+            }
             if (activeSession != null && activeSession.status != SessionStatusUi.COMPLETED &&
                 activeSession.status != SessionStatusUi.CANCELED &&
                 activeSession.status != SessionStatusUi.EXPIRED
             ) {
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    shape = ArcShape.Card,
+                    colors = CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+                    border = BorderStroke(1.dp, ArcColors.Line),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Match in progress", style = MaterialTheme.typography.titleMedium)
+                        Text("Match in progress", style = ArcType.TitleSm)
                         FmStatusChip(
                             label = activeSession.status.wire.replace('_', ' ').lowercase()
                                 .replaceFirstChar { it.uppercase() },
@@ -83,12 +109,13 @@ fun MatchHubContent(
                 FmPrimaryButton(
                     text = "Create room",
                     onClick = onOpenCreateRoom,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("create_cta"),
                 )
-                FmPrimaryButton(
+                com.arc.app.ui.components.ArcButton(
                     text = "Find match",
                     onClick = onOpenRooms,
-                    modifier = Modifier.weight(1f),
+                    variant = com.arc.app.ui.components.ArcButtonVariant.SECONDARY,
+                    modifier = Modifier.weight(1f).testTag("play_button"),
                 )
             }
             if (!overlayPermissionGranted || !overlayEnabled) {
@@ -116,7 +143,7 @@ private fun NavigationTile(title: String, subtitle: String, onClick: () -> Unit)
         onClick = onClick,
         contentDescription = "Open $title",
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = ArcType.TitleSm)
+        Text(subtitle, style = ArcType.BodySm, color = ArcColors.Text2)
     }
 }

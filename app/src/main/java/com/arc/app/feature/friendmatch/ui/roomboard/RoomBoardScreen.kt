@@ -1,5 +1,8 @@
 package com.arc.app.feature.friendmatch.ui.roomboard
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -40,6 +46,11 @@ import com.arc.app.feature.friendmatch.ui.common.RoomListingCardUi
 import com.arc.app.feature.friendmatch.ui.common.SeriesFormatUi
 import com.arc.app.feature.friendmatch.ui.common.TeamTypeUi
 import com.arc.app.feature.friendmatch.ui.common.toErrorCopy
+import com.arc.app.ui.components.ArcAvatar
+import com.arc.app.ui.components.FormatChip
+import com.arc.app.ui.components.TtlProgress
+import com.arc.app.ui.theme.ArcColors
+import com.arc.app.ui.theme.ArcShape
 
 /**
  * ARC-25 — open-room board.
@@ -58,14 +69,25 @@ fun RoomBoardContent(
     onBack: () -> Unit,
     onCreateRoom: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        FmTopBar(title = "Open rooms", onBack = onBack, trailing = {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ArcColors.Bg),
+    ) {
+        FmTopBar(title = "Find a 1v1", onBack = onBack, trailing = {
             FmSecondaryButton(
-                text = "Refresh",
-                onClick = { onIntent(RoomBoardIntent.Refresh) },
-                a11yLabel = "Refresh room board",
+                text = "Create",
+                onClick = onCreateRoom,
+                a11yLabel = "Create a room",
+                modifier = Modifier.testTag("create_cta"),
             )
         })
+        Text(
+            text = "Mobile · same platform only",
+            style = MaterialTheme.typography.bodySmall,
+            color = ArcColors.Text3,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
         FmLiveAnnouncement(state.announcement)
         if (state.staleNotice) {
             FmMessageBanner(
@@ -131,19 +153,27 @@ fun RoomBoardContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterRow(
     filters: FriendMatchFilters,
     seriesEnabled: Boolean,
     onIntent: (RoomBoardIntent) -> Unit,
 ) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(text = "Format", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(text = "FORMAT", style = MaterialTheme.typography.labelSmall, color = ArcColors.Text3)
+        Spacer(Modifier.height(4.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             FmSecondaryButton(
                 text = "All formats",
                 onClick = { onIntent(RoomBoardIntent.SetFormat(null)) },
                 enabled = filters.seriesFormat != null,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.testTag("filter_chip"),
             )
             val formats = if (seriesEnabled) {
                 listOf(SeriesFormatUi.SINGLE, SeriesFormatUi.BO3, SeriesFormatUi.BO5)
@@ -156,22 +186,35 @@ private fun FilterRow(
                     onClick = { onIntent(RoomBoardIntent.SetFormat(format)) },
                     enabled = filters.seriesFormat != format,
                     a11yLabel = "Filter by ${format.wire}",
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag("filter_chip"),
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(text = "Team type", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = "TEAM TYPE", style = MaterialTheme.typography.labelSmall, color = ArcColors.Text3)
+        Spacer(Modifier.height(4.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             FmSecondaryButton(
                 text = "All teams",
                 onClick = { onIntent(RoomBoardIntent.SetTeamType(null)) },
                 enabled = filters.teamType != null,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.testTag("filter_chip"),
             )
             TeamTypeUi.entries.forEach { team ->
                 FmSecondaryButton(
                     text = team.wire.replace('_', ' '),
                     onClick = { onIntent(RoomBoardIntent.SetTeamType(team)) },
                     enabled = filters.teamType != team,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag("filter_chip"),
                 )
             }
         }
@@ -179,11 +222,12 @@ private fun FilterRow(
             TextButton(
                 onClick = { onIntent(RoomBoardIntent.ClearFilters) },
                 modifier = Modifier.heightIn(min = FmMinTouchTarget),
-            ) { Text("Clear filters") }
+            ) { Text("Clear filters", color = ArcColors.Orange) }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoomListingCard(
     room: RoomListingCardUi,
@@ -194,25 +238,37 @@ private fun RoomListingCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .testTag("board_listing_card")
             .semantics {
                 contentDescription = "Room hosted by ${room.host.displayName}, ${room.seriesFormat.wire}"
             },
+        shape = ArcShape.Card,
+        colors = CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+        border = BorderStroke(1.dp, ArcColors.Line),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                ArcAvatar(name = room.host.displayName)
                 Text(
                     text = room.host.displayName.ifBlank { "Arc player" },
                     style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
                 )
-                FmStatusChip(
-                    label = room.status.wire,
-                    tone = if (room.status == ListingStatusUi.OPEN) FmStatusTone.POSITIVE else FmStatusTone.NEUTRAL,
-                )
+                FormatChip(format = room.seriesFormat)
+            }
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                com.arc.app.ui.components.RuleTag(text = room.teamType.wire.replace('_', ' '))
+                com.arc.app.ui.components.RuleTag(text = "${room.rules.matchLengthMinutes} min")
             }
             Spacer(Modifier.height(6.dp))
             FmRulesSummary(
@@ -226,13 +282,30 @@ private fun RoomListingCard(
                 ttlSeconds = room.ttlSeconds,
                 nowMillis = nowMillis,
             )
-            FmCountdownHint(expiresAt = room.expiresAt, prefix = "Expires in", nowMillis = nowMillis)
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FmCountdownHint(expiresAt = room.expiresAt, prefix = "Expires in", nowMillis = nowMillis)
+                val seconds = com.arc.app.feature.friendmatch.ui.common.secondsUntilServerDeadline(room.expiresAt, nowMillis)
+                    ?: room.ttlSeconds?.toLong()
+                if (seconds != null) {
+                    val ttl = room.ttlSeconds?.toFloat() ?: 900f
+                    TtlProgress(progress = (seconds.toFloat() / ttl).coerceIn(0f, 1f))
+                }
+                Spacer(Modifier.weight(1f))
+                FmStatusChip(
+                    label = room.status.wire,
+                    tone = if (room.status == ListingStatusUi.OPEN) FmStatusTone.POSITIVE else FmStatusTone.NEUTRAL,
+                )
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = ArcColors.Line)
             FmPrimaryButton(
                 text = if (isJoining) "Joining…" else "Join room",
                 onClick = onJoin,
                 enabled = !isJoining && room.status == ListingStatusUi.OPEN,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("join_button"),
                 a11yLabel = "Join ${room.host.displayName}'s room",
             )
         }

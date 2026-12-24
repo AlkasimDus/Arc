@@ -19,14 +19,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,20 +36,25 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.arc.app.core.designsystem.ArcColors
 import com.arc.app.core.designsystem.ArcEmptyState
+import com.arc.app.ui.components.ArcButton
+import com.arc.app.ui.components.ArcButtonVariant
+import com.arc.app.ui.components.StatusPill
+import com.arc.app.ui.theme.ArcColors
+import com.arc.app.ui.theme.ArcShape
+import com.arc.app.ui.theme.ArcSpacing
+import com.arc.app.ui.theme.ArcTone
 
 /** Minimum accessible touch target (48 dp) shared across Friend Match UI. */
-val FmMinTouchTarget = 48.dp
+val FmMinTouchTarget = ArcSpacing.MinTouchTarget
 
-enum class FmStatusTone(val color: Long, val icon: ImageVector) {
-    POSITIVE(ArcColors.SUCCESS, Icons.Filled.Check),
-    NEGATIVE(ArcColors.ERROR, Icons.Filled.Close),
-    CAUTION(ArcColors.WARNING, Icons.Filled.Warning),
-    NEUTRAL(ArcColors.INFO, Icons.Filled.Info),
+enum class FmStatusTone(val color: Long, val icon: ImageVector, val arcTone: ArcTone) {
+    POSITIVE(ArcColors.Green.value.toLong(), Icons.Filled.Check, ArcTone.GREEN),
+    NEGATIVE(ArcColors.Red.value.toLong(), Icons.Filled.Close, ArcTone.RED),
+    CAUTION(ArcColors.Amber.value.toLong(), Icons.Filled.Warning, ArcTone.AMBER),
+    NEUTRAL(ArcColors.Cyan.value.toLong(), Icons.Filled.Info, ArcTone.CYAN),
 }
 
 /** Status is always text + symbol + color — never color-only (ARC-30 a11y). */
@@ -61,32 +64,12 @@ fun FmStatusChip(
     tone: FmStatusTone,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .background(
-                color = Color(tone.color).copy(alpha = 0.14f),
-                shape = MaterialTheme.shapes.small,
-            )
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "$label status"
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = tone.icon,
-            contentDescription = null,
-            tint = Color(tone.color),
-            modifier = Modifier.padding(0.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
+    StatusPill(
+        label = label,
+        tone = tone.arcTone,
+        icon = tone.icon,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -116,6 +99,7 @@ fun FmTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(ArcColors.Bg)
             .heightIn(min = FmMinTouchTarget)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -137,7 +121,7 @@ fun FmTopBar(
         )
         trailing?.invoke()
     }
-    HorizontalDivider()
+    HorizontalDivider(color = ArcColors.Line)
 }
 
 /** Single-line or multi-line actionable error with polite screen-reader announcement. */
@@ -172,6 +156,9 @@ fun FmMessageBanner(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = ArcShape.Card,
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+        border = androidx.compose.foundation.BorderStroke(1.dp, ArcColors.Line),
     ) {
         Row(
             modifier = Modifier
@@ -330,13 +317,14 @@ fun FmPrimaryButton(
     modifier: Modifier = Modifier,
     a11yLabel: String? = null,
 ) {
-    Button(
+    ArcButton(
+        text = text,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .heightIn(min = FmMinTouchTarget)
-            .then(if (a11yLabel != null) Modifier.semantics { contentDescription = a11yLabel } else Modifier),
-    ) { Text(text) }
+        modifier = modifier,
+        variant = ArcButtonVariant.PRIMARY,
+        a11yLabel = a11yLabel,
+    )
 }
 
 @Composable
@@ -349,13 +337,16 @@ fun FmSecondaryButton(
     maxLines: Int = Int.MAX_VALUE,
     softWrap: Boolean = true,
 ) {
-    OutlinedButton(
+    ArcButton(
+        text = text,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .heightIn(min = FmMinTouchTarget)
-            .then(if (a11yLabel != null) Modifier.semantics { contentDescription = a11yLabel } else Modifier),
-    ) { Text(text = text, maxLines = maxLines, softWrap = softWrap) }
+        modifier = modifier,
+        variant = ArcButtonVariant.SECONDARY,
+        a11yLabel = a11yLabel,
+        maxLines = maxLines,
+        softWrap = softWrap,
+    )
 }
 
 /** Clickable card row wrapper with accessible label and minimum touch height. */
@@ -372,6 +363,9 @@ fun FmClickableCard(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .heightIn(min = FmMinTouchTarget)
             .clickable(onClickLabel = contentDescription, onClick = onClick),
+        shape = ArcShape.Card,
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+        border = androidx.compose.foundation.BorderStroke(1.dp, ArcColors.Line),
     ) {
         Column(modifier = Modifier.padding(14.dp)) { content() }
     }
