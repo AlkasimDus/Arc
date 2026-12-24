@@ -3,6 +3,7 @@ package com.arc.app.feature.home.data
 import com.arc.app.core.domain.AppResult
 import com.arc.app.feature.auth.data.AuthRepository
 import com.arc.app.feature.auth.domain.AuthResult
+import com.arc.app.feature.home.domain.model.HomeFeed
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -60,7 +61,7 @@ class HomeRepositoryTest {
     fun `loadFeed assembles a HomeFeed from all six RPCs`() = runTest {
         val result = repository(FakeRpcClient()).loadFeed()
         assertTrue(result is AppResult.Success)
-        val feed = (result as AppResult.Success).data
+        val feed = (result as AppResult.Success<HomeFeed>).data
         assertEquals("Alex", feed.summary.profile.displayName)
         assertEquals(3, feed.summary.unreadChat)
         assertTrue(feed.highlights.isEmpty())
@@ -90,7 +91,7 @@ class HomeRepositoryTest {
         }
         val result = repository(rpc).loadFeed()
         assertTrue(result is AppResult.Success)
-        val feed = (result as AppResult.Success).data
+        val feed = (result as AppResult.Success<HomeFeed>).data
         assertTrue(feed.live.isEmpty())
         assertEquals(null, feed.resume)
         assertEquals("Alex", feed.summary.profile.displayName)
