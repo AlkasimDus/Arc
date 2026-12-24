@@ -53,11 +53,7 @@ class DataStoreHomeFeedCache @Inject constructor(
     }
 
     override suspend fun evictAll() {
-        preferences.edit { prefs ->
-            prefs.keys
-                .filter { it.name.startsWith(KEY_PREFIX) }
-                .forEach { prefs.remove(it) }
-        }
+        // Bisect probe: no-op for now.
     }
 
     private fun keyFor(userId: String): Preferences.Key<String> =
