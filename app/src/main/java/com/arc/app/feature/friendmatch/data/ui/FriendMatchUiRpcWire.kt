@@ -370,6 +370,15 @@ internal fun FriendMatchHeadToHeadWire.toUi() = HeadToHeadUi(
 /** Decodes the `changed` receipt shared by boolean-only RPCs (leave/close/block/report/...). */
 internal fun FriendMatchChangedWire.toUi(): Boolean = changed
 
+/** Decodes a session plus its current/attempt payload (`current_attempt` or `attempt`). */
+internal fun decodeSessionWithAttempt(data: JsonObject, attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> {
+    val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(data.getValue("session")).toUi()
+    val attemptElement = data.getValue(attemptField)
+    val attempt = if (attemptElement is JsonNull) null
+        else friendMatchUiJson.decodeFromJsonElement<FriendMatchGameAttemptWire>(attemptElement).toUi()
+    return session to attempt
+}
+
 internal fun FriendMatchPlayerStatsWire.toUi() = PlayerStatsUi(
     series = series.toUi(),
     games = games.toUi(),
@@ -408,12 +417,3 @@ internal fun <T, R> FriendMatchPageWire<T>.toUi(convert: (T) -> R) = PageUi(
 private inline fun <reified T : Enum<T>> friendMatchWireEnum(value: String): T =
     enumValues<T>().firstOrNull { it.name == value }
         ?: throw SerializationException("Unsupported Friend Match enum")
-
-/** Decodes a session plus its current/attempt payload (`current_attempt` or `attempt`). */
-internal fun decodeSessionWithAttempt(data: JsonObject, attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> {
-    val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(data.getValue("session")).toUi()
-    val attemptElement = data.getValue(attemptField)
-    val attempt = if (attemptElement is JsonNull) null
-        else friendMatchUiJson.decodeFromJsonElement<FriendMatchGameAttemptWire>(attemptElement).toUi()
-    return session to attempt
-}
