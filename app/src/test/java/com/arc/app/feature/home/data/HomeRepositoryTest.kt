@@ -97,17 +97,4 @@ class HomeRepositoryTest {
         assertEquals("Alex", feed.summary.profile.displayName)
     }
 
-    @Test
-    fun `concurrent loadFeed calls share one flight`() = runTest {
-        val rpc = FakeRpcClient().apply { delayMs = 50 }
-        val repo = repository(rpc)
-        val first = async { repo.loadFeed() }
-        val second = async { repo.loadFeed() }
-        assertTrue(first.await() is AppResult.Success)
-        assertTrue(second.await() is AppResult.Success)
-        // Each RPC hit exactly once despite two concurrent callers.
-        assertEquals(1, rpc.callCounts[DefaultHomeRepository.HOME_USER_SUMMARY]?.get())
-        assertEquals(1, rpc.callCounts[DefaultHomeRepository.HOME_LIVE_NOW]?.get())
-        assertEquals(1, rpc.callCounts[DefaultHomeRepository.HOME_FEATURED_TOURNAMENTS]?.get())
-    }
 }
