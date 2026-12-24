@@ -33,20 +33,8 @@ class DefaultHomeRepository @Inject constructor(
     private val auth: AuthRepository,
 ) : HomeRepository {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val flightMutex = Mutex()
-    private var inFlight: Deferred<AppResult<HomeFeed>>? = null
-
-    override suspend fun loadFeed(forceRefresh: Boolean): AppResult<HomeFeed> {
-        val deferred = flightMutex.withLock {
-            inFlight?.takeIf { !it.isCompleted }
-                ?: scope.async { fetchAll() }.also { inFlight = it }
-        }
-        deferred.invokeOnCompletion {
-            if (inFlight === deferred) inFlight = null
-        }
-        return deferred.await()
-    }
+    override suspend fun loadFeed(forceRefresh: Boolean): AppResult<HomeFeed> =
+        fetchAll()
 
     private suspend fun fetchAll(): AppResult<HomeFeed> {
         val callerId = currentUserId()
