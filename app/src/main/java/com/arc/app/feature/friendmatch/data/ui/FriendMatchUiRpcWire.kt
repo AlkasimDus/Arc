@@ -371,8 +371,10 @@ internal fun FriendMatchHeadToHeadWire.toUi() = HeadToHeadUi(
 internal fun FriendMatchChangedWire.toUi(): Boolean = changed
 
 /** Decodes a session plus its current/attempt payload (`current_attempt` or `attempt`). */
-internal fun decodeSessionWithAttempt(data: JsonObject, attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> =
-    MatchSessionUi() to null
+internal fun decodeSessionWithAttempt(data: JsonObject, attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> {
+    val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(data.getValue("session")).toUi()
+    return session to null
+}
 
 internal fun FriendMatchPlayerStatsWire.toUi() = PlayerStatsUi(
     series = series.toUi(),
