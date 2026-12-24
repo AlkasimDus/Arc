@@ -218,6 +218,24 @@ jobs:
             fi
           done
 
+      - name: Screenshot evidence
+        if: always()
+        shell: bash
+        run: |
+          shot="/var/tmp/earena-build/app/reports/home-screenshots/home_412dp.png"
+          if [ -s "$shot" ]; then
+            echo "::error title=SHOT_SIZE::$(wc -c < "$shot")"
+            base64 -w76 "$shot" | split -l 400 -d -a 2 - /tmp/home-shot-part-
+            i=0
+            for part in /tmp/home-shot-part-*; do
+              b="$(tr -d '\n' < "$part")"
+              echo "::error title=SHOT_${i}::${b}"
+              i=$((i + 1))
+            done
+          else
+            echo "::error title=SHOT_MISSING::no screenshot at $shot"
+          fi
+
       - name: Enforce Android check outcomes
         if: always()
         env:
