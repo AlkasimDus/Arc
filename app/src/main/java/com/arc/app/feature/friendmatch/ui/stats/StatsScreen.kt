@@ -101,7 +101,10 @@ fun StatsContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                     contentDescription = "Stats view",
                 )
-                val record = if (view == StatsView.SERIES) stats.series else stats.games
+                val wins = if (view == StatsView.SERIES) stats.series.wins else stats.games.wins
+                val draws = if (view == StatsView.SERIES) stats.series.draws else stats.games.draws
+                val losses = if (view == StatsView.SERIES) stats.series.losses else stats.games.losses
+                val winRate = if (view == StatsView.SERIES) stats.series.winRate else stats.games.winRate
                 val recordTitle = if (view == StatsView.SERIES) "SERIES RECORD" else "GAMES RECORD"
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -115,8 +118,8 @@ fun StatsContent(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         StatRing(
-                            percent = (record.winRate ?: 0.0).toFloat(),
-                            centerLabel = formatWinRate(record.winRate),
+                            percent = (winRate ?: 0.0).toFloat(),
+                            centerLabel = formatWinRate(winRate),
                         )
                         Column(
                             modifier = Modifier.weight(1f),
@@ -124,14 +127,14 @@ fun StatsContent(
                         ) {
                             Text(recordTitle, style = ArcType.Overline)
                             Text(
-                                "${record.wins}W · ${record.draws}D · ${record.losses}L",
+                                "${wins}W · ${draws}D · ${losses}L",
                                 style = ArcType.TitleSm,
                             )
-                            Text("Win rate ${formatWinRate(record.winRate)}", style = ArcType.BodySm)
+                            Text("Win rate ${formatWinRate(winRate)}", style = ArcType.BodySm)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                RecordPill('W', record.wins)
-                                RecordPill('D', record.draws)
-                                RecordPill('L', record.losses)
+                                RecordPill('W', wins)
+                                RecordPill('D', draws)
+                                RecordPill('L', losses)
                             }
                         }
                     }
