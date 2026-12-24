@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,7 +36,7 @@ class HomeScreenTest {
     val compose = createComposeRule()
 
     private fun clickTag(tag: String) {
-        compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onAllNodesWithTag(tag)[0].performSemanticsAction(SemanticsActions.OnClick)
     }
 
     @Test
