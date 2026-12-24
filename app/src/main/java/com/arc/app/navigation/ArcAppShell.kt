@@ -42,7 +42,8 @@ import com.arc.app.feature.friendmatch.overlay.onboarding.gameStoreIntent
 import com.arc.app.feature.friendmatch.overlay.onboarding.overlaySettingsIntent
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchUiController
 import com.arc.app.feature.friendmatch.ui.common.rememberFriendMatchUiController
-import com.arc.app.feature.home.HomeScreen
+import com.arc.app.feature.home.ui.HomeCallbacks
+import com.arc.app.feature.home.ui.HomeScreen
 import com.arc.app.feature.profile.ProfileScreen
 import com.arc.app.feature.championleague.ChampionLeagueScreen
 import com.arc.app.feature.tournaments.TournamentBracketScreen
@@ -65,7 +66,7 @@ import com.arc.app.ui.theme.ArcSpacing
 @Composable
 fun ArcAppShell(
     homeContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
-        HomeScreen(onNavigate = onNavigate)
+        HomeScreen(callbacks = HomeCallbacks(onNavigate = onNavigate))
     },
     tournamentsContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
         TournamentsScreen(onNavigate = onNavigate)
@@ -182,7 +183,7 @@ fun ArcAppShell(
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(TopLevelDestination.Home.route) {
-                homeContent { route -> navController.navigate(route) }
+                homeContent(onNavigate = { route -> navController.navigate(route) })
             }
             composable(TopLevelDestination.Tournaments.route) {
                 tournamentsContent { route -> navController.navigate(route) }
