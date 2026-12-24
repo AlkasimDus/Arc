@@ -5,6 +5,8 @@ import com.arc.app.feature.auth.data.AuthRepository
 import com.arc.app.feature.auth.domain.AuthResult
 import com.arc.app.feature.home.domain.model.HomeFeed
 import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -22,7 +24,7 @@ class HomeRepositoryTest {
 
         override suspend fun rpc(function: String): HomeRpcResult {
             callCounts.computeIfAbsent(function) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
-            if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
+            if (delayMs > 0) delay(delayMs)
             return overrides[function] ?: HomeRpcResult.Success(
                 when (function) {
                     DefaultHomeRepository.HOME_USER_SUMMARY ->
@@ -94,8 +96,8 @@ class HomeRepositoryTest {
     fun `concurrent loadFeed calls share one flight`() = runTest {
         val rpc = FakeRpcClient().apply { delayMs = 50 }
         val repo = repository(rpc)
-        val first = kotlinx.coroutines.async { repo.loadFeed() }
-        val second = kotlinx.coroutines.async { repo.loadFeed() }
+        val first = async { repo.loadFeed() }
+        val second = async { repo.loadFeed() }
         assertTrue(first.await() is AppResult.Success)
         assertTrue(second.await() is AppResult.Success)
         // Each RPC hit exactly once despite two concurrent callers.
