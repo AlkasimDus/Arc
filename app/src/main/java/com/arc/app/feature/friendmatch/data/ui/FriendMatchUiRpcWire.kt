@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 
 /** Wire DTOs for the Friend Match RPC envelope and the frozen §3 response shapes. */
 internal val friendMatchUiJson = Json { ignoreUnknownKeys = true }
@@ -373,7 +374,10 @@ internal fun FriendMatchChangedWire.toUi(): Boolean = changed
 /** Decodes a session plus its current/attempt payload (`current_attempt` or `attempt`). */
 internal fun decodeSessionWithAttempt(data: JsonObject, attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> {
     val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(data.getValue("session")).toUi()
-    return session to null
+    val attemptElement = data.getValue(attemptField)
+    val attempt = if (attemptElement is JsonNull) null
+        else friendMatchUiJson.decodeFromJsonElement<FriendMatchGameAttemptWire>(attemptElement).toUi()
+    return session to attempt
 }
 
 internal fun FriendMatchPlayerStatsWire.toUi() = PlayerStatsUi(
