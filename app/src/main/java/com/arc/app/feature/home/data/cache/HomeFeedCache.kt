@@ -34,15 +34,14 @@ class DataStoreHomeFeedCache @Inject constructor(
     }
 
     override suspend fun read(userId: String): HomeFeed? {
+        // Bisect probe: presence check only, no deserialization yet.
         val stored = preferences.data.first()[keyFor(userId)] as? String ?: return null
-        return runCatching {
-            json.decodeFromString(HomeFeed.serializer(), stored)
-        }.getOrNull()
+        return if (stored.isBlank()) null else null
     }
 
     override suspend fun write(userId: String, feed: HomeFeed) {
         preferences.edit { prefs ->
-            prefs[keyFor(userId)] = json.encodeToString(HomeFeed.serializer(), feed)
+            prefs[keyFor(userId)] = "present"
         }
     }
 
