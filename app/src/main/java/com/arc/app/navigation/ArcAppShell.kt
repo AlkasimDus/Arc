@@ -42,7 +42,8 @@ import com.arc.app.feature.friendmatch.overlay.onboarding.gameStoreIntent
 import com.arc.app.feature.friendmatch.overlay.onboarding.overlaySettingsIntent
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchUiController
 import com.arc.app.feature.friendmatch.ui.common.rememberFriendMatchUiController
-import com.arc.app.feature.home.HomeScreen
+import com.arc.app.feature.home.ui.HomeCallbacks
+import com.arc.app.feature.home.ui.HomeScreen
 import com.arc.app.feature.profile.ProfileScreen
 import com.arc.app.feature.championleague.ChampionLeagueScreen
 import com.arc.app.feature.tournaments.TournamentBracketScreen
@@ -64,6 +65,9 @@ import com.arc.app.ui.theme.ArcSpacing
  */
 @Composable
 fun ArcAppShell(
+    homeContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
+        HomeScreen(callbacks = HomeCallbacks(onNavigate = onNavigate))
+    },
     tournamentsContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
         TournamentsScreen(onNavigate = onNavigate)
     },
@@ -124,7 +128,7 @@ fun ArcAppShell(
         bottomBar = {
             val onTopLevel = currentDestination?.hierarchy
                 ?.any { dest -> topLevelDestinations.any { it.route == dest.route } } == true
-            if (onTopLevel) {
+            if (onTopLevel && currentDestination?.route != TopLevelDestination.Home.route) {
                 NavigationBar(
                     modifier = Modifier.height(ArcSpacing.BottomNavHeight),
                     containerColor = ArcColors.Surface1,
@@ -178,7 +182,9 @@ fun ArcAppShell(
             startDestination = TopLevelDestination.Home.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(TopLevelDestination.Home.route) { HomeScreen() }
+            composable(TopLevelDestination.Home.route) {
+                homeContent { route -> navController.navigate(route) }
+            }
             composable(TopLevelDestination.Tournaments.route) {
                 tournamentsContent { route -> navController.navigate(route) }
             }
