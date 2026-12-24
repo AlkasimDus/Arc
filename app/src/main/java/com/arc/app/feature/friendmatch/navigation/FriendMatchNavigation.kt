@@ -52,10 +52,12 @@ fun FriendMatchRouteScreen(
 ) {
     val ui by controller.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(ui.rooms.joinedSessionId) {
-        val sessionId = ui.rooms.joinedSessionId ?: return@LaunchedEffect
-        onNavigate(FriendMatchRoutes.lobby(sessionId))
-        controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.ConsumeJoinSuccess))
+    val joinedSessionId = ui.rooms.joinedSessionId
+    LaunchedEffect(joinedSessionId) {
+        joinedSessionId?.let { sessionId ->
+            onNavigate(FriendMatchRoutes.lobby(sessionId))
+            controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.ConsumeJoinSuccess))
+        }
     }
 
     ProvideFriendMatchAccessibility {

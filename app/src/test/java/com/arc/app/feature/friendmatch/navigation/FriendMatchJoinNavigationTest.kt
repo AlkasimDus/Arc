@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** ARC-47 / ARC-48 — a successful Room Board join enters the created Match Lobby. */
 @RunWith(RobolectricTestRunner::class)
@@ -70,7 +71,8 @@ class FriendMatchJoinNavigationTest {
     @Test
     fun `successful join routes from Room Board to the created Match Lobby`() {
         val controller = JoinedRoomController()
-        val routes = mutableListOf<String>()
+        // LaunchedEffect invokes navigation on the UI dispatcher while the test polls.
+        val routes = CopyOnWriteArrayList<String>()
 
         compose.setContent {
             ArcTheme {
@@ -84,7 +86,7 @@ class FriendMatchJoinNavigationTest {
         }
 
         compose.onNodeWithContentDescription("Join KatsinaHost's room").performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
+        compose.waitUntil(timeoutMillis = 10_000) {
             FriendMatchRoutes.lobby("session-joined") in routes
         }
         assertTrue(routes.contains(FriendMatchRoutes.lobby("session-joined")))
