@@ -1,15 +1,12 @@
 package com.arc.app.feature.friendmatch.data.ui
 
-import com.arc.app.feature.friendmatch.ui.common.FriendCardUi
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchErrorCode
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchFailure
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchGatewayResult
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchRequest
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchRpcError
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchTransportError
-import com.arc.app.feature.friendmatch.ui.common.FriendRequestCardUi
 import com.arc.app.feature.friendmatch.ui.common.MatchRulesUi
-import com.arc.app.feature.friendmatch.ui.common.PageUi
 import com.arc.app.feature.friendmatch.ui.requests.MatchRequestDraft
 import com.arc.app.feature.friendmatch.ui.createroom.CreateListingInput
 import io.github.jan.supabase.SupabaseClient
@@ -43,13 +40,6 @@ class SupabaseFriendMatchUiGateway @Inject constructor(
 ) : com.arc.app.feature.friendmatch.ui.common.FriendMatchUiGateway {
 
     override suspend fun <T> call(request: FriendMatchRequest<T>): FriendMatchGatewayResult<T> {
-        // Listing friends and incoming friend requests is one UI operation backed
-        // by two RPCs (`fm_list_friends` + `fm_list_friend_requests`); every
-        // other request maps to exactly one RPC.
-        if (request is FriendMatchRequest.ListFriendsAndRequests) {
-            @Suppress("UNCHECKED_CAST")
-            return callFriendsAndRequests(request) as FriendMatchGatewayResult<T>
-        }
         val rpc = friendMatchRpcCallFor(request)
             ?: return FriendMatchGatewayResult.Failure(
                 FriendMatchFailure.Transport(FriendMatchTransportError.Offline),
@@ -59,64 +49,18 @@ class SupabaseFriendMatchUiGateway @Inject constructor(
                 FriendMatchFailure.Transport(FriendMatchTransportError.Auth(HTTP_UNAUTHORIZED)),
             )
         }
-        return when (val body = rpcBody(rpc)) {
-            is FriendMatchGatewayResult.Failure -> body
-            is FriendMatchGatewayResult.Success -> {
-                @Suppress("UNCHECKED_CAST")
-                when (val result = decodeFriendMatchRpcResponse(request, body.value)) {
-                    is FriendMatchGatewayResult.Success<*> ->
-                        FriendMatchGatewayResult.Success(result.value as T)
-                    is FriendMatchGatewayResult.Failure -> result
-                }
-            }
-        }
-    }
 
-    private suspend fun callFriendsAndRequests(
-        request: FriendMatchRequest.ListFriendsAndRequests,
-    ): FriendMatchGatewayResult<Pair<PageUi<FriendCardUi>, PageUi<FriendRequestCardUi>>> {
-        if (supabase.auth.currentUserOrNull() == null) {
-            return FriendMatchGatewayResult.Failure(
-                FriendMatchFailure.Transport(FriendMatchTransportError.Auth(HTTP_UNAUTHORIZED)),
-            )
-        }
-        val cursorParameters = buildJsonObject {
-            put("p_cursor", request.cursor)
-            put("p_limit", request.limit.toInt())
-        }
-        val friendsBody = when (
-            val result = rpcBody(FriendMatchRpcCall("fm_list_friends", cursorParameters))
-        ) {
-            is FriendMatchGatewayResult.Failure -> return result
-            is FriendMatchGatewayResult.Success -> result.value
-        }
-        val requestsBody = when (
-            val result = rpcBody(FriendMatchRpcCall("fm_list_friend_requests", cursorParameters))
-        ) {
-            is FriendMatchGatewayResult.Failure -> return result
-            is FriendMatchGatewayResult.Success -> result.value
-        }
-        val friends = when (val decoded = decodeFriendMatchFriendsPage(friendsBody)) {
-            is FriendMatchGatewayResult.Failure -> return decoded
-            is FriendMatchGatewayResult.Success -> decoded.value
-        }
-        val friendRequests = when (
-            val decoded = decodeFriendMatchFriendRequestsPage(requestsBody)
-        ) {
-            is FriendMatchGatewayResult.Failure -> return decoded
-            is FriendMatchGatewayResult.Success -> decoded.value
-        }
-        return FriendMatchGatewayResult.Success(friends to friendRequests)
-    }
-
-    /** Single PostgREST invocation with the shared error mapping; returns the raw body. */
-    private suspend fun rpcBody(call: FriendMatchRpcCall): FriendMatchGatewayResult<String> =
-        try {
+        return try {
             val response = supabase.postgrest.rpc(
-                function = call.function,
-                parameters = call.parameters,
+                function = rpc.function,
+                parameters = rpc.parameters,
             )
-            FriendMatchGatewayResult.Success(response.data)
+            @Suppress("UNCHECKED_CAST")
+            when (val result = decodeFriendMatchRpcResponse(request, response.data)) {
+                is FriendMatchGatewayResult.Success<*> ->
+                    FriendMatchGatewayResult.Success(result.value as T)
+                is FriendMatchGatewayResult.Failure -> result
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: RestException) {
@@ -137,15 +81,14 @@ class SupabaseFriendMatchUiGateway @Inject constructor(
                 FriendMatchFailure.Transport(FriendMatchTransportError.Serialization),
             )
         }
+    }
 }
 
 /**
- * Maps typed requests to the frozen `fm_*` RPC names (§4). In particular, the
- * deployed contract names are `fm_list_rooms` and `fm_get_my_history` (not
- * the unimplemented aliases `fm_list_listings` and `fm_list_match_history`).
- * The friend-listing RPCs (`fm_list_friends`, `fm_list_friend_requests`)
- * come from the same §4 signature table; the composite `ListFriendsAndRequests`
- * request is handled separately by `callFriendsAndRequests`.
+ * Maps typed requests to RPCs present in the checked-in Friend Match
+ * migrations. In particular, the deployed contract names are `fm_list_rooms`
+ * and `fm_get_my_history` (not the unimplemented aliases `fm_list_listings`
+ * and `fm_list_match_history`).
  */
 internal fun friendMatchRpcCallFor(request: FriendMatchRequest<*>): FriendMatchRpcCall? = when (request) {
     is FriendMatchRequest.ListRooms -> FriendMatchRpcCall(
@@ -214,188 +157,7 @@ internal fun friendMatchRpcCallFor(request: FriendMatchRequest<*>): FriendMatchR
         function = "fm_get_my_stats",
         parameters = buildJsonObject { },
     )
-    is FriendMatchRequest.GetSession -> FriendMatchRpcCall(
-        function = "fm_get_session",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-        },
-    )
-    is FriendMatchRequest.SetReady -> FriendMatchRpcCall(
-        function = "fm_set_ready",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_ready", request.ready)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.SetJoinMethod -> FriendMatchRpcCall(
-        function = "fm_set_join_method",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_join_method", request.method.wire)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.SetGameCode -> FriendMatchRpcCall(
-        function = "fm_set_game_code",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_game_no", request.gameNo.toInt())
-            put("p_code", request.code)
-            put("p_password", request.password)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.GetGameCode -> FriendMatchRpcCall(
-        function = "fm_get_game_code",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_game_no", request.gameNo.toInt())
-            put("p_reveal_attempt_id", request.revealAttemptId)
-        },
-    )
-    is FriendMatchRequest.MarkInRoom -> FriendMatchRpcCall(
-        function = "fm_mark_in_room",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.StartGame -> FriendMatchRpcCall(
-        function = "fm_start_game",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_game_no", request.gameNo.toInt())
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.SendInGameReminder -> FriendMatchRpcCall(
-        function = "fm_send_in_game_reminder",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.RemoveParticipant -> FriendMatchRpcCall(
-        function = "fm_remove_participant",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_user_id", request.userId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.LeaveSession -> FriendMatchRpcCall(
-        function = "fm_leave_session",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.CloseSession -> FriendMatchRpcCall(
-        function = "fm_close_session",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.SubmitResult -> FriendMatchRpcCall(
-        function = "fm_submit_result",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_game_no", request.gameNo.toInt())
-            put("p_host_score", request.hostScore.toInt())
-            put("p_joiner_score", request.joinerScore.toInt())
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.ConfirmResult -> FriendMatchRpcCall(
-        function = "fm_confirm_result",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_game_no", request.gameNo.toInt())
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.DisputeResult -> FriendMatchRpcCall(
-        function = "fm_dispute_result",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_game_no", request.gameNo.toInt())
-            put("p_reason", request.reason)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.StartNextGame -> FriendMatchRpcCall(
-        function = "fm_start_next_game",
-        parameters = buildJsonObject {
-            put("p_session_id", request.sessionId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.GetHeadToHead -> FriendMatchRpcCall(
-        function = "fm_get_head_to_head",
-        parameters = buildJsonObject {
-            put("p_opponent_id", request.opponentId)
-            put("p_cursor", request.cursor)
-            put("p_limit", request.limit.toInt())
-        },
-    )
-    is FriendMatchRequest.SendFriendRequest -> FriendMatchRpcCall(
-        function = "fm_send_friend_request",
-        parameters = buildJsonObject {
-            put("p_recipient_id", request.recipientId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.CancelFriendRequest -> FriendMatchRpcCall(
-        function = "fm_cancel_friend_request",
-        parameters = buildJsonObject {
-            put("p_request_id", request.requestId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.RespondFriendRequest -> FriendMatchRpcCall(
-        function = "fm_respond_friend_request",
-        parameters = buildJsonObject {
-            put("p_request_id", request.requestId)
-            put("p_accept", request.accept)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.RemoveFriend -> FriendMatchRpcCall(
-        function = "fm_remove_friend",
-        parameters = buildJsonObject {
-            put("p_user_id", request.userId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.BlockUser -> FriendMatchRpcCall(
-        function = "fm_block_user",
-        parameters = buildJsonObject {
-            put("p_user_id", request.userId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.UnblockUser -> FriendMatchRpcCall(
-        function = "fm_unblock_user",
-        parameters = buildJsonObject {
-            put("p_user_id", request.userId)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    is FriendMatchRequest.ReportUser -> FriendMatchRpcCall(
-        function = "fm_report_user",
-        parameters = buildJsonObject {
-            put("p_user_id", request.userId)
-            put("p_category", request.category.wire)
-            put("p_session_id", request.sessionId)
-            put("p_detail", request.detail)
-            put("p_idempotency_key", request.idempotencyKey)
-        },
-    )
-    // ListFriendsAndRequests is a composite of two RPCs handled by
-    // `callFriendsAndRequests`, never a single call.
-    is FriendMatchRequest.ListFriendsAndRequests -> null
+    else -> null
 }
 
 private fun CreateListingInput.toRpcParameters(): JsonObject = buildJsonObject {
@@ -433,28 +195,7 @@ private fun MatchRulesUi.toRpcJson() = buildJsonObject {
 internal fun decodeFriendMatchRpcResponse(
     request: FriendMatchRequest<*>,
     body: String,
-): FriendMatchGatewayResult<Any?> = decodeFriendMatchEnvelope(body) { data ->
-    decodeFriendMatchPayload(request, data)
-}
-
-/** Decodes an `fm_list_friends` body into a friend page. */
-internal fun decodeFriendMatchFriendsPage(
-    body: String,
-): FriendMatchGatewayResult<PageUi<FriendCardUi>> = decodeFriendMatchEnvelope(body) { data ->
-    decodePage<FriendMatchFriendWire>(data).toUi(FriendMatchFriendWire::toUi)
-}
-
-/** Decodes an `fm_list_friend_requests` body into a friend-request page. */
-internal fun decodeFriendMatchFriendRequestsPage(
-    body: String,
-): FriendMatchGatewayResult<PageUi<FriendRequestCardUi>> = decodeFriendMatchEnvelope(body) { data ->
-    decodePage<FriendMatchFriendRequestWire>(data).toUi(FriendMatchFriendRequestWire::toUi)
-}
-
-private inline fun <T> decodeFriendMatchEnvelope(
-    body: String,
-    decodeData: (JsonObject) -> T,
-): FriendMatchGatewayResult<T> = try {
+): FriendMatchGatewayResult<Any?> = try {
     val envelope = friendMatchUiJson.decodeFromString<FriendMatchRpcEnvelopeWire>(body)
     if (!envelope.ok) {
         val error = envelope.error ?: throw SerializationException("Friend Match error without details")
@@ -472,7 +213,7 @@ private inline fun <T> decodeFriendMatchEnvelope(
         )
     } else {
         val data = envelope.data ?: throw SerializationException("Friend Match success without data")
-        FriendMatchGatewayResult.Success(decodeData(data))
+        FriendMatchGatewayResult.Success(decodeFriendMatchPayload(request, data))
     }
 } catch (_: Exception) {
     FriendMatchGatewayResult.Failure(
@@ -488,37 +229,9 @@ private fun decodeFriendMatchPayload(request: FriendMatchRequest<*>, data: JsonO
     is FriendMatchRequest.CreateRequest,
     is FriendMatchRequest.CancelRequest -> decodeField<FriendMatchRequestWire>(data, "request").toUi()
     is FriendMatchRequest.AcceptRequest -> decodeField<FriendMatchSessionWire>(data, "session").toUi()
-    is FriendMatchRequest.GetSession,
-    is FriendMatchRequest.SetReady,
-    is FriendMatchRequest.SetJoinMethod,
-    is FriendMatchRequest.MarkInRoom,
-    is FriendMatchRequest.StartGame,
-    is FriendMatchRequest.StartNextGame -> data.decodeSessionWithAttempt("current_attempt")
-    is FriendMatchRequest.SetGameCode -> decodeField<FriendMatchSessionWire>(data, "session").toUi()
-    is FriendMatchRequest.GetGameCode -> decodeField<FriendMatchGameCodeWire>(data).toUi()
-    is FriendMatchRequest.SubmitResult,
-    is FriendMatchRequest.ConfirmResult,
-    is FriendMatchRequest.DisputeResult -> data.decodeSessionWithAttempt("attempt")
-    is FriendMatchRequest.SendInGameReminder,
-    is FriendMatchRequest.RemoveParticipant,
-    is FriendMatchRequest.LeaveSession,
-    is FriendMatchRequest.CloseSession,
-    is FriendMatchRequest.RemoveFriend,
-    is FriendMatchRequest.BlockUser,
-    is FriendMatchRequest.UnblockUser,
-    is FriendMatchRequest.ReportUser -> decodeField<FriendMatchChangedWire>(data).toUi()
     is FriendMatchRequest.GetMyHistory -> decodePage<FriendMatchHistoryItemWire>(data).toUi(FriendMatchHistoryItemWire::toUi)
     FriendMatchRequest.GetMyStats -> decodeField<FriendMatchPlayerStatsWire>(data).toUi()
-    is FriendMatchRequest.GetHeadToHead -> decodeField<FriendMatchHeadToHeadWire>(data).toUi()
-    is FriendMatchRequest.SendFriendRequest,
-    is FriendMatchRequest.CancelFriendRequest,
-    is FriendMatchRequest.RespondFriendRequest ->
-        // Friend-request mutations return a FriendRequestCard, except an
-        // accepted respond which may return the resulting FriendCard.
-        if ("request_id" in data) decodeField<FriendMatchFriendRequestWire>(data).toUi()
-        else decodeField<FriendMatchFriendWire>(data).toUi()
-    is FriendMatchRequest.ListFriendsAndRequests ->
-        throw SerializationException("Composite friends request has no single-RPC payload")
+    else -> throw SerializationException("No Friend Match UI DTO for this RPC")
 }
 
 private inline fun <reified T> decodePage(data: JsonObject): FriendMatchPageWire<T> =
