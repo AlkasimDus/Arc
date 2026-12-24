@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.DisposableEffect
 import com.arc.app.core.config.FriendMatchFlags
 import com.arc.app.core.config.FriendMatchFlagsProvider
@@ -65,11 +66,12 @@ class MatchOverlayServiceTest {
     private val flags = object : FriendMatchFlagsProvider {
         override val flags = MutableStateFlow(FriendMatchFlags(overlayEnabled = true, overlayKillSwitch = false))
     }
+    private val clock = ServerClock(monotonicMs = { SystemClock.uptimeMillis() }, deviceWallMs = 0L)
     private val repository = SharedSessionRepository(
         gateway = gateway,
         realtime = realtime,
         vault = vault,
-        clock = ServerClock(monotonicMs = { 0L }, deviceWallMs = 0L),
+        clock = clock,
         scope = scope,
         identity = MutableStateFlow(HOST_ID),
         recovery = emptyFlow(),
@@ -115,6 +117,15 @@ class MatchOverlayServiceTest {
 
     private fun leaveArc() = foreground.onActivityStopped(arc).also { idle() }
 
+    private fun end() = serverSays(SessionStatus.COMPLETED)
+
+    private fun serverSays(status: SessionStatus) {
+        val updatedAt = gateway.server.updatedAtMicros + 1
+        gateway.server = session(status = status, updatedAt = updatedAt)
+        realtime.emit(updatedAt)
+        idle()
+    }
+
     private fun starter() = OverlayServiceStarter(app, repository, flags, foreground)
 
     private fun openInArc() = scope.launch { repository.observe(SESSION_ID).collect {} }.also { idle() }
@@ -153,13 +164,24 @@ class MatchOverlayServiceTest {
     }
 
     @Test
-    fun `it stops itself when the session ends`() {
+    fun `it shows how the match ended for a minute and stops itself`() {
         val service = service()
         service.start()
         leaveArc()
-        gateway.server = session(status = SessionStatus.COMPLETED, updatedAt = 2)
-        realtime.emit(updatedAt = 2)
-        idle()
+        end()
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertEquals(1, visibleContents)
+        idle(seconds = 60)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertEquals(0, visibleContents)
+        service.onDestroy()
+    }
+
+    @Test
+    fun `it stops itself at once when the match ends inside Arc`() {
+        val service = service()
+        service.start()
+        end()
         assertTrue(shadowOf(service).isStoppedBySelf)
         assertEquals(0, visibleContents)
         service.onDestroy()
@@ -187,11 +209,23 @@ class MatchOverlayServiceTest {
     }
 
     @Test
-    fun `the default content renders and keeps its opponent inside the window`() {
-        val service = service(OverlayContentModule.provideOverlayContent())
+    fun `the real overlay follows a match from the ready check to its end`() {
+        val service = service(OverlayContentModule.provideOverlayContent(repository, vault, clock))
         service.start()
         leaveArc()
-        assertFalse(shadowOf(service).isStoppedBySelf)
+        for (status in listOf(
+            SessionStatus.CODE_EXCHANGE,
+            SessionStatus.IN_GAME,
+            SessionStatus.RESULT_PENDING,
+            SessionStatus.NEXT_GAME_READY,
+            SessionStatus.COMPLETED,
+        )) {
+            serverSays(status)
+            idle(seconds = 2)
+            assertFalse("$status", shadowOf(service).isStoppedBySelf)
+        }
+        idle(seconds = 60)
+        assertTrue(shadowOf(service).isStoppedBySelf)
         service.onDestroy()
     }
 

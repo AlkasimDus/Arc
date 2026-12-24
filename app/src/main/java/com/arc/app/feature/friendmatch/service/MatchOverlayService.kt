@@ -18,10 +18,10 @@ import androidx.core.content.ContextCompat
 import com.arc.app.MainActivity
 import com.arc.app.R
 import com.arc.app.core.config.FriendMatchFlagsProvider
-import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.core.lifecycle.AppForegroundMonitor
 import com.arc.app.feature.friendmatch.data.session.FriendMatchSessionRepository
 import com.arc.app.feature.friendmatch.data.session.GameCodeVault
+import com.arc.app.feature.friendmatch.overlay.ui.OverlayTheme
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -80,9 +80,10 @@ class MatchOverlayService : Service() {
         closeOverlay()
         sessionId = id
         lateinit var controller: OverlaySessionController
+        lateinit var controls: OverlayControls
         val window = SecureOverlayWindow(this, OverlayPositionStore(this)) { context ->
             composeOverlayView(context) {
-                ArcTheme { content.Content(controller.state, Controls(controller)) }
+                OverlayTheme { content.Content(controller.state, controls) }
             }
         }
         controller = OverlaySessionController(
@@ -94,6 +95,7 @@ class MatchOverlayService : Service() {
             isArcInForeground = foreground.isForeground,
             window = window,
         )
+        controls = Controls(controller)
         this.window = window
         job = scope.launch {
             controller.run()
@@ -125,6 +127,11 @@ class MatchOverlayService : Service() {
     private inner class Controls(private val controller: OverlaySessionController) : OverlayControls {
         override fun startDrag() {
             window?.startDrag()
+            controller.onUserInteraction()
+        }
+
+        override fun setExpanded(expanded: Boolean) {
+            window?.setExpanded(expanded)
             controller.onUserInteraction()
         }
 

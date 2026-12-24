@@ -37,6 +37,10 @@ enum class OverlayStopReason {
 /**
  * Decides when the overlay is visible and when its service must stop. It holds no Android types,
  * so every path can be tested without a device.
+ *
+ * A finished match closes at once, except in front of a player who is in the game: they first get to
+ * see how it ended, for [endingTimeoutMs] at most. By then the repository has already dropped the
+ * code, the subscription and every timer, so all that remains is a score.
  */
 class OverlaySessionController(
     private val sessionId: String,
@@ -47,6 +51,7 @@ class OverlaySessionController(
     private val isArcInForeground: StateFlow<Boolean>,
     private val window: OverlayWindow,
     private val idleTimeoutMs: Long = IDLE_TIMEOUT_MS,
+    private val endingTimeoutMs: Long = ENDING_TIMEOUT_MS,
     private val sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     private val _state = MutableStateFlow<SharedSessionState?>(null)
@@ -67,7 +72,13 @@ class OverlaySessionController(
             launch {
                 repository.observe(sessionId).collect {
                     _state.value = it
-                    if (it.isFinished) isOver.value = true
+                    if (it.accessLost) isOver.value = true
+                    if (it.hasEnding) {
+                        launch {
+                            delay(endingTimeoutMs)
+                            isOver.value = true
+                        }
+                    }
                 }
                 // The flow only completes on logout or when another session took over.
                 isOver.value = true
@@ -96,8 +107,18 @@ class OverlaySessionController(
         if (isOver) return Decision.Stop(OverlayStopReason.SESSION_OVER)
         // Before the first snapshot the session is only assumed; keep running, show nothing.
         return when (overlayGate(flags, canDrawOverlays, hasActiveSession = true, sdkInt)) {
-            OverlayGate.ALLOWED ->
-                if (state?.isActive == true && !isArcInForeground) Decision.Show else Decision.Hide
+            OverlayGate.ALLOWED -> when {
+                state?.hasEnding == true ->
+                    // Only for a player who is looking at the overlay right now. Arc shows the
+                    // result itself, and a window that is not there yet has no reason to appear.
+                    if (window.isShowing && !isArcInForeground) {
+                        Decision.Show
+                    } else {
+                        Decision.Stop(OverlayStopReason.SESSION_OVER)
+                    }
+                state?.isActive == true && !isArcInForeground -> Decision.Show
+                else -> Decision.Hide
+            }
             OverlayGate.PERMISSION_MISSING -> Decision.Stop(OverlayStopReason.PERMISSION_REVOKED)
             else -> Decision.Stop(OverlayStopReason.DISABLED_BY_CONFIG)
         }
@@ -119,6 +140,9 @@ class OverlaySessionController(
             Decision.Stop(OverlayStopReason.IDLE)
         }
 
+    /** The server said how it ended. Losing access or logging out leaves nothing to show. */
+    private val SharedSessionState.hasEnding: Boolean get() = isFinished && !accessLost
+
     private fun hide() {
         window.hide()
         vault.clear()
@@ -132,5 +156,8 @@ class OverlaySessionController(
 
     companion object {
         const val IDLE_TIMEOUT_MS = 20 * 60_000L
+
+        /** How long “You win the series” may stay above the game before the service goes away. */
+        const val ENDING_TIMEOUT_MS = 60_000L
     }
 }

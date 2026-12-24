@@ -10,6 +10,12 @@ interface OverlayControls {
     fun startDrag()
 
     /**
+     * Call before the content switches between bubble and panel: each rests in its own place. A
+     * bubble has nothing to type into, so collapsing also gives up the keyboard focus.
+     */
+    fun setExpanded(expanded: Boolean)
+
+    /**
      * The window normally refuses focus so that the game keeps receiving keys. The keyboard and
      * the clipboard both need focus, so turn this on for exactly as long as a text field is open.
      */
@@ -23,7 +29,7 @@ interface OverlayControls {
     fun hide()
 }
 
-/** The bubble/panel UI. ARC-32 replaces the default Hilt binding; the window stays the same. */
+/** The bubble/panel UI. `OverlayContentModule` binds the one from `overlay/ui`. */
 fun interface OverlayContent {
     /** @param state null until the first snapshot has arrived. */
     @Composable

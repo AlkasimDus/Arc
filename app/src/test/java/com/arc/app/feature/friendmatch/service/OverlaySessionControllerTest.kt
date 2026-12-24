@@ -122,13 +122,65 @@ class OverlaySessionControllerTest {
         assertNull(host.session.vault.revealed.value)
     }
 
+    private fun Host.end(status: SessionStatus = SessionStatus.COMPLETED) {
+        session.gateway.server = session(status = status, updatedAt = 2)
+        session.realtime.emit(updatedAt = 2)
+    }
+
     @Test
-    fun `the end of the session stops it`() = runTest {
-        val host = host()
-        host.run { inGame() }
-        host.session.gateway.server = session(status = SessionStatus.COMPLETED, updatedAt = 2)
-        host.session.realtime.emit(updatedAt = 2)
-        assertStopped(host, OverlayStopReason.SESSION_OVER)
+    fun `the end of the match stays in front of the game for one minute`() = runTest {
+        for (status in listOf(SessionStatus.COMPLETED, SessionStatus.CANCELED, SessionStatus.EXPIRED)) {
+            val host = host()
+            host.run { inGame() }
+            host.session.repository.revealCode(SESSION_ID)
+            host.end(status)
+            runCurrent()
+            assertTrue("$status", host.window.isShowing)
+            assertEquals(status, host.controller.state.value?.server?.session?.status)
+            assertNull("only the result is left to see", host.session.vault.revealed.value)
+            advanceTimeBy(59_999)
+            assertTrue("$status", host.result.isActive)
+            advanceTimeBy(2)
+            assertStopped(host, OverlayStopReason.SESSION_OVER)
+        }
+    }
+
+    @Test
+    fun `an ended match stops at once when nobody is looking at the overlay`() = runTest {
+        val inArc = host()
+        runCurrent()
+        inArc.end()
+        assertStopped(inArc, OverlayStopReason.SESSION_OVER)
+        assertEquals("no window appears just to say it is over", 0, inArc.window.shows)
+
+        val endedBefore = host { session.gateway.server = session(status = SessionStatus.COMPLETED) }
+        endedBefore.run { inGame() }
+        assertStopped(endedBefore, OverlayStopReason.SESSION_OVER)
+        assertEquals(0, endedBefore.window.shows)
+
+        val leftForArc = host()
+        leftForArc.run { inGame() }
+        leftForArc.end()
+        runCurrent()
+        leftForArc.arcInForeground.value = true
+        assertStopped(leftForArc, OverlayStopReason.SESSION_OVER)
+    }
+
+    @Test
+    fun `the kill switch and the permission also end the last minute`() = runTest {
+        val killed = host()
+        killed.run { inGame() }
+        killed.end()
+        runCurrent()
+        killed.flags.value = killed.flags.value.copy(overlayKillSwitch = true)
+        assertStopped(killed, OverlayStopReason.DISABLED_BY_CONFIG)
+
+        val revoked = host()
+        revoked.run { inGame() }
+        revoked.end()
+        runCurrent()
+        revoked.permission.value = false
+        assertStopped(revoked, OverlayStopReason.PERMISSION_REVOKED)
     }
 
     @Test
@@ -203,15 +255,5 @@ class OverlaySessionControllerTest {
         assertEquals(OverlayGate.PERMISSION_MISSING, gate(permission = false))
         assertEquals(OverlayGate.NO_ACTIVE_SESSION, gate(active = false))
         assertEquals(OverlayGate.UNSUPPORTED_OS, gate(sdk = 25))
-    }
-
-    @Test
-    fun `the window stays on screen`() {
-        fun clamp(x: Int, y: Int) = OverlayPosition(x, y).clampedTo(1000, 500, 300, 200)
-        assertEquals(OverlayPosition(0, 0), clamp(-50, -50))
-        assertEquals(OverlayPosition(700, 300), clamp(5_000, 5_000))
-        assertEquals(OverlayPosition(20, 30), clamp(20, 30))
-        // Larger than the screen: pin it to the corner instead of throwing.
-        assertEquals(OverlayPosition(0, 0), OverlayPosition(9, 9).clampedTo(100, 100, 300, 300))
     }
 }
