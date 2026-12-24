@@ -53,8 +53,8 @@ val FmMinTouchTarget = 48.dp
 enum class FmStatusTone(val color: Long, val icon: ImageVector, val arcTone: ArcTone) {
     POSITIVE(ArcColors.Green.value.toLong(), Icons.Filled.Check, ArcTone.GREEN),
     NEGATIVE(ArcColors.Red.value.toLong(), Icons.Filled.Close, ArcTone.RED),
-    CAUTION(ArcColors.Amber.value.toLong(), Icons.Filled.Warning, ArcTone.AMBER),
-    NEUTRAL(ArcColors.Cyan.value.toLong(), Icons.Filled.Info, ArcTone.CYAN),
+    CAUTION(ArcColors.Yellow.value.toLong(), Icons.Filled.Warning, ArcTone.YELLOW),
+    NEUTRAL(ArcColors.Text2.value.toLong(), Icons.Filled.Info, ArcTone.NEUTRAL),
 }
 
 /** Status is always text + symbol + color — never color-only (ARC-30 a11y). */

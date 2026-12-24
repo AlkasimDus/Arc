@@ -3,6 +3,7 @@ package com.arc.app.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.arc.app.core.designsystem.ArcEmptyState
@@ -76,16 +77,20 @@ class ArcShellTest {
     }
 
     @Test
-    fun tappingFriendliesOpensFriendMatchHubDirectly() {
+    fun tappingFriendliesOpensThePlayBoardDirectly() {
         setShell()
         compose.onNodeWithText("Friendlies").performClick()
+        compose.onNodeWithText("Find a 1v1").assertExists()
         compose.onNodeWithText("Create room").assertExists()
-        compose.onNodeWithText("Find match").assertExists()
         compose.onNodeWithText("Rooms").assertExists()
-        compose.onNodeWithText("Match requests").assertExists()
-        compose.onNodeWithText("Friends").assertExists()
-        compose.onNodeWithText("My matches").assertExists()
-        compose.onNodeWithText("No open matches").assertDoesNotExist()
+        compose.onNodeWithText("Requests").assertExists()
+        compose.onNodeWithContentDescription("Friends").assertExists()
+        compose.onNodeWithContentDescription("Notifications").assertExists()
+        listOf("Play", "Lobby", "Matches", "Stats").forEach { tab ->
+            compose.onNodeWithText(tab).assertExists()
+        }
+        compose.onNodeWithText("Match requests").assertDoesNotExist()
+        compose.onNodeWithText("My matches").assertDoesNotExist()
         compose.onNodeWithText("Friend Match (1v1 eFootball)").assertDoesNotExist()
     }
 }

@@ -26,7 +26,7 @@ import com.arc.app.ui.theme.ArcShape
 import com.arc.app.ui.theme.ArcSpacing
 import com.arc.app.ui.theme.ArcType
 
-/** Game pip state (ui.md §4): won=orange, lost=red, draw=amber, current=ring. */
+/** Game pip state (ui.md §4): won=orange, lost=red, draw=yellow, current=ring. */
 enum class ArcPipState { WON, LOST, DRAW, CURRENT, PENDING }
 
 @Composable
@@ -107,7 +107,7 @@ private fun GamePip(state: ArcPipState) {
                 }
                 ArcPipState.WON -> drawCircle(ArcColors.Orange)
                 ArcPipState.LOST -> drawCircle(ArcColors.Red)
-                ArcPipState.DRAW -> drawCircle(ArcColors.Amber)
+                ArcPipState.DRAW -> drawCircle(ArcColors.Yellow)
             }
         }
     }

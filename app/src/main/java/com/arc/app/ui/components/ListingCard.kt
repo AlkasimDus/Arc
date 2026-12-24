@@ -72,7 +72,7 @@ fun ArcMark(
 
 /**
  * Room listing card (ui.md §4): avatar + host + format chip, single-line rule
- * tags, TTL countdown + progress bar (orange > 50%, amber 20–50%, red < 20%)
+ * tags, TTL countdown + progress bar (orange > 50%, yellow 20–50%, red < 20%)
  * and a tonal-orange Join action that never competes with the screen CTA.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -122,7 +122,7 @@ fun ListingCard(
                 ) {
                     ruleTags.forEach { tag -> RuleTag(text = tag) }
                     if (hasPassword) {
-                        TagChip(label = "Password protected", tone = ArcTone.AMBER)
+                        TagChip(label = "Password protected", tone = ArcTone.YELLOW)
                     }
                 }
             }
@@ -165,7 +165,7 @@ fun TtlProgress(
     val clamped = progress.coerceIn(0f, 1f)
     val barColor = when {
         clamped > 0.5f -> ArcColors.Orange
-        clamped > 0.2f -> ArcColors.Amber
+        clamped > 0.2f -> ArcColors.Yellow
         else -> ArcColors.Red
     }
     Canvas(

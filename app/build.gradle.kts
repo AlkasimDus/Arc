@@ -9,6 +9,9 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val friendMatchScreenshotDirectory = layout.buildDirectory
+    .dir("reports/friend-match-screenshots")
+
 android {
     namespace = "com.arc.app"
     // Compose BOM 2026.12.00 / material3 1.5.0 / core 1.19.1 AAR metadata requires
@@ -74,6 +77,10 @@ android {
                 // on JuiceFS FUSE stall the test worker in D-state.
                 it.systemProperty("robolectric.offline", "true")
                 it.systemProperty("robolectric.dependency.dir", "/var/tmp/robolectric-deps")
+                it.systemProperty(
+                    "friendmatch.screenshotDir",
+                    friendMatchScreenshotDirectory.get().asFile.absolutePath,
+                )
                 // Cap worker heap + lean GC: this 2 GB box leaves ~950 MB for
                 // gradle daemon + test worker combined; anything bigger and the
                 // kernel OOM killer takes a process mid-suite.

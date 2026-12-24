@@ -165,7 +165,11 @@ class MatchLobbyContentTest {
                 )
             }
         }
-        compose.onNodeWithText("BO3 · DREAM TEAM · Game 1 of 3").assertExists()
+        compose.onNodeWithText("BEST OF 3 · FIRST TO 2").assertExists()
+        compose.onNodeWithText("Game 1 of 3").assertExists()
+        compose.onNodeWithText("You").assertExists()
+        compose.onNodeWithText("JoinerTwo").assertExists()
+        compose.onNodeWithContentDescription("Series progress: 0 host wins, 0 joiner wins; game 1 of 3").assertExists()
         compose.onNodeWithContentDescription("Ready check status").assertExists()
         compose.onNodeWithContentDescription("Mark yourself ready to play").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil { intents.any { it is LobbyIntent.SetReady && it.ready } }

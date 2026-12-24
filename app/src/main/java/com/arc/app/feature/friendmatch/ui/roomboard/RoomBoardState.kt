@@ -30,6 +30,7 @@ sealed interface RoomBoardIntent {
     data class SetTeamType(val teamType: TeamTypeUi?) : RoomBoardIntent
     data class SetRegion(val region: String?) : RoomBoardIntent
     data class SetLanguage(val language: String?) : RoomBoardIntent
+    data class SetFilters(val filters: FriendMatchFilters) : RoomBoardIntent
     data object ClearFilters : RoomBoardIntent
     data class RealtimeRooms(val rooms: List<RoomListingCardUi>, val stale: Boolean = false) : RoomBoardIntent
     data class Join(val listingId: String, val idempotencyKey: String) : RoomBoardIntent
@@ -73,6 +74,13 @@ fun reduceRoomBoard(state: RoomBoardUiState, intent: RoomBoardIntent): RoomBoard
         rooms = emptyList(),
         nextCursor = null,
         isLoading = true,
+    )
+    is RoomBoardIntent.SetFilters -> state.copy(
+        filters = intent.filters,
+        rooms = emptyList(),
+        nextCursor = null,
+        isLoading = true,
+        inlineFailure = null,
     )
     RoomBoardIntent.ClearFilters -> state.copy(
         filters = FriendMatchFilters(),

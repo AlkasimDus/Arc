@@ -28,7 +28,7 @@ class FriendMatchGuardsTest {
 
     @Test
     fun `all contracted internal and external routes exist`() {
-        assertEquals(11, FriendMatchRoutes.allInternalRoutes.size)
+        assertEquals(13, FriendMatchRoutes.allInternalRoutes.size)
         assertEquals(7, FriendMatchDeepLinks.allTemplates.size)
         assertTrue(FriendMatchRoutes.allInternalRoutes.all { it.startsWith("friend-match/") })
         assertTrue(FriendMatchDeepLinks.allTemplates.all { it.startsWith("arc://friend-match/") })

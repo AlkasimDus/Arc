@@ -231,6 +231,7 @@ fun ArcAppShell(
                     FriendMatchRoutes.requestDetail(entry.arguments?.getString(FriendMatchRoutes.ARG_REQUEST_ID).orEmpty()),
                 )
             }
+            composable(FriendMatchRoutes.LOBBY_HOME) { friendMatchScreen(FriendMatchRoutes.LOBBY_HOME) }
             composable(FriendMatchRoutes.LOBBY) { entry ->
                 friendMatchScreen(
                     FriendMatchRoutes.lobby(entry.arguments?.getString(FriendMatchRoutes.ARG_SESSION_ID).orEmpty()),
@@ -238,6 +239,7 @@ fun ArcAppShell(
             }
             composable(FriendMatchRoutes.HISTORY) { friendMatchScreen(FriendMatchRoutes.HISTORY) }
             composable(FriendMatchRoutes.STATS) { friendMatchScreen(FriendMatchRoutes.STATS) }
+            composable(FriendMatchRoutes.FRIENDS) { friendMatchScreen(FriendMatchRoutes.FRIENDS) }
             composable(FriendMatchRoutes.FRIEND_PROFILE) { entry ->
                 friendMatchScreen(
                     FriendMatchRoutes.friendProfile(entry.arguments?.getString(FriendMatchRoutes.ARG_USER_ID).orEmpty()),

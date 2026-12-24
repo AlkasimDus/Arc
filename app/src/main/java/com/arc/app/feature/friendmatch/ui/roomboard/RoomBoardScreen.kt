@@ -22,13 +22,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.feature.friendmatch.ui.common.FmAsyncContent
+import com.arc.app.feature.friendmatch.ui.common.FriendMatchFiltersSheet
 import com.arc.app.feature.friendmatch.ui.common.FmCountdownHint
 import com.arc.app.feature.friendmatch.ui.common.FmErrorBanner
 import com.arc.app.feature.friendmatch.ui.common.FmLiveAnnouncement
@@ -42,11 +49,14 @@ import com.arc.app.feature.friendmatch.ui.common.FmStatusTone
 import com.arc.app.feature.friendmatch.ui.common.FmTopBar
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchFilters
 import com.arc.app.feature.friendmatch.ui.common.ListingStatusUi
+import com.arc.app.feature.friendmatch.ui.common.MatchRulesUi
+import com.arc.app.feature.friendmatch.ui.common.PublicPlayerUi
 import com.arc.app.feature.friendmatch.ui.common.RoomListingCardUi
 import com.arc.app.feature.friendmatch.ui.common.SeriesFormatUi
 import com.arc.app.feature.friendmatch.ui.common.TeamTypeUi
 import com.arc.app.feature.friendmatch.ui.common.toErrorCopy
 import com.arc.app.ui.components.ArcAvatar
+import com.arc.app.ui.components.ArcFilterChip
 import com.arc.app.ui.components.FormatChip
 import com.arc.app.ui.components.TtlProgress
 import com.arc.app.ui.theme.ArcColors
@@ -69,6 +79,7 @@ fun RoomBoardContent(
     onBack: () -> Unit,
     onCreateRoom: () -> Unit,
 ) {
+    var showFilters by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -114,6 +125,7 @@ fun RoomBoardContent(
             filters = state.filters,
             seriesEnabled = seriesEnabled,
             onIntent = onIntent,
+            onOpenFilters = { showFilters = true },
         )
         FmAsyncContent(
             isLoading = state.isLoading && state.rooms.isEmpty(),
@@ -151,6 +163,13 @@ fun RoomBoardContent(
             }
         }
     }
+    if (showFilters) {
+        FriendMatchFiltersSheet(
+            filters = state.filters,
+            onApply = { onIntent(RoomBoardIntent.SetFilters(it)); showFilters = false },
+            onDismiss = { showFilters = false },
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -159,6 +178,7 @@ private fun FilterRow(
     filters: FriendMatchFilters,
     seriesEnabled: Boolean,
     onIntent: (RoomBoardIntent) -> Unit,
+    onOpenFilters: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text(text = "FORMAT", style = MaterialTheme.typography.labelSmall, color = ArcColors.Text3)
@@ -167,12 +187,10 @@ private fun FilterRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            FmSecondaryButton(
-                text = "All formats",
+            ArcFilterChip(
+                label = "All formats",
+                selected = filters.seriesFormat == null,
                 onClick = { onIntent(RoomBoardIntent.SetFormat(null)) },
-                enabled = filters.seriesFormat != null,
-                maxLines = 1,
-                softWrap = false,
                 modifier = Modifier.testTag("filter_chip"),
             )
             val formats = if (seriesEnabled) {
@@ -181,16 +199,19 @@ private fun FilterRow(
                 listOf(SeriesFormatUi.SINGLE)
             }
             formats.forEach { format ->
-                FmSecondaryButton(
-                    text = format.wire,
+                ArcFilterChip(
+                    label = format.wire,
+                    selected = filters.seriesFormat == format,
                     onClick = { onIntent(RoomBoardIntent.SetFormat(format)) },
-                    enabled = filters.seriesFormat != format,
                     a11yLabel = "Filter by ${format.wire}",
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.testTag("filter_chip"),
                 )
             }
+            FmSecondaryButton(
+                text = "Filters",
+                onClick = onOpenFilters,
+                a11yLabel = "Open additional room filters",
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(text = "TEAM TYPE", style = MaterialTheme.typography.labelSmall, color = ArcColors.Text3)
@@ -199,21 +220,17 @@ private fun FilterRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            FmSecondaryButton(
-                text = "All teams",
+            ArcFilterChip(
+                label = "All teams",
+                selected = filters.teamType == null,
                 onClick = { onIntent(RoomBoardIntent.SetTeamType(null)) },
-                enabled = filters.teamType != null,
-                maxLines = 1,
-                softWrap = false,
                 modifier = Modifier.testTag("filter_chip"),
             )
             TeamTypeUi.entries.forEach { team ->
-                FmSecondaryButton(
-                    text = team.wire.replace('_', ' '),
+                ArcFilterChip(
+                    label = team.wire.replace('_', ' '),
+                    selected = filters.teamType == team,
                     onClick = { onIntent(RoomBoardIntent.SetTeamType(team)) },
-                    enabled = filters.teamType != team,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.testTag("filter_chip"),
                 )
             }
@@ -229,7 +246,7 @@ private fun FilterRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoomListingCard(
+fun RoomListingCard(
     room: RoomListingCardUi,
     isJoining: Boolean,
     nowMillis: Long,
@@ -309,5 +326,39 @@ private fun RoomListingCard(
                 a11yLabel = "Join ${room.host.displayName}'s room",
             )
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "Friend Match · Room Board")
+@Composable
+private fun RoomBoardPreview() {
+    ArcTheme {
+        RoomBoardContent(
+            state = RoomBoardUiState(
+                filters = FriendMatchFilters(seriesFormat = SeriesFormatUi.BO3),
+                rooms = listOf(
+                    RoomListingCardUi(
+                        listingId = "preview-listing",
+                        host = PublicPlayerUi(userId = "preview-host", displayName = "Youssef M."),
+                        seriesFormat = SeriesFormatUi.BO3,
+                        teamType = TeamTypeUi.DREAM_TEAM,
+                        rules = MatchRulesUi(
+                            matchLengthMinutes = 6,
+                            extraTime = true,
+                            penalties = true,
+                            maxSubstitutions = 3,
+                        ),
+                        region = "West Africa",
+                        language = "en",
+                        ttlSeconds = 780,
+                    ),
+                ),
+            ),
+            seriesEnabled = true,
+            onIntent = {},
+            onJoin = {},
+            onBack = {},
+            onCreateRoom = {},
+        )
     }
 }

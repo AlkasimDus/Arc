@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
@@ -27,12 +28,14 @@ class CreateRoomWizardTest {
     private fun confirmedState() = CreateRoomWizardState(platformConfirmed = true)
 
     @Test
-    fun `setup step requires platform confirmation`() {
-        val blocked = reduceCreateRoom(CreateRoomWizardState(), CreateRoomIntent.Next)
-        assertEquals(CreateRoomStep.SETUP, blocked.step)
-        assertTrue(blocked.inlineErrors.containsKey("platform"))
-        val advanced = reduceCreateRoom(confirmedState(), CreateRoomIntent.Next)
+    fun `setup advances to rules and platform is confirmed before publish`() {
+        val advanced = reduceCreateRoom(CreateRoomWizardState(), CreateRoomIntent.Next)
         assertEquals(CreateRoomStep.RULES, advanced.step)
+        assertTrue(advanced.inlineErrors.isEmpty())
+
+        val codeStep = advanced.copy(step = CreateRoomStep.CODE)
+        assertTrue(validateStep(codeStep, CreateRoomStep.CODE).containsKey("platform"))
+        assertFalse(validateStep(codeStep.copy(platformConfirmed = true), CreateRoomStep.CODE).containsKey("platform"))
     }
 
     @Test
@@ -110,7 +113,7 @@ class CreateRoomContentTest {
     val compose = createComposeRule()
 
     @Test
-    fun `wizard shows steps platform confirm and TTL default 15`() {
+    fun `setup step shows eFootball instructions and the have-code action`() {
         compose.setContent {
             ArcTheme {
                 CreateRoomContent(
@@ -123,14 +126,34 @@ class CreateRoomContentTest {
                 )
             }
         }
-        compose.onNodeWithText("1. Setup").assertExists()
-        compose.onNodeWithText("2. Rules").assertExists()
-        compose.onNodeWithText("3. Code").assertExists()
-        compose.onNodeWithText("Room TTL: 15 minutes (5–30)").assertExists()
-        compose.onNodeWithText("Confirm eFootball Android (EFOOTBALL_ANDROID)").assertExists()
-        listOf("SINGLE", "BO3", "BO5").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Create room · Step 1 of 3").assertExists()
+        compose.onNodeWithText("Set up your room in eFootball").assertExists()
+        compose.onNodeWithText("Open Match → Friend Match.").assertExists()
+        compose.onNodeWithText("Create a 1 vs 1 Match Room and set the agreed rules.").assertExists()
+        compose.onNodeWithText("I have the code").assertExists()
+        compose.onNodeWithContentDescription("Abstract football pitch illustration").assertExists()
+    }
+
+    @Test
+    fun `rules step keeps format and TTL labels on one line`() {
+        compose.setContent {
+            ArcTheme {
+                CreateRoomContent(
+                    state = CreateRoomWizardState(step = CreateRoomStep.RULES),
+                    seriesEnabled = true,
+                    onIntent = {},
+                    onSubmit = {},
+                    onCreated = {},
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Match rules").assertExists()
+        listOf("Single", "Best of 3", "Best of 5").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Dream Team").assertExists()
+        compose.onNodeWithText("Room password").assertExists()
+        compose.onNodeWithText("15 min").assertExists()
         compose.onNodeWithTag("create-room-ttl-row").assertExists()
-        compose.onNodeWithText("30 min").assertExists()
         val ttlChipLayout = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText("30 min").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
             assertTrue(action(ttlChipLayout))
@@ -153,5 +176,6 @@ class CreateRoomContentTest {
             }
         }
         compose.onNodeWithText("0012 3456").assertExists()
+        compose.onNodeWithContentDescription("Confirm eFootball Android platform").assertExists()
     }
 }

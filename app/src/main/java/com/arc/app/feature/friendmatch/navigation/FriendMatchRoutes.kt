@@ -13,9 +13,11 @@ object FriendMatchRoutes {
     const val CREATE_ROOM = "friend-match/create-room"
     const val REQUESTS = "friend-match/requests"
     const val REQUEST_DETAIL = "friend-match/requests/{request_id}"
+    const val LOBBY_HOME = "friend-match/lobby"
     const val LOBBY = "friend-match/lobby/{session_id}"
     const val HISTORY = "friend-match/history"
     const val STATS = "friend-match/stats"
+    const val FRIENDS = "friend-match/friends"
     const val FRIEND_PROFILE = "friend-match/friends/{user_id}"
     const val SETTINGS = "friend-match/settings"
 
@@ -42,7 +44,7 @@ object FriendMatchRoutes {
 
     val allInternalRoutes: List<String> = listOf(
         HOME, ROOMS, ROOM_DETAIL, CREATE_ROOM, REQUESTS, REQUEST_DETAIL,
-        LOBBY, HISTORY, STATS, FRIEND_PROFILE, SETTINGS,
+        LOBBY_HOME, LOBBY, HISTORY, STATS, FRIENDS, FRIEND_PROFILE, SETTINGS,
     )
 }
 

@@ -17,6 +17,7 @@ import com.arc.app.feature.friendmatch.ui.friends.FriendsIntent
 import com.arc.app.feature.friendmatch.ui.history.HistoryContent
 import com.arc.app.feature.friendmatch.ui.history.HistoryIntent
 import com.arc.app.feature.friendmatch.ui.lobby.LobbyIntent
+import com.arc.app.feature.friendmatch.ui.lobby.FriendMatchLobbyEmptyContent
 import com.arc.app.feature.friendmatch.ui.lobby.MatchLobbyContent
 import com.arc.app.feature.friendmatch.ui.matchhub.FriendMatchSettingsContent
 import com.arc.app.feature.friendmatch.ui.matchhub.MatchHubContent
@@ -58,23 +59,32 @@ fun FriendMatchRouteScreen(
     } else {
     when (FriendMatchRoutes.baseRoute(route)) {
         FriendMatchRoutes.HOME -> {
+            LaunchedEffect(ui.rooms.filters) {
+                controller.onIntent(FriendMatchIntent.Rooms(RoomBoardIntent.Load))
+            }
             MatchHubContent(
                 activeSession = ui.activeSession,
+                roomsState = ui.rooms,
+                seriesEnabled = ui.overlayOnboarding.config.seriesEnabled,
                 overlayPermissionGranted = ui.overlayPermissionGranted,
                 overlayEnabled = ui.overlayOnboarding.config.overlayEnabled && !ui.overlayOnboarding.config.killSwitch,
-                onOpenRooms = { onNavigate(FriendMatchRoutes.ROOMS) },
+                onRoomsIntent = { controller.onIntent(FriendMatchIntent.Rooms(it)) },
+                onJoin = { listingId ->
+                    controller.onIntent(
+                        FriendMatchIntent.Rooms(RoomBoardIntent.Join(listingId, newIdempotencyKey())),
+                    )
+                },
+                onOpenRooms = {},
                 onOpenRequests = { onNavigate(FriendMatchRoutes.REQUESTS) },
                 onOpenCreateRoom = { onNavigate(FriendMatchRoutes.CREATE_ROOM) },
-                onOpenFriends = {
-                    controller.onIntent(FriendMatchIntent.Friends(FriendsIntent.Load))
-                    val userId = ui.currentUserId.orEmpty()
-                    if (userId.isNotBlank()) onNavigate(FriendMatchRoutes.friendProfile(userId))
-                },
+                onOpenFriends = { onNavigate(FriendMatchRoutes.FRIENDS) },
+                onOpenNotifications = { onNavigate(FriendMatchRoutes.SETTINGS) },
                 onOpenHistory = { onNavigate(FriendMatchRoutes.HISTORY) },
                 onOpenStats = { onNavigate(FriendMatchRoutes.STATS) },
                 onOpenSettings = { onNavigate(FriendMatchRoutes.SETTINGS) },
-                onOpenLobby = { onNavigate(FriendMatchRoutes.lobby(it)) },
-                onBack = onBack,
+                onOpenLobby = { sessionId ->
+                    onNavigate(sessionId?.let { FriendMatchRoutes.lobby(it) } ?: FriendMatchRoutes.LOBBY_HOME)
+                },
             )
         }
         FriendMatchRoutes.ROOMS, FriendMatchRoutes.ROOM_DETAIL -> {
@@ -135,6 +145,25 @@ fun FriendMatchRouteScreen(
                 onBack = onBack,
             )
         }
+        FriendMatchRoutes.LOBBY_HOME -> {
+            val activeSession = ui.activeSession?.takeIf {
+                it.status !in setOf(
+                    com.arc.app.feature.friendmatch.ui.common.SessionStatusUi.COMPLETED,
+                    com.arc.app.feature.friendmatch.ui.common.SessionStatusUi.CANCELED,
+                    com.arc.app.feature.friendmatch.ui.common.SessionStatusUi.EXPIRED,
+                )
+            }
+            if (activeSession != null) {
+                LaunchedEffect(activeSession.sessionId) {
+                    onNavigate(FriendMatchRoutes.lobby(activeSession.sessionId))
+                }
+            } else {
+                FriendMatchLobbyEmptyContent(
+                    onBack = onBack,
+                    onOpenPlay = { onNavigate(FriendMatchRoutes.HOME) },
+                )
+            }
+        }
         FriendMatchRoutes.LOBBY -> {
             val sessionId = FriendMatchRoutes.sessionIdFrom(route)
             LaunchedEffect(sessionId) {
@@ -173,6 +202,9 @@ fun FriendMatchRouteScreen(
                     controller.onIntent(FriendMatchIntent.Safety(SafetyIntent.Open(target, source)))
                 },
                 onBack = onBack,
+                activeSession = ui.activeSession,
+                onOpenLobby = { onNavigate(FriendMatchRoutes.lobby(it)) },
+                onOpenPlay = { onNavigate(FriendMatchRoutes.HOME) },
             )
         }
         FriendMatchRoutes.STATS -> {
@@ -180,6 +212,41 @@ fun FriendMatchRouteScreen(
             StatsContent(
                 state = ui.stats,
                 onIntent = { controller.onIntent(FriendMatchIntent.Stats(it)) },
+                onBack = onBack,
+                onOpenPlay = { onNavigate(FriendMatchRoutes.HOME) },
+            )
+        }
+        FriendMatchRoutes.FRIENDS -> {
+            LaunchedEffect(Unit) { controller.onIntent(FriendMatchIntent.Friends(FriendsIntent.Load)) }
+            FriendsContent(
+                state = ui.friends,
+                onIntent = { controller.onIntent(FriendMatchIntent.Friends(it)) },
+                onSendRequest = { recipientId ->
+                    controller.onIntent(
+                        FriendMatchIntent.Friends(FriendsIntent.SendRequest(recipientId, newIdempotencyKey())),
+                    )
+                },
+                onRespondRequest = { requestId, accept ->
+                    controller.onIntent(
+                        FriendMatchIntent.Friends(FriendsIntent.RespondRequest(requestId, accept, newIdempotencyKey())),
+                    )
+                },
+                onCancelRequest = { requestId ->
+                    controller.onIntent(
+                        FriendMatchIntent.Friends(FriendsIntent.CancelRequest(requestId, newIdempotencyKey())),
+                    )
+                },
+                onRemoveFriend = { userId ->
+                    controller.onIntent(
+                        FriendMatchIntent.Friends(FriendsIntent.RemoveFriend(userId, newIdempotencyKey())),
+                    )
+                },
+                onInviteToLobby = { _, _ ->
+                    controller.onIntent(FriendMatchIntent.Friends(FriendsIntent.InviteFriendRequested))
+                },
+                onOpenSafety = { target, source ->
+                    controller.onIntent(FriendMatchIntent.Safety(SafetyIntent.Open(target, source)))
+                },
                 onBack = onBack,
             )
         }
