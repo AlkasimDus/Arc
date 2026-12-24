@@ -48,7 +48,7 @@ import com.arc.app.ui.theme.ArcSpacing
 import com.arc.app.ui.theme.ArcTone
 
 /** Minimum accessible touch target (48 dp) shared across Friend Match UI. */
-val FmMinTouchTarget = ArcSpacing.MinTouchTarget
+val FmMinTouchTarget = 48.dp
 
 enum class FmStatusTone(val color: Long, val icon: ImageVector, val arcTone: ArcTone) {
     POSITIVE(ArcColors.Green.value.toLong(), Icons.Filled.Check, ArcTone.GREEN),

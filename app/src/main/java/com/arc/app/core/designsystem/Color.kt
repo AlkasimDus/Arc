@@ -15,8 +15,8 @@ object ArcColors {
     // Brand — Deep Navy (structure / trust)
     const val NAVY_950 = 0xFF060D1C
     const val NAVY_900 = 0xFF060D1C
-    const val NAVY_800 = 0xFF132342
-    const val NAVY_700 = 0xFF1B3057
+    const val NAVY_800 = 0xFF0C1830
+    const val NAVY_700 = 0xFF132342
     const val NAVY_600 = 0xFF1B3057
 
     // Neutrals — white / cool grey
