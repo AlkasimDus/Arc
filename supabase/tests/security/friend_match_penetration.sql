@@ -121,6 +121,45 @@ begin
     'fm_get_game_code takes p_reveal_attempt_id');
 end $$;
 
+-- 1e. fm_err overloads are exact-arity, so two-argument calls are unambiguous.
+-- The two-argument contract from 0002 and explicit retry-after overload from
+-- 0005 must remain distinct; neither may have default arguments.
+do $$
+declare
+  v_two_arg jsonb;
+  v_three_arg jsonb;
+begin
+  perform pg_temp.assert_true(
+    (select count(*) = 2
+        and bool_and(pronargdefaults = 0)
+        and count(*) filter (
+          where pronargs = 2
+            and p.proargtypes = ARRAY['text'::regtype::oid, 'text'::regtype::oid]::oidvector) = 1
+        and count(*) filter (
+          where pronargs = 3
+            and p.proargtypes = ARRAY['text'::regtype::oid, 'text'::regtype::oid,
+                                      'integer'::regtype::oid]::oidvector) = 1
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname = 'fm_err'),
+    'fm_err has only exact two- and three-argument overloads');
+
+  v_two_arg := public.fm_err('CODE_NOT_SHARED', 'The host has not shared a code yet.');
+  perform pg_temp.assert_true(
+    (v_two_arg #>> '{error,code}') = 'CODE_NOT_SHARED'
+      and (v_two_arg #>> '{error,retryable}')::boolean
+      and v_two_arg #> '{error}' ? 'retry_after_seconds'
+      and (v_two_arg #>> '{error,retry_after_seconds}') is null,
+    'two-argument fm_err preserves the original retryable envelope');
+
+  v_three_arg := public.fm_err('RATE_LIMITED', 'Too many attempts.', 37);
+  perform pg_temp.assert_true(
+    (v_three_arg #>> '{error,code}') = 'RATE_LIMITED'
+      and (v_three_arg #>> '{error,retryable}')::boolean
+      and (v_three_arg #>> '{error,retry_after_seconds}')::integer = 37,
+    'three-argument fm_err preserves retry-after behavior');
+end $$;
+
 -- ── 2. Fixtures through the public RPC surface (host + joiner) ─────────────
 -- Host creates a listing WITH a pre-shared code; joiner claims it (creates
 -- session + game 1 secret transfer per §6).
