@@ -51,14 +51,11 @@ class DefaultHomeRepository @Inject constructor(
 
         // The remaining sections are best-effort: one failing RPC degrades
         // only its own section, never the whole feed.
-        val (resumeResult, highlightsResult, featuredResult, liveResult, activityResult) =
-            listOf(
-                async { rpc.rpc(HOME_RESUME_CARD) },
-                async { rpc.rpc(HOME_ROOM_HIGHLIGHTS) },
-                async { rpc.rpc(HOME_FEATURED_TOURNAMENTS) },
-                async { rpc.rpc(HOME_LIVE_NOW) },
-                async { rpc.rpc(HOME_RECENT_ACTIVITY) },
-            ).awaitAll()
+        val resumeResult = rpc.rpc(HOME_RESUME_CARD)
+        val highlightsResult = rpc.rpc(HOME_ROOM_HIGHLIGHTS)
+        val featuredResult = rpc.rpc(HOME_FEATURED_TOURNAMENTS)
+        val liveResult = rpc.rpc(HOME_LIVE_NOW)
+        val activityResult = rpc.rpc(HOME_RECENT_ACTIVITY)
 
         val resume = decodeOrNull { resumeResult.successBodyOrNull()?.let { decodeHomeResumeCard(it) } }
         val highlights = decodeOrDefault<List<RoomHighlight>>(emptyList()) {
