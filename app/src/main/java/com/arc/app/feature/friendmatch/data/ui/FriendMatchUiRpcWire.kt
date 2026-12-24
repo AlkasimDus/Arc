@@ -372,11 +372,9 @@ internal fun FriendMatchChangedWire.toUi(): Boolean = changed
 
 /** Decodes a session plus its current/attempt payload (`current_attempt` or `attempt`). */
 internal fun decodeSessionWithAttempt(data: JsonObject, attemptField: String): Pair<MatchSessionUi, GameAttemptUi?> {
-    val sessionElement = data["session"]
-        ?: throw SerializationException("Friend Match session response missing session")
-    val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(sessionElement).toUi()
-    val attemptElement = data[attemptField]
-    val attempt = if (attemptElement == null || attemptElement is JsonNull) null
+    val session = friendMatchUiJson.decodeFromJsonElement<FriendMatchSessionWire>(data.getValue("session")).toUi()
+    val attemptElement = data.getValue(attemptField)
+    val attempt = if (attemptElement is JsonNull) null
         else friendMatchUiJson.decodeFromJsonElement<FriendMatchGameAttemptWire>(attemptElement).toUi()
     return session to attempt
 }
