@@ -60,7 +60,7 @@ class HomeViewModelTest {
             )
         }
 
-        fun signOut() {
+        fun simulateSignOut() {
             status.value = SessionStatus.NotAuthenticated()
         }
 
@@ -178,7 +178,7 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertTrue(cache.store.containsKey("u1"))
 
-        auth.signOut()
+        auth.simulateSignOut()
         advanceUntilIdle()
 
         assertEquals(1, cache.evictAllCount)
