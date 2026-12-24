@@ -1,36 +1,38 @@
 package com.arc.app.core.designsystem
 
 /**
- * Stage 5 design system color tokens — sampled from brand/earena-logo.png.
- * Source of truth: docs/05-design-system.md §2. NEVER hardcode colors in screens.
+ * Legacy constant aliases for the Arc brand palette (docs/design/ui.md §2.1, v0.4).
+ * Canonical Compose tokens live in `com.arc.app.ui.theme.ArcColors`; screens and
+ * shared components consume those tokens rather than raw colors.
  */
 object ArcColors {
-    // Brand — Orange (primary action / energy)
-    const val ORANGE_300 = 0xFFFFB067
-    const val ORANGE_500 = 0xFFF97A0E
-    const val ORANGE_600 = 0xFFE06A05
-    const val ORANGE_700 = 0xFFC25A04
+    // Brand — Electric Orange (primary action / energy)
+    const val ORANGE_300 = 0xFFFF8A3D
+    const val ORANGE_500 = 0xFFFF6B00
+    const val ORANGE_600 = 0xFFFF6B00
+    const val ORANGE_700 = 0xFFB45309
 
-    // Brand — Navy (structure / trust)
-    const val NAVY_950 = 0xFF070726
-    const val NAVY_900 = 0xFF0A0A38
-    const val NAVY_800 = 0xFF0C1B4C
-    const val NAVY_700 = 0xFF102460
-    const val NAVY_600 = 0xFF1A3380
+    // Brand — Deep Navy (structure / trust)
+    const val NAVY_950 = 0xFF060D1C
+    const val NAVY_900 = 0xFF060D1C
+    const val NAVY_800 = 0xFF0C1830
+    const val NAVY_700 = 0xFF132342
+    const val NAVY_600 = 0xFF1B3057
 
-    // Neutrals — white/grey
+    // Neutrals — white / cool grey
     const val WHITE = 0xFFFFFFFF
-    const val GREY_50 = 0xFFF5F6F8
-    const val GREY_100 = 0xFFEAECF0
-    const val GREY_200 = 0xFFE4E7EC
-    const val GREY_400 = 0xFF98A2B3
-    const val GREY_600 = 0xFF475467
-    const val GREY_900 = 0xFF101828
-    const val TEXT_ON_DARK = 0xFFF2F4F7
+    const val GREY_50 = 0xFFF5F7FA
+    const val GREY_100 = 0xFFEDF1F7
+    const val GREY_200 = 0xFFD9E0EA
+    const val GREY_400 = 0xFFB8C4D9
+    const val GREY_600 = 0xFF7A8BA8
+    const val GREY_900 = 0xFF060D1C
+    const val TEXT_ON_DARK = 0xFFFFFFFF
 
     // Semantic (status — never brand-confused)
-    const val SUCCESS = 0xFF12B76A
-    const val ERROR = 0xFFF04438
-    const val WARNING = 0xFFF79009
-    const val INFO = 0xFF2E90FA
+    const val SUCCESS = 0xFF39D98A
+    const val ERROR = 0xFFFF5D6C
+    const val WARNING = 0xFFFFD60A
+    const val INFO = 0xFF49D6FF
+    const val VIOLET = 0xFFA493FF
 }

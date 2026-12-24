@@ -4,6 +4,22 @@ name: Debug APK build
 
 on:
   workflow_dispatch:
+    inputs:
+      build_ref:
+        description: Git ref to build; defaults to the ref selected for this run.
+        required: false
+        type: string
+        default: ''
+      release_tag:
+        description: Existing GitHub release tag to attach this verified APK to; leave blank to only build.
+        required: false
+        type: string
+        default: ''
+      artifact_run_id:
+        description: Optional successful run ID containing an eArena-debug-apk artifact to publish instead of rebuilding.
+        required: false
+        type: string
+        default: ''
   push:
     branches:
       - 'arena/7c78580b-first-repo'
@@ -25,27 +41,29 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == '' }}
     name: Assemble and verify debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       APK_PATH: /var/tmp/earena-build/app/outputs/apk/debug/app-debug.apk
+      BUILD_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ref || github.sha }}
 
     steps:
-      - name: Checkout triggering head
+      - name: Checkout selected build ref
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ref || github.sha }}
 
-      - name: Verify checked-out SHA
+      - name: Verify checked-out ref
         shell: bash
         run: |
           set -euo pipefail
-          expected='${{ github.sha }}'
+          expected="$(git rev-parse "${BUILD_REF}^{commit}")"
           actual="$(git rev-parse HEAD)"
           test "$actual" = "$expected"
-          echo "Verified exact build head: $actual"
-          echo "### Build head: $actual" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified build ref $BUILD_REF at $actual"
+          echo "### Build ref: $BUILD_REF ($actual)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -139,7 +157,8 @@ jobs:
           set -euo pipefail
           apk="$APK_PATH"
           source_sha="$(git rev-parse HEAD)"
-          test "$source_sha" = "$GITHUB_SHA"
+          expected_sha="$(git rev-parse "${BUILD_REF}^{commit}")"
+          test "$source_sha" = "$expected_sha"
           staged_apk='Arc-0.1.0-debug.apk'
           staged_info='Arc-0.1.0-debug-build-info.txt'
           cp "$apk" "$staged_apk"
@@ -147,6 +166,7 @@ jobs:
           size="$(stat -c%s "$staged_apk")"
           printf '%s\n' \
             "APK: $staged_apk" \
+            "Build ref: $BUILD_REF" \
             "Source commit: $source_sha" \
             "Package: com.arc.app" \
             "Signature: apksigner verified :app:assembleDebug artifact" \
@@ -158,6 +178,7 @@ jobs:
 
           {
             echo "### APK verification"
+            echo "- Build ref: $BUILD_REF"
             echo "- Source commit: $source_sha"
             echo "- Package: com.arc.app"
             echo "- Signature: apksigner cryptographic verification passed for :app:assembleDebug"
@@ -175,3 +196,65 @@ jobs:
             Arc-0.1.0-debug-build-info.txt
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    name: Attach verified APK to a GitHub release
+    needs: build
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && (needs.build.result == 'success' || inputs.artifact_run_id != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+
+    steps:
+      - name: Download verified APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: eArena-debug-apk
+          path: release-assets
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.artifact_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify artifact and release source
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk='release-assets/Arc-0.1.0-debug.apk'
+          info='release-assets/Arc-0.1.0-debug-build-info.txt'
+          test -s "$apk"
+          test -s "$info"
+
+          expected_sha="$(awk -F': ' '$1 == "APK SHA-256" { print $2; exit }' "$info")"
+          actual_sha="$(sha256sum "$apk" | cut -d' ' -f1)"
+          source_sha="$(awk -F': ' '$1 == "Source commit" { print $2; exit }' "$info")"
+          package_id="$(awk -F': ' '$1 == "Package" { print $2; exit }' "$info")"
+          signature="$(sed -n 's/^Signature: //p' "$info" | head -n 1)"
+
+          [[ "$expected_sha" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$actual_sha" = "$expected_sha"
+          test "$package_id" = 'com.arc.app'
+          [[ "$signature" == *'apksigner verified'* ]]
+
+          release_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${RELEASE_TAG}" --jq .sha)"
+          if [[ "$source_sha" != "$release_sha" ]]; then
+            echo "::error title=Release source mismatch::APK source $source_sha does not match release tag $RELEASE_TAG ($release_sha)."
+            exit 1
+          fi
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          echo "Verified APK SHA-256 $actual_sha and source commit $source_sha for $RELEASE_TAG."
+
+      - name: Upload APK and build metadata to release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" \
+            release-assets/Arc-0.1.0-debug.apk \
+            release-assets/Arc-0.1.0-debug-build-info.txt \
+            --clobber \
+            --repo "$GITHUB_REPOSITORY"

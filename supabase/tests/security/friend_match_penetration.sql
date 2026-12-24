@@ -58,7 +58,9 @@ begin
    where n.nspname = 'public'
      and p.proname like 'fm\_%'
      and (
-       has_function_privilege('PUBLIC', p.oid, 'EXECUTE')
+       -- 'public' (lowercase) is the pseudo-role name accepted by
+       -- has_function_privilege; 'PUBLIC' raises "role does not exist".
+       has_function_privilege('public', p.oid, 'EXECUTE')
        or has_function_privilege('anon', p.oid, 'EXECUTE')
      );
   perform pg_temp.assert_true(offenders is null,
@@ -117,6 +119,45 @@ begin
          and parameter_name = 'p_reveal_attempt_id'
     ),
     'fm_get_game_code takes p_reveal_attempt_id');
+end $$;
+
+-- 1e. fm_err overloads are exact-arity, so two-argument calls are unambiguous.
+-- The two-argument contract from 0002 and explicit retry-after overload from
+-- 0005 must remain distinct; neither may have default arguments.
+do $$
+declare
+  v_two_arg jsonb;
+  v_three_arg jsonb;
+begin
+  perform pg_temp.assert_true(
+    (select count(*) = 2
+        and bool_and(pronargdefaults = 0)
+        and count(*) filter (
+          where pronargs = 2
+            and p.proargtypes = ARRAY['text'::regtype::oid, 'text'::regtype::oid]::oidvector) = 1
+        and count(*) filter (
+          where pronargs = 3
+            and p.proargtypes = ARRAY['text'::regtype::oid, 'text'::regtype::oid,
+                                      'integer'::regtype::oid]::oidvector) = 1
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname = 'fm_err'),
+    'fm_err has only exact two- and three-argument overloads');
+
+  v_two_arg := public.fm_err('CODE_NOT_SHARED', 'The host has not shared a code yet.');
+  perform pg_temp.assert_true(
+    (v_two_arg #>> '{error,code}') = 'CODE_NOT_SHARED'
+      and (v_two_arg #>> '{error,retryable}')::boolean
+      and v_two_arg #> '{error}' ? 'retry_after_seconds'
+      and (v_two_arg #>> '{error,retry_after_seconds}') is null,
+    'two-argument fm_err preserves the original retryable envelope');
+
+  v_three_arg := public.fm_err('RATE_LIMITED', 'Too many attempts.', 37);
+  perform pg_temp.assert_true(
+    (v_three_arg #>> '{error,code}') = 'RATE_LIMITED'
+      and (v_three_arg #>> '{error,retryable}')::boolean
+      and (v_three_arg #>> '{error,retry_after_seconds}')::integer = 37,
+    'three-argument fm_err preserves retry-after behavior');
 end $$;
 
 -- ── 2. Fixtures through the public RPC surface (host + joiner) ─────────────
@@ -318,6 +359,17 @@ declare
   v_session uuid;
   v_resp    jsonb;
 begin
+  -- Fixture hygiene: the §2/§5 session is still active for host and
+  -- joiner, and the single-active-session rule (§4/§5) would reject a
+  -- second create/join with ALREADY_IN_SESSION. End it first so §6
+  -- measures only the missing pre-shared code.
+  perform pg_temp.act_as('authenticated', joiner_id);
+  v_resp := public.fm_leave_session(
+    p_session_id => current_setting('fmtest.session')::uuid,
+    p_idempotency_key => gen_random_uuid());
+  perform pg_temp.assert_true((v_resp->>'ok') = 'true',
+    '§6 fixture: prior session ended before pre-share test');
+
   perform pg_temp.act_as('authenticated', host_id);
   v_resp := public.fm_create_listing(
     p_platform => 'EFOOTBALL_ANDROID', p_series_format => 'SINGLE',

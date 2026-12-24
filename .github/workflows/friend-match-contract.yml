@@ -94,6 +94,12 @@ jobs:
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --list_installed
 
+      - name: Restore pinned Robolectric offline SDK jars
+        uses: actions/cache@v4
+        with:
+          path: /var/tmp/robolectric-deps
+          key: robolectric-android-all-instrumented-14-16-i7-v1
+
       - name: Hydrate the pinned Robolectric offline SDK jars
         shell: bash
         run: |
@@ -103,11 +109,22 @@ jobs:
           while IFS='|' read -r jar version; do
             destination="$cache_dir/$jar"
             if [[ ! -s "$destination" ]]; then
-              curl -fsSL --retry 3 --retry-delay 2 -o "$destination" \
-                "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}" \
-              || curl -fsSL --retry 3 --retry-delay 2 -o "$destination" \
-                "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}" \
-              || { echo "::error title=Robolectric SDK missing::Could not download $jar"; exit 1; }
+              download_url="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}"
+              temp_file="${destination}.tmp"
+              retries=0
+              until curl -fsSL --connect-timeout 15 --max-time 180 \
+                -o "$temp_file" "$download_url" && test -s "$temp_file"; do
+                rm -f "$temp_file"
+                if (( retries >= 3 )); then
+                  echo "::error title=Robolectric SDK missing::Could not download $jar after 3 retries"
+                  exit 1
+                fi
+                retries=$((retries + 1))
+                delay=$((retries * 2))
+                echo "Download failed for $jar; retry ${retries}/3 in ${delay}s"
+                sleep "$delay"
+              done
+              mv "$temp_file" "$destination"
             fi
             test -s "$destination"
             echo "Cached $jar ($(wc -c < "$destination") bytes)"
@@ -203,7 +220,8 @@ jobs:
           name: friend-match-android-reports
           path: |
             arc-build-evidence/
-            app/build/reports/lint-results-debug.html
-            app/build/test-results/testDebugUnitTest/**/*.xml
+            /var/tmp/earena-build/app/reports/lint-results-debug.html
+            /var/tmp/earena-build/app/reports/friend-match-screenshots/**
+            /var/tmp/earena-build/app/test-results/testDebugUnitTest/**/*.xml
           if-no-files-found: warn
           retention-days: 7

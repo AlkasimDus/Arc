@@ -1,5 +1,7 @@
 package com.arc.app.feature.friendmatch
 
+import com.arc.app.core.config.FriendMatchFlags
+import com.arc.app.feature.friendmatch.overlay.onboarding.OverlayRemoteConfigSnapshot
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -93,13 +95,17 @@ class FriendMatchContractInvariantTest {
     }
 
     @Test
-    fun `remote config defaults fail closed`() {
+    fun `remote config enables overlay setup and series without disabling the safety switch`() {
+        assertTrue(contract.contains("`friend_match_series_enabled` | boolean | `true`"))
+        assertTrue(contract.contains("`friend_match_overlay_enabled` | boolean | `true`"))
+        assertTrue(contract.contains("friend_match_overlay_kill_switch` remains `true`"))
+
         val json = FriendMatchRepoFiles.file(
             "app/src/main/res/raw/friend_match_remote_config_defaults.json",
         ).readText()
         assertTrue(json.contains("\"friend_match_overlay_kill_switch\": true"))
-        assertTrue(json.contains("\"friend_match_overlay_enabled\": false"))
-        assertTrue(json.contains("\"friend_match_series_enabled\": false"))
+        assertTrue(json.contains("\"friend_match_overlay_enabled\": true"))
+        assertTrue(json.contains("\"friend_match_series_enabled\": true"))
         assertTrue(json.contains("\"friend_match_efootball_android_package_id\": \"\""))
 
         val keys = FriendMatchRepoFiles.file(
@@ -109,7 +115,14 @@ class FriendMatchContractInvariantTest {
             assertTrue("missing remote-config key $name", keys.contains(name))
         }
         assertFalse("kill switch must fail closed", keys.contains("DEFAULT_OVERLAY_KILL_SWITCH = false"))
-        assertFalse(keys.contains("DEFAULT_OVERLAY_ENABLED = true"))
+        assertTrue(keys.contains("DEFAULT_OVERLAY_ENABLED = true"))
+        assertTrue(keys.contains("DEFAULT_SERIES_ENABLED = true"))
+        assertTrue(FriendMatchFlags().overlayEnabled)
+
+        val config = OverlayRemoteConfigSnapshot()
+        assertTrue(config.overlayEnabled)
+        assertTrue(config.seriesEnabled)
+        assertTrue("the safety switch remains independently fail-closed", config.killSwitch)
     }
 
     @Test

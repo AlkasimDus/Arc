@@ -1,81 +1,96 @@
 package com.arc.app.core.designsystem
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalContext
+import com.arc.app.ui.theme.ArcDarkScheme
+import com.arc.app.ui.theme.ArcLightScheme
+import com.arc.app.ui.theme.ArcTheme as ArcBrandTheme
+
+/** The user's app appearance choice. */
+enum class ArcAppearance(val label: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+    SYSTEM("System");
+
+    fun resolvesToDark(systemIsDark: Boolean): Boolean = when (this) {
+        LIGHT -> false
+        DARK -> true
+        SYSTEM -> systemIsDark
+    }
+
+    companion object {
+        internal fun fromStoredValue(value: String?): ArcAppearance =
+            entries.firstOrNull { it.name == value } ?: LIGHT
+    }
+}
+
+/** Composition-scoped appearance state shared by both Settings entry points. */
+data class ArcAppearanceController internal constructor(
+    val selected: ArcAppearance,
+    val select: (ArcAppearance) -> Unit,
+)
+
+val LocalArcAppearance = staticCompositionLocalOf {
+    ArcAppearanceController(ArcAppearance.LIGHT) { }
+}
+
+/** Local, non-sensitive UI preference; SharedPreferences also avoids a startup flash. */
+internal object ArcAppearanceStore {
+    const val PREFERENCES_NAME = "arc_appearance"
+    const val KEY_APPEARANCE = "appearance"
+
+    fun read(context: Context): ArcAppearance = ArcAppearance.fromStoredValue(
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_APPEARANCE, null),
+    )
+
+    fun write(context: Context, appearance: ArcAppearance) {
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_APPEARANCE, appearance.name)
+            .apply()
+    }
+}
 
 /**
- * Arc theme — LIGHT is the default (PO decision 2026-12-16, docs/05 §2.5),
- * full dark theme switchable later via Settings.
- *
- * Contrast rule (docs/05 §2.6): orange surfaces always take NAVY labels —
- * white on orange fails WCAG AA (2.7:1) and is banned.
- *
- * internal (was private): unit tests assert the scheme tokens — Material 3's
- * baseline purple leaked into the NavigationBar on device 2026-12-16 because
- * secondaryContainer/surfaceContainer were left at defaults. Guarded by
- * ThemeColorsTest.
+ * Arc theme entry point. A fresh install resolves to Light; the stored Light / Dark /
+ * System choice is applied synchronously and survives process restarts. Dynamic color
+ * remains disabled so the Arc brand tokens are stable.
  */
-internal val LightColors = lightColorScheme(
-    primary = Color(ArcColors.ORANGE_500),
-    onPrimary = Color(ArcColors.NAVY_900),
-    primaryContainer = Color(ArcColors.ORANGE_300),
-    onPrimaryContainer = Color(ArcColors.NAVY_900),
-    secondary = Color(ArcColors.NAVY_600),
-    onSecondary = Color(ArcColors.WHITE),
-    background = Color(ArcColors.WHITE),
-    onBackground = Color(ArcColors.GREY_900),
-    surface = Color(ArcColors.WHITE),
-    onSurface = Color(ArcColors.GREY_900),
-    surfaceVariant = Color(ArcColors.GREY_50),
-    onSurfaceVariant = Color(ArcColors.GREY_600),
-    outline = Color(ArcColors.GREY_200),
-    // NavigationBar selection (docs/05 brand: orange/navy/white-grey only —
-    // M3 defaults are baseline purple and were visible on device).
-    secondaryContainer = Color(ArcColors.ORANGE_300),
-    onSecondaryContainer = Color(ArcColors.NAVY_900),
-    surfaceContainer = Color(ArcColors.GREY_50),
-    error = Color(ArcColors.ERROR),
-    onError = Color(ArcColors.WHITE),
-    // Semantic success/warning have no Material3 slots — use ArcColors.SUCCESS/WARNING directly.
-)
-
-internal val DarkColors = darkColorScheme(
-    primary = Color(ArcColors.ORANGE_500),
-    onPrimary = Color(ArcColors.NAVY_900),
-    primaryContainer = Color(ArcColors.ORANGE_600),
-    onPrimaryContainer = Color(ArcColors.WHITE),
-    secondary = Color(ArcColors.ORANGE_300),
-    onSecondary = Color(ArcColors.NAVY_900),
-    background = Color(ArcColors.NAVY_950),
-    onBackground = Color(ArcColors.TEXT_ON_DARK),
-    surface = Color(ArcColors.NAVY_800),
-    onSurface = Color(ArcColors.TEXT_ON_DARK),
-    surfaceVariant = Color(ArcColors.NAVY_700),
-    onSurfaceVariant = Color(ArcColors.GREY_400),
-    outline = Color(ArcColors.NAVY_600),
-    // Nav selection parity with LightColors.
-    secondaryContainer = Color(ArcColors.NAVY_700),
-    onSecondaryContainer = Color(ArcColors.ORANGE_300),
-    surfaceContainer = Color(ArcColors.NAVY_800),
-    error = Color(ArcColors.ERROR),
-    onError = Color(ArcColors.WHITE),
-)
+internal val LightColors get() = ArcLightScheme
+internal val DarkColors get() = ArcDarkScheme
 
 @Composable
 fun ArcTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
-    // PO decision: light default for V1; system dark still honored (full dark theme
-    // toggle ships with Settings — SCR-21). Revisit when Settings lands.
-    val colors = if (darkTheme) DarkColors else LightColors
-    MaterialTheme(
-        colorScheme = colors,
-        typography = ArcTypography,
-        content = content,
-    )
+    val context = LocalContext.current.applicationContext
+    val selectedState = remember(context) { mutableStateOf(ArcAppearanceStore.read(context)) }
+    val selectedAppearance = selectedState.value
+    val systemIsDark = isSystemInDarkTheme()
+    val resolvedDarkTheme = darkTheme ?: selectedAppearance.resolvesToDark(systemIsDark)
+    val selectAppearance: (ArcAppearance) -> Unit = remember(context, selectedState) {
+        { appearance ->
+            if (selectedState.value != appearance) {
+                selectedState.value = appearance
+                ArcAppearanceStore.write(context, appearance)
+            }
+        }
+    }
+    val appearanceController = remember(selectedAppearance, selectAppearance) {
+        ArcAppearanceController(selectedAppearance, selectAppearance)
+    }
+
+    ArcBrandTheme(darkTheme = resolvedDarkTheme) {
+        CompositionLocalProvider(LocalArcAppearance provides appearanceController) {
+            content()
+        }
+    }
 }

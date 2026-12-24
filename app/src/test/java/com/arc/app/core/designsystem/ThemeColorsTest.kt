@@ -1,18 +1,13 @@
 package com.arc.app.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import com.arc.app.ui.theme.ArcColors as UiArcColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Stage 9 regression guard for the on-device smoke finding (2026-12-16):
- * Material 3's baseline purple leaked into the bottom NavigationBar because
- * secondaryContainer / surfaceContainer were left at library defaults.
- * Brand (docs/05): orange / navy / white-grey only; navy-on-orange labels.
- */
+/** ARC-44 / ARC-46 — guards the fixed Dark scheme and approved Light scheme. */
 class ThemeColorsTest {
-
     private fun luminance(c: Color): Double {
         fun channel(v: Float): Double {
             val s = v.toDouble()
@@ -24,44 +19,44 @@ class ThemeColorsTest {
     private fun contrast(a: Color, b: Color): Double {
         val la = luminance(a)
         val lb = luminance(b)
-        val hi = maxOf(la, lb)
-        val lo = minOf(la, lb)
-        return (hi + 0.05) / (lo + 0.05)
+        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
     @Test
-    fun lightSelectionPillIsBrandOrange() {
-        assertEquals(Color(ArcColors.ORANGE_300), LightColors.secondaryContainer)
-        assertEquals(Color(ArcColors.NAVY_900), LightColors.onSecondaryContainer)
-        // Anti-purple: orange must dominate blue (M3 baseline #E8DEF8 has blue > red).
+    fun darkSelectionPillIsBrandOrangeWithNavyInk() {
+        assertEquals(Color(0xFFFF6B00), DarkColors.primary)
+        assertEquals(Color(0xFF060D1C), DarkColors.onPrimary)
         assertTrue(
-            "secondaryContainer must be orange-dominant, not baseline purple",
-            LightColors.secondaryContainer.red > LightColors.secondaryContainer.blue,
+            "primary must be orange-dominant, not baseline purple",
+            DarkColors.primary.red > DarkColors.primary.blue,
         )
+        assertTrue(contrast(DarkColors.onPrimary, DarkColors.primary) >= 4.5)
     }
 
     @Test
-    fun lightNavBarSurfaceIsNeutralGrey() {
-        assertEquals(Color(ArcColors.GREY_50), LightColors.surfaceContainer)
+    fun darkNavBarSurfaceIsDeepNavyNotPurple() {
+        assertEquals(Color(0xFF060D1C), DarkColors.background)
+        assertEquals(Color(0xFF0C1830), DarkColors.surface)
+        assertEquals(Color(0xFF132342), DarkColors.surfaceContainer)
+        assertEquals(Color(0xFF132342), DarkColors.secondaryContainer)
+        assertTrue(DarkColors.secondaryContainer.blue > DarkColors.secondaryContainer.red)
     }
 
     @Test
-    fun darkSelectionPillIsNavyWithOrangeMark() {
-        assertEquals(Color(ArcColors.NAVY_700), DarkColors.secondaryContainer)
-        assertEquals(Color(ArcColors.ORANGE_300), DarkColors.onSecondaryContainer)
-        assertEquals(Color(ArcColors.NAVY_800), DarkColors.surfaceContainer)
-    }
-
-    @Test
-    fun navyLabelOnOrangePillMeetsWCAG_AA() {
-        val ratio = contrast(LightColors.onSecondaryContainer, LightColors.secondaryContainer)
-        assertTrue("navy on ORANGE_300 pill = %.2f:1, need >= 4.5:1".format(ratio), ratio >= 4.5)
-    }
-
-    @Test
-    fun whiteOnOrangeStaysBanned() {
-        // docs/05 §2.6 — documents the ban (2.7:1) so nobody "fixes" it by using white.
-        val ratio = contrast(Color(ArcColors.WHITE), Color(ArcColors.ORANGE_500))
-        assertTrue("white on ORANGE_500 must remain failing: %.2f:1".format(ratio), ratio < 4.5)
+    fun lightSchemeUsesRequestedPaletteAndDeeperOrangeTextVariant() {
+        assertEquals(Color(0xFFF3F5F9), LightColors.background)
+        assertEquals(Color.White, LightColors.surface)
+        assertEquals(Color(0xFFE9EDF5), LightColors.surfaceVariant)
+        assertEquals(Color(0xFFCBD5E1), LightColors.outline)
+        assertEquals(Color(0xFF091326), LightColors.onSurface)
+        assertEquals(Color(0xFF475569), LightColors.onSurfaceVariant)
+        assertEquals(Color(0xFFFF6B00), LightColors.primary)
+        assertEquals(Color.White, LightColors.onPrimary)
+        assertEquals(Color(0xFFD95800), LightColors.onPrimaryContainer)
+        assertEquals(Color(0xFFD95800), UiArcColors.OrangeText)
+        val orangeTextContrast = contrast(LightColors.onPrimaryContainer, LightColors.surface)
+        val electricOrangeContrast = contrast(Color(0xFFFF6B00), LightColors.surface)
+        assertTrue("accent text/icon should exceed 3:1", orangeTextContrast >= 3.0)
+        assertTrue("text accent should be more legible than the action fill", orangeTextContrast > electricOrangeContrast)
     }
 }

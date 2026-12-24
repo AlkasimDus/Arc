@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.arc.app.R
+import com.arc.app.core.designsystem.ArcAppearanceSelector
 import com.arc.app.core.designsystem.ArcEmptyState
 
 /**
@@ -29,6 +30,11 @@ fun ProfileScreen(
             text = stringResource(R.string.nav_profile),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+        ArcAppearanceSelector(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
         )
         ArcEmptyState(
             icon = Icons.Filled.Person,

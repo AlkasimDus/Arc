@@ -14,6 +14,6 @@ object FriendMatchRemoteConfigKeys {
 
     const val DEFAULT_EFOOTBALL_ANDROID_PACKAGE_ID = ""
     const val DEFAULT_OVERLAY_KILL_SWITCH = true
-    const val DEFAULT_SERIES_ENABLED = false
-    const val DEFAULT_OVERLAY_ENABLED = false
+    const val DEFAULT_SERIES_ENABLED = true
+    const val DEFAULT_OVERLAY_ENABLED = true
 }

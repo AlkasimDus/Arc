@@ -9,6 +9,9 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val friendMatchScreenshotDirectory = layout.buildDirectory
+    .dir("reports/friend-match-screenshots")
+
 android {
     namespace = "com.arc.app"
     // Compose BOM 2026.12.00 / material3 1.5.0 / core 1.19.1 AAR metadata requires
@@ -17,6 +20,13 @@ android {
     // AGP 9.5.3 minor-API DSL (old setters removed in AGP 10).
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
+    }
+
+    // Feature-scoped resources for the Home tab (HOMEPAGE-SPEC v1 logo & placeholders)
+    sourceSets {
+        getByName("main") {
+            res.srcDir("src/main/java/com/arc/app/feature/home/ui/res")
+        }
     }
 
     defaultConfig {
@@ -74,6 +84,14 @@ android {
                 // on JuiceFS FUSE stall the test worker in D-state.
                 it.systemProperty("robolectric.offline", "true")
                 it.systemProperty("robolectric.dependency.dir", "/var/tmp/robolectric-deps")
+                it.systemProperty(
+                    "friendmatch.screenshotDir",
+                    friendMatchScreenshotDirectory.get().asFile.absolutePath,
+                )
+                it.systemProperty(
+                    "home.screenshotDir",
+                    layout.buildDirectory.dir("reports/home-screenshots").get().asFile.absolutePath,
+                )
                 // Cap worker heap + lean GC: this 2 GB box leaves ~950 MB for
                 // gradle daemon + test worker combined; anything bigger and the
                 // kernel OOM killer takes a process mid-suite.
@@ -130,6 +148,10 @@ dependencies {
     implementation(libs.supabase.realtime)
     implementation(libs.supabase.storage)
     implementation(libs.kotlinx.serialization.json)
+
+    // Avatar loading and caching (ARC-31)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     // Tests (docs/06 §9) — Stage 9: JVM contract suite + Robolectric UI tests
     testImplementation(libs.junit)
