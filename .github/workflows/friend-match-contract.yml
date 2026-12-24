@@ -216,7 +216,7 @@ jobs:
                   logs += len(lines)
                   for line in lines[:12]:
                       print(f"::error title={label} diagnostic::{line[:400]}")
-          xmls = sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
+          xmls = sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml'))
           fails = 0
           for path in xmls:
               try:
@@ -253,6 +253,6 @@ jobs:
           path: |
             arc-build-evidence/
             app/build/reports/lint-results-debug.html
-            app/build/test-results/testDebugUnitTest/**/*.xml
+            /var/tmp/earena-build/app/test-results/testDebugUnitTest/**/*.xml
           if-no-files-found: warn
           retention-days: 7

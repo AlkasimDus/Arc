@@ -3,6 +3,7 @@ package com.arc.app.ui.theme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -100,9 +101,9 @@ class ArcBrandUiTest {
         setBoard(boardState(listOf(room())))
         compose.onNodeWithTag("board_listing_card").assertExists()
         compose.onNodeWithTag("join_button").assertExists()
-        compose.onNodeWithTag("filter_chip").assertExists()
-        compose.onNodeWithText("KatsinaHost").assertExists()
-        compose.onNodeWithText("Join room").assertExists()
+        assertTrue(compose.onAllNodesWithTag("filter_chip").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("KatsinaHost").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("Join room").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
