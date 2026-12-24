@@ -61,10 +61,10 @@ class HomeScreenTest {
         if (!dir.isNullOrBlank()) {
             val screenshotDir = File(dir)
             screenshotDir.mkdirs()
-            val screenshot = screenshotDir.resolve("home_412dp.png")
+            val screenshot = screenshotDir.resolve("home_412dp.jpg")
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             FileOutputStream(screenshot).use { output ->
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output))
             }
             assertTrue(screenshot.isFile && screenshot.length() > 0L)
         }

@@ -222,13 +222,13 @@ jobs:
         if: always()
         shell: bash
         run: |
-          shot="/var/tmp/earena-build/app/reports/home-screenshots/home_412dp.png"
+          shot="/var/tmp/earena-build/app/reports/home-screenshots/home_412dp.jpg"
           if [ -s "$shot" ]; then
             echo "::error title=SHOT_SIZE::$(wc -c < "$shot")"
-            base64 -w76 "$shot" | split -l 400 -d -a 2 - /tmp/home-shot-part-
+            base64 -w0 "$shot" | fold -w 3900 | split -l 1 -d -a 2 - /tmp/home-shot-part-
             i=0
             for part in /tmp/home-shot-part-*; do
-              b="$(tr -d '\n' < "$part")"
+              b="$(cat "$part")"
               echo "::error title=SHOT_${i}::${b}"
               i=$((i + 1))
             done
