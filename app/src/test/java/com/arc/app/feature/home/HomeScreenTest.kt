@@ -11,10 +11,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
+import com.arc.app.feature.home.domain.HomeUiState
+import com.arc.app.feature.home.domain.model.HomeFriendly
+import com.arc.app.feature.home.domain.model.HomeNotification
+import com.arc.app.feature.home.domain.model.HomePlayer
+import com.arc.app.feature.home.domain.model.HomeRecentActivity
+import com.arc.app.feature.home.domain.model.HomeRoute
 import com.arc.app.feature.home.ui.HomeCallbacks
-import com.arc.app.feature.home.ui.HomeRoutes
+import com.arc.app.feature.home.ui.HomePreviewSeed
 import com.arc.app.feature.home.ui.HomeScreen
-import com.arc.app.feature.home.ui.HomeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 
-/** HOMEPAGE-SPEC v1 — stateless HomeScreen composition, callbacks, a11y and 412dp render. */
+/** HOMEPAGE-SPEC v1 / ARC-57 — stateless domain-contract HomeScreen composition. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,7 +46,7 @@ class HomeScreenTest {
 
     @Test
     fun `populated state renders every section and captures 412dp screenshot`() {
-        compose.setContent { HomeScreen(state = HomeUiState.Populated(handle = "Alex")) }
+        compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
         compose.waitForIdle()
 
         assertTrue(compose.onAllNodesWithText("Arc").fetchSemanticsNodes().isNotEmpty())
@@ -71,40 +76,90 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `signed-out state keeps welcome placeholder`() {
-        compose.setContent { HomeScreen(state = HomeUiState.SignedOut) }
-        assertTrue(compose.onAllNodesWithText("Welcome to Arc").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(compose.onAllNodesWithText("Good evening, Alex 👋").fetchSemanticsNodes().isEmpty())
+    fun `stale snapshot shows offline retry banner`() {
+        var retries = 0
+        compose.setContent {
+            HomeScreen(
+                state = HomePreviewSeed.populated(isStale = true),
+                callbacks = HomeCallbacks(onRetry = { retries++ }),
+            )
+        }
+        compose.onNodeWithTag("home_offline_retry").assertExists()
+        clickTag("home_offline_retry")
+        assertEquals(1, retries)
     }
 
     @Test
-    fun `bottom tabs and quick actions route through callbacks`() {
-        val routes = mutableListOf<String>()
-        val actions = mutableListOf<String>()
+    fun `recent activity hides when empty`() {
+        compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
+        assertTrue(compose.onAllNodesWithText("Recent Activity").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `recent activity renders when populated`() {
+        val activity = HomeRecentActivity(
+            notifications = listOf(HomeNotification(id = "n1", type = "result", title = "Match result", body = "You won 2-1")),
+            friendlies = listOf(
+                HomeFriendly(
+                    matchId = "f1",
+                    opponent = HomePlayer(userId = "u1", displayName = "Ninja"),
+                    status = "completed",
+                    result = "2-0",
+                ),
+            ),
+        )
+        compose.setContent { HomeScreen(state = HomePreviewSeed.populated(recentActivity = activity)) }
+        assertTrue(compose.onAllNodesWithText("Recent Activity").fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("home_recent_activity").assertExists()
+        assertTrue(compose.onAllNodesWithText("Match result").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `loading state renders safely`() {
+        compose.setContent { HomeScreen(state = HomeUiState.Loading) }
+        assertTrue(compose.onAllNodesWithText("Loading your home feed").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `error state renders and retries`() {
+        var retried = false
         compose.setContent {
             HomeScreen(
-                callbacks = HomeCallbacks(
-                    onNavigate = { routes += it },
-                    onJoinTournament = { actions += "join" },
-                    onCreateFriendly = { actions += "friendly" },
-                    onMyStats = { actions += "stats" },
-                    onInviteFriend = { actions += "invite" },
-                ),
+                state = HomeUiState.Error(message = "You're offline.", retry = { retried = true }),
             )
+        }
+        assertTrue(compose.onAllNodesWithText("You're offline.").fetchSemanticsNodes().isNotEmpty())
+        clickTag("home_error_retry")
+        assertTrue(retried)
+    }
+
+    @Test
+    fun `bottom tabs and quick actions emit domain HomeRoute`() {
+        val routes = mutableListOf<HomeRoute>()
+        compose.setContent {
+            HomeScreen(callbacks = HomeCallbacks(onRoute = { routes += it }))
         }
         clickTag("home_tab_tournaments")
         clickTag("home_tab_friendlies")
         clickTag("home_tab_chat")
         clickTag("home_tab_profile")
-        clickTag("home_action_join")
-        clickTag("home_action_friendly")
-        clickTag("home_action_stats")
-        clickTag("home_action_invite")
+        clickTag("home_action_friendlies")
+        clickTag("home_action_tournaments")
+        clickTag("home_action_chat")
+        clickTag("home_action_me")
         assertEquals(
-            listOf(HomeRoutes.TOURNAMENTS, HomeRoutes.FRIENDLIES, HomeRoutes.CHAT, HomeRoutes.PROFILE),
+            listOf(
+                HomeRoute.Tournaments,
+                HomeRoute.Friendlies,
+                HomeRoute.Chat,
+                HomeRoute.Me,
+                HomeRoute.Friendlies,
+                HomeRoute.Tournaments,
+                HomeRoute.Chat,
+                HomeRoute.Me,
+            ),
             routes,
         )
-        assertEquals(listOf("join", "friendly", "stats", "invite"), actions)
     }
 
     @Test
@@ -135,7 +190,7 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Filter home feed").assertExists()
         compose.onNodeWithContentDescription("All categories").assertExists()
         compose.onNodeWithContentDescription("Tournaments category").assertExists()
-        compose.onNodeWithContentDescription("Rangers FC vs United FC, 1 - 0, Live . 32'").assertExists()
+        compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'").assertExists()
         compose.onNodeWithContentDescription("Open SEF eFootball Championship 2026").assertExists()
     }
 }
