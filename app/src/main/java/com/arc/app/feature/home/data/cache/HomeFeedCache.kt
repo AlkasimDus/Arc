@@ -38,7 +38,7 @@ class DataStoreHomeFeedCache @Inject constructor(
     }
 
     override suspend fun read(userId: String): HomeFeed? {
-        val stored = context.homeFeedDataStore.data.first()[keyFor(userId)] ?: return null
+        val stored = context.homeFeedDataStore.data.first()[keyFor(userId)] as? String ?: return null
         return runCatching { json.decodeFromString<HomeFeed>(stored) }.getOrNull()
     }
 
