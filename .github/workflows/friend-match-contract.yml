@@ -199,6 +199,29 @@ jobs:
           fi
           exit "$rc"
 
+      - name: DIAG emit gradle failure tails
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PYDIAG'
+          import glob, os
+          for path in sorted(glob.glob('arc-build-evidence/gradle-*.txt')):
+              text = open(path, errors='replace').read()
+              name = os.path.basename(path)
+              # Emit lines mentioning errors plus surrounding context
+              lines = text.splitlines()
+              hits = []
+              for i, line in enumerate(lines):
+                  if any(k in line for k in ('e: ', 'FAILED', 'error:', 'FAILURE:', 'What went wrong', 'Execution failed', '> Task :app:lintDebug FAILED', 'Exception')):
+                      hits.append(f"[{i}] {line}")
+              body = "\n".join(hits[:60])
+              if not body:
+                  body = "\n".join(lines[-40:])
+              for idx in range(0, len(body), 1600):
+                  chunk = body[idx:idx+1600].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                  print(f"::error title=DIAG {name} chunk {idx//1600}::{chunk}")
+          PYDIAG
+
       - name: Enforce Android check outcomes
         if: always()
         env:
