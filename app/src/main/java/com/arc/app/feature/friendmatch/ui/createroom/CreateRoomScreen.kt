@@ -1,7 +1,10 @@
 package com.arc.app.feature.friendmatch.ui.createroom
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -35,6 +36,7 @@ import com.arc.app.feature.friendmatch.ui.common.PlatformUi
 import com.arc.app.feature.friendmatch.ui.common.SeriesFormatUi
 import com.arc.app.feature.friendmatch.ui.common.TeamTypeUi
 import com.arc.app.feature.friendmatch.ui.common.formatGameCode
+import com.arc.app.ui.theme.ArcColors
 
 /**
  * ARC-29 — 3-step Create Room wizard. Code input is numeric, exactly 8 digits,
@@ -49,7 +51,11 @@ fun CreateRoomContent(
     onCreated: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ArcColors.Bg),
+    ) {
         FmTopBar(title = "Create room", onBack = onBack)
         FmLiveAnnouncement(state.announcement)
         state.serverFailure?.let { FmErrorBanner(failure = it) }
@@ -99,7 +105,7 @@ fun CreateRoomContent(
                             text = if (state.submitting) "Posting…" else "Post room",
                             onClick = onSubmit,
                             enabled = !state.submitting,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).testTag("publish_listing"),
                         )
                     }
                 }
@@ -127,6 +133,7 @@ private fun StepIndicator(current: CreateRoomStep, onIntent: (CreateRoomIntent) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SetupStep(
     state: CreateRoomWizardState,
@@ -151,6 +158,7 @@ private fun SetupStep(
                 text = format.wire,
                 onClick = { onIntent(CreateRoomIntent.SetFormat(format)) },
                 enabled = state.seriesFormat != format,
+                modifier = Modifier.testTag("series_format_option"),
             )
         }
     }
@@ -185,17 +193,22 @@ private fun SetupStep(
     )
 
     Text("Room TTL: ${state.ttlMinutes} minutes (5–30)", style = MaterialTheme.typography.titleMedium)
-    LazyRow(
+    // ui.md §5.3: responsive FlowRow with non-wrapping single-line labels so
+    // "30 min" never breaks vertically on narrow screens.
+    FlowRow(
         modifier = Modifier.fillMaxWidth().testTag("create-room-ttl-row"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(items = listOf(5, 10, 15, 20, 30), key = { it }) { minutes ->
+        listOf(5, 10, 15, 20, 30).forEach { minutes ->
             FmSecondaryButton(
                 text = "$minutes min",
                 onClick = { onIntent(CreateRoomIntent.SetTtl(minutes)) },
                 enabled = state.ttlMinutes != minutes,
                 maxLines = 1,
                 softWrap = false,
+                a11yLabel = "Listing closes in $minutes minutes",
+                modifier = Modifier.testTag("filter_chip"),
             )
         }
     }

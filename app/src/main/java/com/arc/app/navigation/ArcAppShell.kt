@@ -1,6 +1,12 @@
 package com.arc.app.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MailOutline
@@ -10,6 +16,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -41,6 +49,8 @@ import com.arc.app.feature.tournaments.TournamentBracketScreen
 import com.arc.app.feature.tournaments.TournamentDetailScreen
 import com.arc.app.feature.tournaments.TournamentRoutes
 import com.arc.app.feature.tournaments.TournamentsScreen
+import com.arc.app.ui.theme.ArcColors
+import com.arc.app.ui.theme.ArcSpacing
 
 /**
  * 5-tab navigation shell (docs/04-ui-ux-spec.md §1, approved).
@@ -115,7 +125,11 @@ fun ArcAppShell(
             val onTopLevel = currentDestination?.hierarchy
                 ?.any { dest -> topLevelDestinations.any { it.route == dest.route } } == true
             if (onTopLevel) {
-                NavigationBar {
+                NavigationBar(
+                    modifier = Modifier.height(ArcSpacing.BottomNavHeight),
+                    containerColor = ArcColors.Surface1,
+                    contentColor = ArcColors.Text2,
+                ) {
                     topLevelDestinations.forEach { destination ->
                         val selected = currentDestination?.hierarchy
                             ?.any { it.route == destination.route } == true
@@ -130,11 +144,27 @@ fun ArcAppShell(
                                     restoreState = true
                                 }
                             },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = ArcColors.Orange,
+                                selectedTextColor = ArcColors.Orange,
+                                unselectedIconColor = ArcColors.Text3,
+                                unselectedTextColor = ArcColors.Text3,
+                                indicatorColor = ArcColors.Surface3,
+                            ),
                             icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = stringResource(destination.labelRes),
-                                )
+                                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = stringResource(destination.labelRes),
+                                    )
+                                    if (selected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(4.dp)
+                                                .background(ArcColors.Orange, CircleShape),
+                                        )
+                                    }
+                                }
                             },
                             label = { Text(stringResource(destination.labelRes)) },
                         )

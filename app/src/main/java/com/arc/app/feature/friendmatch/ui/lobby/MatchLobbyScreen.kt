@@ -1,7 +1,11 @@
 package com.arc.app.feature.friendmatch.ui.lobby
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,18 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -48,6 +54,11 @@ import com.arc.app.feature.friendmatch.ui.common.formatGameCode
 import com.arc.app.feature.friendmatch.ui.common.secondsUntilServerDeadline
 import com.arc.app.feature.friendmatch.ui.safety.SafetySource
 import com.arc.app.feature.friendmatch.ui.safety.SafetyTarget
+import com.arc.app.ui.components.FormatChip
+import com.arc.app.ui.components.RuleTag
+import com.arc.app.ui.theme.ArcColors
+import com.arc.app.ui.theme.ArcShape
+import com.arc.app.ui.theme.ArcType
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -58,6 +69,7 @@ import java.util.UUID
  * `fm_get_game_code` call, auto-hides after 30 seconds and on background,
  * and is never stored in saved state, DataStore, notifications, or logs.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MatchLobbyContent(
     state: LobbyUiState,
@@ -85,7 +97,11 @@ fun MatchLobbyContent(
     val role = lobbyRole(state)
     val revealed = visibleRevealedCode(state, nowMillis)
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ArcColors.Bg),
+    ) {
         FmTopBar(
             title = "Match lobby",
             onBack = onBack,
@@ -157,27 +173,82 @@ fun MatchLobbyContent(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            // Series header & scoreboard.
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Column(modifier = Modifier.padding(14.dp)) {
+            // ui.md §5.4 flow strip: Play → Code → In room → Kick-off.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val steps = listOf("① Play", "② Code", "③ In room", "④ Kick-off")
+                val currentStep = when (session.status) {
+                    SessionStatusUi.READY_CHECK -> 0
+                    SessionStatusUi.CODE_EXCHANGE -> 1
+                    SessionStatusUi.IN_GAME -> 3
+                    else -> 2
+                }
+                steps.forEachIndexed { index, label ->
                     Text(
-                        text = "${session.seriesFormat.wire} · ${session.teamType.wire.replace('_', ' ')} · Game ${session.currentGameNo} of ${session.maxGames}",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = label,
+                        style = ArcType.Overline,
+                        color = if (index <= currentStep) ArcColors.Orange else ArcColors.Text3,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(1f),
                     )
+                }
+            }
+
+            // Series header & scoreboard.
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = ArcShape.Card,
+                colors = CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+                border = BorderStroke(1.dp, ArcColors.Line),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${session.seriesFormat.wire} · ${session.teamType.wire.replace('_', ' ')} · Game ${session.currentGameNo} of ${session.maxGames}",
+                            style = ArcType.TitleSm,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FormatChip(format = session.seriesFormat)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("${session.host.displayName} (Host): ${session.hostSeriesWins}", style = MaterialTheme.typography.bodyLarge)
-                        Text("${session.joiner.displayName} (Joiner): ${session.joinerSeriesWins}", style = MaterialTheme.typography.bodyLarge)
+                        Text("${session.host.displayName} (Host): ${session.hostSeriesWins}", style = ArcType.Body, modifier = Modifier.testTag("player_tile"))
+                        Text(
+                            text = "${session.hostSeriesWins} : ${session.joinerSeriesWins}",
+                            style = ArcType.Score,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Text("${session.joiner.displayName} (Joiner): ${session.joinerSeriesWins}", style = ArcType.Body, modifier = Modifier.testTag("player_tile"))
                     }
                     Text(
                         text = "First to ${session.winsNeeded} wins the series",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = ArcType.BodySm,
+                        color = ArcColors.Text2,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = ArcColors.Line)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        RuleTag(text = "${session.rules.matchLengthMinutes} min")
+                        RuleTag(text = if (session.rules.extraTime) "Extra time" else "No extra time")
+                        RuleTag(text = if (session.rules.penalties) "Penalties" else "No penalties")
+                        RuleTag(text = "${session.rules.maxSubstitutions} subs")
+                    }
                     FmRulesSummary(
                         seriesFormat = session.seriesFormat,
                         teamType = session.teamType,
@@ -193,9 +264,14 @@ fun MatchLobbyContent(
 
             // Readiness / Play check.
             if (session.status == SessionStatusUi.READY_CHECK) {
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    shape = ArcShape.Card,
+                    colors = CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+                    border = BorderStroke(1.dp, ArcColors.Line),
+                ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ready check", style = MaterialTheme.typography.titleMedium)
+                        Text("Ready check", style = ArcType.Title)
                         Text("Host: ${if (session.hostReady) "Ready" else "Not ready"} · Joiner: ${if (session.joinerReady) "Ready" else "Not ready"}")
                         val myReady = when (role) {
                             ParticipantRoleUi.HOST -> session.hostReady
@@ -206,8 +282,8 @@ fun MatchLobbyContent(
                             text = if (myReady) "Ready ✓" else "Play",
                             onClick = { onServerIntent(LobbyIntent.SetReady(!myReady, UUID.randomUUID().toString())) },
                             enabled = role != null && !myReady,
-                            modifier = Modifier.fillMaxWidth(),
                             a11yLabel = "Mark yourself ready to play",
+                            modifier = Modifier.fillMaxWidth().testTag("play_button"),
                         )
                         if (role == ParticipantRoleUi.HOST && canRemoveParticipant(state)) {
                             FmSecondaryButton(
@@ -263,7 +339,7 @@ fun MatchLobbyContent(
                             text = if (myNextReady) "Waiting for opponent" else "Start next game",
                             onClick = { onServerIntent(LobbyIntent.StartNextGame(UUID.randomUUID().toString())) },
                             enabled = !myNextReady && role != null,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("in_room_button"),
                         )
                     }
                 }
@@ -373,9 +449,14 @@ private fun CodeExchangeCard(
     onServerIntent: (LobbyIntent) -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = ArcShape.Card,
+        colors = CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+        border = BorderStroke(1.dp, ArcColors.Line),
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Game ${state.session?.currentGameNo ?: 1} room code", style = MaterialTheme.typography.titleMedium)
+            Text("Game ${state.session?.currentGameNo ?: 1} room code", style = ArcType.Title)
             Text(
                 "Every game needs a fresh code. Codes are never copied forward or sent by realtime.",
                 style = MaterialTheme.typography.bodySmall,
@@ -439,7 +520,10 @@ private fun CodeExchangeCard(
                     ) {
                         Text(
                             text = revealed?.code?.let { formatGameCode(it) } ?: maskGameCode(),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = ArcType.DisplayMd,
+                            color = if (revealed != null) ArcColors.Orange else ArcColors.Text2,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                         FmSecondaryButton(
                             text = "Reveal code",
@@ -572,7 +656,7 @@ private fun QuickChatCard(
                 FmSecondaryButton(
                     text = preset,
                     onClick = { onSelect(preset) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = FmMinTouchTarget),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = FmMinTouchTarget).testTag("quick_chat_chip"),
                 )
             }
             messages.takeLast(3).forEach { message ->

@@ -221,6 +221,6 @@ jobs:
           path: |
             arc-build-evidence/
             app/build/reports/lint-results-debug.html
-            app/build/test-results/testDebugUnitTest/**/*.xml
+            /var/tmp/earena-build/app/test-results/testDebugUnitTest/**/*.xml
           if-no-files-found: warn
           retention-days: 7

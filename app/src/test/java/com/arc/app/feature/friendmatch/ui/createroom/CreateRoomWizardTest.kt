@@ -17,8 +17,6 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -131,8 +129,8 @@ class CreateRoomContentTest {
         compose.onNodeWithText("Room TTL: 15 minutes (5–30)").assertExists()
         compose.onNodeWithText("Confirm eFootball Android (EFOOTBALL_ANDROID)").assertExists()
         listOf("SINGLE", "BO3", "BO5").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithTag("create-room-ttl-row").performScrollToIndex(4)
-        compose.waitForIdle()
+        compose.onNodeWithTag("create-room-ttl-row").assertExists()
+        compose.onNodeWithText("30 min").assertExists()
         val ttlChipLayout = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText("30 min").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
             assertTrue(action(ttlChipLayout))

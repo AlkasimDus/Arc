@@ -16,10 +16,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -129,7 +130,7 @@ private fun IncomingRequestRow(
         Column(modifier = Modifier.padding(12.dp)) {
             Text(request.sender.displayName.ifBlank { "Arc player" }, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FmPrimaryButton(text = "Accept", onClick = onAccept, modifier = Modifier.weight(1f))
+                FmPrimaryButton(text = "Accept", onClick = onAccept, modifier = Modifier.weight(1f).testTag("accept_button"))
                 FmSecondaryButton(text = "Decline", onClick = onDecline, modifier = Modifier.weight(1f))
             }
         }
