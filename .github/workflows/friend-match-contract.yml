@@ -199,38 +199,6 @@ jobs:
           fi
           exit "$rc"
 
-      - name: Report compact Android check diagnostics
-        if: always()
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import glob, os, xml.etree.ElementTree as ET
-          logs = 0
-          for label, path in (
-              ('lint', 'arc-build-evidence/gradle-lint.txt'),
-              ('compile_tests', 'arc-build-evidence/gradle-compile-tests.txt'),
-              ('unit_tests', 'arc-build-evidence/gradle-test.txt'),
-          ):
-              if os.path.exists(path):
-                  lines = [l.strip() for l in open(path, errors='replace') if ' e: ' in l or l.startswith('e: ') or 'FAILED' in l or 'What went wrong' in l]
-                  logs += len(lines)
-                  for line in lines[:12]:
-                      print(f"::error title={label} diagnostic::{line[:400]}")
-          xmls = sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml'))
-          fails = 0
-          for path in xmls:
-              try:
-                  root = ET.parse(open(path, 'rb')).getroot()
-              except (ET.ParseError, OSError):
-                  continue
-              for case in root.iter('testcase'):
-                  for failure in case.findall('failure'):
-                      fails += 1
-                      msg = ' '.join((failure.get('message') or '').split())[:240]
-                      print(f"::error title=JUnit failure::{case.get('classname')}.{case.get('name')} :: {msg}")
-          print(f"::notice title=Android diagnostics::log_lines={logs};xml_files={len(xmls)};junit_failures={fails}")
-          PY
-
       - name: Enforce Android check outcomes
         if: always()
         env:
