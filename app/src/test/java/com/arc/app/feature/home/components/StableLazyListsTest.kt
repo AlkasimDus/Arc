@@ -108,12 +108,12 @@ class StableLazyListsTest {
             return "row=${row.getOrElse { "X" }} cards=$cards"
         }
         val before = (0 until 8).count { i ->
-            compose.onNodeWithTag("card_$i").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasTestTag("card_$i")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
         val after = (0 until 8).count { i ->
-            compose.onNodeWithTag("card_$i").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasTestTag("card_$i")).fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals("before=$before after=$after ${describe()}", 8, after)
         compose.onNodeWithTag("card_4").assertExists()
