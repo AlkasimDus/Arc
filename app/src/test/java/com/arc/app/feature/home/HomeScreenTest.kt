@@ -64,7 +64,7 @@ class HomeScreenTest {
             val screenshot = screenshotDir.resolve("home_412dp.jpg")
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             FileOutputStream(screenshot).use { output ->
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output))
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 60, output))
             }
             assertTrue(screenshot.isFile && screenshot.length() > 0L)
         }
