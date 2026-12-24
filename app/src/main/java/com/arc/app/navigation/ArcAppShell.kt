@@ -183,7 +183,7 @@ fun ArcAppShell(
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(TopLevelDestination.Home.route) {
-                homeContent(onNavigate = { route -> navController.navigate(route) })
+                homeContent { route -> navController.navigate(route) }
             }
             composable(TopLevelDestination.Tournaments.route) {
                 tournamentsContent { route -> navController.navigate(route) }
