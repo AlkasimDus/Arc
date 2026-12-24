@@ -1,6 +1,7 @@
 package com.arc.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,7 +45,7 @@ fun ArcButton(
     val baseModifier = modifier
         .heightIn(min = maxOf(ArcSpacing.MinTouchTarget, minHeight))
         .then(if (a11yLabel != null) Modifier.semantics { contentDescription = a11yLabel } else Modifier)
-    val label: @Composable () -> Unit = {
+    val label: @Composable RowScope.() -> Unit = {
         Text(text = text, maxLines = maxLines, softWrap = softWrap)
     }
     when (variant) {
