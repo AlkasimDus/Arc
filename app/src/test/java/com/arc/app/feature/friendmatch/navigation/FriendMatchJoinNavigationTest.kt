@@ -1,7 +1,7 @@
 package com.arc.app.feature.friendmatch.navigation
 
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.feature.friendmatch.ui.common.FriendMatchIntent
@@ -35,6 +35,11 @@ class FriendMatchJoinNavigationTest {
     val compose = createComposeRule()
 
     private class JoinedRoomController : FriendMatchUiController {
+        var joinIntentObserved = false
+            private set
+        var joinSuccessApplied = false
+            private set
+
         private val state = MutableStateFlow(
             FriendMatchUiState(
                 rooms = RoomBoardUiState(
@@ -52,6 +57,7 @@ class FriendMatchJoinNavigationTest {
         override fun onIntent(intent: FriendMatchIntent) {
             state.value = reduceFriendMatchUi(state.value, intent)
             if (intent is FriendMatchIntent.Rooms && intent.intent is RoomBoardIntent.Join) {
+                joinIntentObserved = true
                 val session = MatchSessionUi(
                     sessionId = "session-joined",
                     host = PublicPlayerUi(userId = "host-1", displayName = "KatsinaHost"),
@@ -64,6 +70,7 @@ class FriendMatchJoinNavigationTest {
                         ServerPayload.SessionSnapshot(session, attempt = null),
                     ),
                 )
+                joinSuccessApplied = true
             }
         }
     }
@@ -85,7 +92,11 @@ class FriendMatchJoinNavigationTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Join KatsinaHost's room").performClick()
+        compose.onNodeWithTag("join_button").performClick()
+        compose.runOnIdle {
+            assertTrue("Room Board did not dispatch the join intent", controller.joinIntentObserved)
+            assertTrue("The fake join controller did not apply its success response", controller.joinSuccessApplied)
+        }
         compose.waitUntil(timeoutMillis = 10_000) {
             FriendMatchRoutes.lobby("session-joined") in routes
         }
