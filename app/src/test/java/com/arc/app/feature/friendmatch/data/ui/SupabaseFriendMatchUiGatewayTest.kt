@@ -225,14 +225,14 @@ class SupabaseFriendMatchUiGatewayTest {
         assertEquals("OVERLAY", setJoinMethod.parameters.getValue("p_join_method").jsonPrimitive.content)
 
         val setGameCode = friendMatchRpcCallFor(
-            FriendMatchRequest.SetGameCode("session-1", 2, "00123456", "passphrase", "code-key"),
+            FriendMatchRequest.SetGameCode("session-1", 2.toShort(), "00123456", "passphrase", "code-key"),
         )!!
         assertEquals("fm_set_game_code", setGameCode.function)
         assertEquals(2, setGameCode.parameters.getValue("p_game_no").jsonPrimitive.int)
         assertEquals("00123456", setGameCode.parameters.getValue("p_code").jsonPrimitive.content)
 
         val reveal = friendMatchRpcCallFor(
-            FriendMatchRequest.GetGameCode("session-1", 2, "reveal-attempt-1"),
+            FriendMatchRequest.GetGameCode("session-1", 2.toShort(), "reveal-attempt-1"),
         )!!
         assertEquals("fm_get_game_code", reveal.function)
         assertEquals("reveal-attempt-1", reveal.parameters.getValue("p_reveal_attempt_id").jsonPrimitive.content)
@@ -241,7 +241,7 @@ class SupabaseFriendMatchUiGatewayTest {
             "fm_mark_in_room",
             friendMatchRpcCallFor(FriendMatchRequest.MarkInRoom("session-1", "k"))!!.function,
         )
-        val startGame = friendMatchRpcCallFor(FriendMatchRequest.StartGame("session-1", 1, "k"))!!
+        val startGame = friendMatchRpcCallFor(FriendMatchRequest.StartGame("session-1", 1.toShort(), "k"))!!
         assertEquals("fm_start_game", startGame.function)
         assertEquals(1, startGame.parameters.getValue("p_game_no").jsonPrimitive.int)
         assertEquals(
@@ -266,18 +266,18 @@ class SupabaseFriendMatchUiGatewayTest {
     @Test
     fun `result requests use the deployed fm_* result RPCs with integer scores`() {
         val submit = friendMatchRpcCallFor(
-            FriendMatchRequest.SubmitResult("session-1", 1, 2, 0, "submit-key"),
+            FriendMatchRequest.SubmitResult("session-1", 1.toShort(), 2.toShort(), 0.toShort(), "submit-key"),
         )!!
         assertEquals("fm_submit_result", submit.function)
         assertEquals(2, submit.parameters.getValue("p_host_score").jsonPrimitive.int)
         assertEquals(0, submit.parameters.getValue("p_joiner_score").jsonPrimitive.int)
 
-        val confirm = friendMatchRpcCallFor(FriendMatchRequest.ConfirmResult("session-1", 1, "confirm-key"))!!
+        val confirm = friendMatchRpcCallFor(FriendMatchRequest.ConfirmResult("session-1", 1.toShort(), "confirm-key"))!!
         assertEquals("fm_confirm_result", confirm.function)
         assertEquals(1, confirm.parameters.getValue("p_game_no").jsonPrimitive.int)
 
         val dispute = friendMatchRpcCallFor(
-            FriendMatchRequest.DisputeResult("session-1", 1, "wrong score", "dispute-key"),
+            FriendMatchRequest.DisputeResult("session-1", 1.toShort(), "wrong score", "dispute-key"),
         )!!
         assertEquals("fm_dispute_result", dispute.function)
         assertEquals("wrong score", dispute.parameters.getValue("p_reason").jsonPrimitive.content)
@@ -291,7 +291,7 @@ class SupabaseFriendMatchUiGatewayTest {
     @Test
     fun `friends safety and head-to-head requests use the contract fm_* names`() {
         val headToHead = friendMatchRpcCallFor(
-            FriendMatchRequest.GetHeadToHead("opponent-1", "h2h-cursor", 10),
+            FriendMatchRequest.GetHeadToHead("opponent-1", "h2h-cursor", 10.toShort()),
         )!!
         assertEquals("fm_get_head_to_head", headToHead.function)
         assertEquals("opponent-1", headToHead.parameters.getValue("p_opponent_id").jsonPrimitive.content)
@@ -369,7 +369,7 @@ class SupabaseFriendMatchUiGatewayTest {
         assertEquals(null, nullPair.second)
 
         val submitted = decodeFriendMatchRpcResponse(
-            FriendMatchRequest.SubmitResult("session-1", 1, 2, 0, "submit-key"),
+            FriendMatchRequest.SubmitResult("session-1", 1.toShort(), 2.toShort(), 0.toShort(), "submit-key"),
             """{"ok":true,"data":{"session":${sessionJson()},"attempt":${attemptJson()}}}""",
         )
         assertTrue(submitted is FriendMatchGatewayResult.Success)
@@ -379,7 +379,7 @@ class SupabaseFriendMatchUiGatewayTest {
     @Test
     fun `game code reveal decodes the private code only from fm_get_game_code`() {
         val result = decodeFriendMatchRpcResponse(
-            FriendMatchRequest.GetGameCode("session-1", 1, "reveal-attempt-1"),
+            FriendMatchRequest.GetGameCode("session-1", 1.toShort(), "reveal-attempt-1"),
             """{"ok":true,"data":{"session_id":"session-1","game_no":1,"code":"00123456","password":"passphrase","revealed_at":"2026-12-18T12:00:00Z","expires_at":"2026-12-18T12:00:30Z"}}""",
         )
         assertTrue(result is FriendMatchGatewayResult.Success)
@@ -390,7 +390,7 @@ class SupabaseFriendMatchUiGatewayTest {
 
         // Code setting returns only the session, never a secret.
         val setResult = decodeFriendMatchRpcResponse(
-            FriendMatchRequest.SetGameCode("session-1", 1, "00123456", null, "code-key"),
+            FriendMatchRequest.SetGameCode("session-1", 1.toShort(), "00123456", null, "code-key"),
             """{"ok":true,"data":{"session":${sessionJson()}}}""",
         )
         assertTrue(setResult is FriendMatchGatewayResult.Success)
@@ -426,7 +426,7 @@ class SupabaseFriendMatchUiGatewayTest {
     @Test
     fun `head-to-head decodes opponent series games and recent matches`() {
         val result = decodeFriendMatchRpcResponse(
-            FriendMatchRequest.GetHeadToHead("opponent-1", null, 20),
+            FriendMatchRequest.GetHeadToHead("opponent-1", null, 20.toShort()),
             """{"ok":true,"data":{"opponent":{"user_id":"opponent-1","display_name":"Opponent"},"series":{"wins":2,"losses":1,"draws":0,"win_rate":0.6666667},"games":{"wins":4,"losses":3,"draws":1,"goals_for":9,"goals_against":7,"win_rate":0.5714286},"recent_matches":{"items":[{"session_id":"session-1","opponent":{"user_id":"opponent-1","display_name":"Opponent"},"my_role":"HOST","platform":"EFOOTBALL_ANDROID","series_format":"BO3","team_type":"DREAM_TEAM","status":"COMPLETED","series_result":"WIN","host_series_wins":2,"joiner_series_wins":1,"games":[],"completed_at":"2026-12-18T12:00:00Z"}],"next_cursor":null}}}""",
         )
         assertTrue(result is FriendMatchGatewayResult.Success)

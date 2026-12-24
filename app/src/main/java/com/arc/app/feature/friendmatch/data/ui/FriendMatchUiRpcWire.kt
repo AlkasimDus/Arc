@@ -3,8 +3,6 @@ package com.arc.app.feature.friendmatch.data.ui
 import com.arc.app.feature.friendmatch.ui.common.ConfirmedGameScoreUi
 import com.arc.app.feature.friendmatch.ui.common.FriendCardUi
 import com.arc.app.feature.friendmatch.ui.common.FriendRequestCardUi
-import com.arc.app.feature.friendmatch.ui.common.FriendRequestStatusUi
-import com.arc.app.feature.friendmatch.ui.common.GameAttemptStatusUi
 import com.arc.app.feature.friendmatch.ui.common.GameAttemptUi
 import com.arc.app.feature.friendmatch.ui.common.GameStatsUi
 import com.arc.app.feature.friendmatch.ui.common.HeadToHeadUi
