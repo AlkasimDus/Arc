@@ -111,8 +111,9 @@ class HomeRpcDecodersTest {
         assertTrue(decoded is HomeRpcDecoded.Error)
         val error = (decoded as HomeRpcDecoded.Error).error
         assertTrue(error is HomeRpcError.Server)
-        assertEquals("NOT_AUTHENTICATED", (error as HomeRpcError.Server).code)
-        assertTrue(error.retryable)
+        val serverError = error as HomeRpcError.Server
+        assertEquals("NOT_AUTHENTICATED", serverError.code)
+        assertTrue(serverError.retryable)
     }
 
     @Test
