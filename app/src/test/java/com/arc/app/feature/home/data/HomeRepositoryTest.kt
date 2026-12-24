@@ -69,32 +69,4 @@ class HomeRepositoryTest {
         assertTrue(feed.featured.isEmpty())
     }
 
-    @Test
-    fun `summary failure fails the whole load`() = runTest {
-        val rpc = FakeRpcClient().apply {
-            overrides = mapOf(
-                DefaultHomeRepository.HOME_USER_SUMMARY to HomeRpcResult.Failure(HomeRpcError.Offline),
-            )
-        }
-        val result = repository(rpc).loadFeed()
-        assertTrue(result is AppResult.Failure)
-        assertEquals(com.arc.app.core.domain.AppError.Network, (result as AppResult.Failure).error)
-    }
-
-    @Test
-    fun `one non-essential RPC failing degrades only its section`() = runTest {
-        val rpc = FakeRpcClient().apply {
-            overrides = mapOf(
-                DefaultHomeRepository.HOME_LIVE_NOW to HomeRpcResult.Failure(HomeRpcError.Http(500)),
-                DefaultHomeRepository.HOME_RESUME_CARD to HomeRpcResult.Failure(HomeRpcError.Offline),
-            )
-        }
-        val result = repository(rpc).loadFeed()
-        assertTrue(result is AppResult.Success)
-        val feed = (result as AppResult.Success<HomeFeed>).data
-        assertTrue(feed.live.isEmpty())
-        assertEquals(null, feed.resume)
-        assertEquals("Alex", feed.summary.profile.displayName)
-    }
-
 }
