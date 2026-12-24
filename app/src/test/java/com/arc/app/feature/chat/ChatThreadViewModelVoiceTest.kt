@@ -66,12 +66,14 @@ import java.util.UUID
 internal class FakeVoiceStorageGateway : VoiceStorageGateway {
     val objects = mutableMapOf<String, ByteArray>()
     val uploadCalls = mutableListOf<String>()
+    val uploadErrorsByAttempt = mutableMapOf<Int, Exception>()
     var uploadError: Exception? = null
 
     override suspend fun exists(path: String): Boolean = path in objects
 
     override suspend fun upload(path: String, bytes: ByteArray) {
         uploadCalls += path
+        uploadErrorsByAttempt.remove(uploadCalls.size)?.let { throw it }
         uploadError?.let { throw it }
         if (path in objects) throw VoiceUploadConflict()
         objects[path] = bytes.copyOf()
@@ -445,17 +447,19 @@ class ChatThreadViewModelVoiceTest {
         val vm = viewModel(repo, storage)
         advanceUntilIdle()
         val draft = voiceDraft()
-        storage.uploadError = IOException("connection reset")
+        storage.uploadErrorsByAttempt[1] = IOException("connection reset")
 
         assertTrue(vm.enqueueVoiceDraft(draft))
         assertEquals(
             VoiceSendState.Failed(VoiceSendFailureReason.STORAGE, retryable = true),
             vm.awaitTerminal(draft.messageId),
         )
+        advanceUntilIdle()
         assertTrue(repo.voiceInserts.isEmpty())
+        assertEquals(1, storage.uploadCalls.size)
 
-        storage.uploadError = null
         vm.onIntent(ChatThreadIntent.RetrySend(draft.messageId))
+        advanceUntilIdle()
         assertEquals(VoiceSendState.Sent, vm.awaitTerminal(draft.messageId))
         assertEquals(1, repo.voiceInserts.size)
         assertEquals(2, storage.uploadCalls.size)
