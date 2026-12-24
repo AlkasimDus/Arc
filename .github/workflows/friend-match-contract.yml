@@ -153,6 +153,12 @@ jobs:
             tail_text="$(tail -c 1800 arc-build-evidence/gradle-lint.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
             echo "::error title=lintDebug failed (exit $rc)::$tail_text"
           fi
+          {
+            echo "## ARC-52 debug: lintDebug exit=$rc"
+            echo '```'
+            grep -E 'Error:|FAILURE:|What went wrong' arc-build-evidence/gradle-lint.txt | head -80 || tail -50 arc-build-evidence/gradle-lint.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
       - name: Compile JVM test sources
@@ -175,6 +181,18 @@ jobs:
             tail_text="$(tail -c 1800 arc-build-evidence/gradle-compile-tests.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
             echo "::error title=compileDebugUnitTestKotlin failed (exit $rc)::$tail_text"
           fi
+          {
+            echo "## ARC-52 debug: compileDebugUnitTestKotlin exit=$rc"
+            echo '```'
+            if grep -E '^e: ' arc-build-evidence/gradle-compile-tests.txt >/dev/null 2>&1; then
+              grep -E '^e: ' arc-build-evidence/gradle-compile-tests.txt | head -150
+            else
+              grep -E 'FAILURE:|What went wrong|Could not' arc-build-evidence/gradle-compile-tests.txt | head -60
+              echo '--- tail ---'
+              tail -50 arc-build-evidence/gradle-compile-tests.txt
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
       - name: Run JVM unit tests
@@ -197,6 +215,12 @@ jobs:
             tail_text="$(tail -c 1800 arc-build-evidence/gradle-test.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
             echo "::error title=testDebugUnitTest failed (exit $rc)::$tail_text"
           fi
+          {
+            echo "## ARC-52 debug: testDebugUnitTest exit=$rc"
+            echo '```'
+            grep -E ' FAILED$|^e: |FAILURE:|What went wrong' arc-build-evidence/gradle-test.txt | head -80 || tail -50 arc-build-evidence/gradle-test.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
       - name: Enforce Android check outcomes
