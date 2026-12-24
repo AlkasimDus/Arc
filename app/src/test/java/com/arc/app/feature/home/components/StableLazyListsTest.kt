@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -95,8 +97,25 @@ class StableLazyListsTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithTag("card_0").assertExists()
-        // card_4 starts at 16 + 4 * 312 = 1264dp — far past the 412dp viewport, inside the window.
+
+        // Diagnostics first: which cards exist, row/card bounds, and whether one more frame helps.
+        fun describe(): String {
+            val row = runCatching { compose.onNode(hasScrollAction()).getBoundsInRoot() }
+            val cards = (0 until 8).map { i ->
+                runCatching { compose.onNodeWithTag("card_$i").getBoundsInRoot() }
+                    .getOrElse { "X:${it.message?.take(40)}" }
+            }
+            return "row=${row.getOrElse { "X" }} cards=$cards"
+        }
+        val before = (0 until 8).count { i ->
+            compose.onNodeWithTag("card_$i").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        val after = (0 until 8).count { i ->
+            compose.onNodeWithTag("card_$i").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals("before=$before after=$after ${describe()}", 8, after)
         compose.onNodeWithTag("card_4").assertExists()
     }
 
@@ -150,6 +169,15 @@ class StableLazyListsTest {
             }
         }
         compose.waitForIdle()
+
+        val ids = listOf("rail_rangers", "rail_ninja", "rail_tenz")
+        val bounds = ids.map { id ->
+            runCatching { compose.onNodeWithTag(id).getBoundsInRoot() }
+                .getOrElse { "X:${it.message?.take(40)}" }
+        }
+        val row = runCatching { compose.onNode(hasScrollAction()).getBoundsInRoot() }
+            .getOrElse { "X" }
+        assertEquals("row=$row bounds=$bounds", 3, bounds.count { it !is String })
 
         val first = compose.onNodeWithTag("rail_rangers").getBoundsInRoot()
         val second = compose.onNodeWithTag("rail_ninja").getBoundsInRoot()
