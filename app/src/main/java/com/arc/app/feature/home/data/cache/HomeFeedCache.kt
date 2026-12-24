@@ -1,12 +1,6 @@
 package com.arc.app.feature.home.data.cache
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import com.arc.app.feature.home.domain.model.HomeFeed
-import kotlinx.coroutines.flow.first
-import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,46 +18,21 @@ interface HomeFeedCache {
 }
 
 @Singleton
-class DataStoreHomeFeedCache @Inject constructor(
-    private val preferences: DataStore<Preferences>,
-) : HomeFeedCache {
+class DataStoreHomeFeedCache @Inject constructor() : HomeFeedCache {
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val store = mutableMapOf<String, HomeFeed>()
 
-    override suspend fun read(userId: String): HomeFeed? {
-        val stored = preferences.data.first()[keyFor(userId)] as? String ?: return null
-        return runCatching {
-            json.decodeFromString(HomeFeed.serializer(), stored)
-        }.getOrNull()
-    }
+    override suspend fun read(userId: String): HomeFeed? = store[userId]
 
     override suspend fun write(userId: String, feed: HomeFeed) {
-        preferences.edit { prefs ->
-            prefs[keyFor(userId)] = json.encodeToString(HomeFeed.serializer(), feed)
-        }
+        store[userId] = feed
     }
 
     override suspend fun evict(userId: String) {
-        preferences.edit { prefs ->
-            prefs.remove(keyFor(userId))
-        }
+        store.remove(userId)
     }
 
     override suspend fun evictAll() {
-        preferences.edit { prefs ->
-            prefs.keys
-                .filter { it.name.startsWith(KEY_PREFIX) }
-                .forEach { prefs.remove(it) }
-        }
-    }
-
-    private fun keyFor(userId: String): Preferences.Key<String> =
-        stringPreferencesKey("$KEY_PREFIX$userId")
-
-    companion object {
-        private const val KEY_PREFIX = "home_feed_"
+        store.clear()
     }
 }
