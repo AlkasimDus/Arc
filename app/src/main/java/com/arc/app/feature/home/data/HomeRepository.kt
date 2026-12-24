@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -33,8 +34,20 @@ class DefaultHomeRepository @Inject constructor(
     private val auth: AuthRepository,
 ) : HomeRepository {
 
-    override suspend fun loadFeed(forceRefresh: Boolean): AppResult<HomeFeed> =
-        fetchAll()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val flightMutex = Mutex()
+    private var inFlight: Deferred<AppResult<HomeFeed>>? = null
+
+    override suspend fun loadFeed(forceRefresh: Boolean): AppResult<HomeFeed> {
+        val deferred = flightMutex.withLock {
+            inFlight?.takeIf { !it.isCompleted }
+                ?: scope.async { fetchAll() }.also { inFlight = it }
+        }
+        deferred.invokeOnCompletion {
+            if (inFlight === deferred) inFlight = null
+        }
+        return deferred.await()
+    }
 
     private suspend fun fetchAll(): AppResult<HomeFeed> {
         val callerId = currentUserId()
@@ -51,11 +64,16 @@ class DefaultHomeRepository @Inject constructor(
 
         // The remaining sections are best-effort: one failing RPC degrades
         // only its own section, never the whole feed.
-        val resumeResult = rpc.rpc(HOME_RESUME_CARD)
-        val highlightsResult = rpc.rpc(HOME_ROOM_HIGHLIGHTS)
-        val featuredResult = rpc.rpc(HOME_FEATURED_TOURNAMENTS)
-        val liveResult = rpc.rpc(HOME_LIVE_NOW)
-        val activityResult = rpc.rpc(HOME_RECENT_ACTIVITY)
+        val (resumeResult, highlightsResult, featuredResult, liveResult, activityResult) =
+            coroutineScope {
+                listOf(
+                    async { rpc.rpc(HOME_RESUME_CARD) },
+                    async { rpc.rpc(HOME_ROOM_HIGHLIGHTS) },
+                    async { rpc.rpc(HOME_FEATURED_TOURNAMENTS) },
+                    async { rpc.rpc(HOME_LIVE_NOW) },
+                    async { rpc.rpc(HOME_RECENT_ACTIVITY) },
+                ).awaitAll()
+            }
 
         val resume = decodeOrNull { resumeResult.successBodyOrNull()?.let { decodeHomeResumeCard(it) } }
         val highlights = decodeOrDefault<List<RoomHighlight>>(emptyList()) {
