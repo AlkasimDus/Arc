@@ -25,11 +25,15 @@ import com.arc.app.feature.home.ui.theme.HomeSpacing
 object StableListDefaults {
     /** Live rail: one 268dp card plus the 12dp gap ahead of the viewport; nothing retained behind. */
     fun RailCacheWindow(): LazyLayoutCacheWindow =
-        LazyLayoutCacheWindow(ahead = 280.dp, behind = 0.dp)
+        LazyLayoutCacheWindow(ahead = 280.dp, behind = 0.dp, isNonScrollCachingEnabled = true)
 
     /** Feed column: two [cardHeight] cards ahead, one behind for cheap back-scroll. */
     fun FeedCacheWindow(cardHeight: Dp = 176.dp): LazyLayoutCacheWindow =
-        LazyLayoutCacheWindow(ahead = cardHeight * 2 + 12.dp, behind = cardHeight)
+        LazyLayoutCacheWindow(
+            ahead = cardHeight * 2 + 12.dp,
+            behind = cardHeight,
+            isNonScrollCachingEnabled = true,
+        )
 }
 
 /**

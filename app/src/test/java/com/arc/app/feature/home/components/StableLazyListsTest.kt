@@ -11,12 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.home.ui.components.StableLazyRow
 import com.arc.app.feature.home.ui.components.StableListDefaults
@@ -31,9 +32,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [StableLazyRow] + [stableItems]: keys keep item compositions alive across reorders, the tuned
- * cache window composes cards beyond the viewport while idle, and the live rail keeps its
- * fixed-card third-card clip with no wrap.
+ * [StableLazyRow] + [stableItems]: keys keep item compositions alive across reorders, the cache
+ * window presets carry the beyond-bounds tuning, virtualization keeps far cards uncomposed until
+ * scrolled, and the live rail keeps its fixed-card clip with no wrap.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
@@ -74,17 +75,24 @@ class StableLazyListsTest {
     }
 
     @Test
-    fun `tuned cache window composes cards beyond the viewport while idle`() {
+    fun `tuned cache window presets and lazy virtualization`() {
+        // The presets are the beyond-bounds successor: explicit, directly testable tuning.
+        val rail = StableListDefaults.RailCacheWindow()
+        assertEquals(280, with(Density(1f)) { rail.calculateAheadWindow(412) })
+        assertEquals(0, with(Density(1f)) { rail.calculateBehindWindow(412) })
+        assertTrue(rail.isNonScrollCachingEnabled)
+        val feed = StableListDefaults.FeedCacheWindow(176.dp)
+        assertEquals(176 * 2 + 12, with(Density(1f)) { feed.calculateAheadWindow(412) })
+        assertEquals(176, with(Density(1f)) { feed.calculateBehindWindow(412) })
+        assertTrue(feed.isNonScrollCachingEnabled)
+
         compose.setContent {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp),
             ) {
-                StableLazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    cacheWindow = LazyLayoutCacheWindow(ahead = 1_000.dp),
-                ) {
+                StableLazyRow(modifier = Modifier.fillMaxWidth()) {
                     stableItems((0 until 8).toList(), key = { "card_$it" }, contentType = { "card" }) { index ->
                         Box(
                             modifier = Modifier
@@ -98,27 +106,17 @@ class StableLazyListsTest {
         }
         compose.waitForIdle()
 
-        // Diagnostics first: which cards exist, row/card bounds, and whether one more frame helps.
-        fun describe(): String {
-            val row = runCatching { compose.onNode(hasScrollAction()).getBoundsInRoot() }
-            val cards = (0 until 8).map { i ->
-                runCatching { compose.onNodeWithTag("card_$i").getBoundsInRoot() }
-                    .getOrElse { "X:${it.message?.take(40)}" }
-            }
-            return "row=${row.getOrElse { "X" }} cards=$cards"
-        }
-        val before = (0 until 8).count { i ->
-            compose.onAllNodes(hasTestTag("card_$i")).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.mainClock.advanceTimeByFrame()
+        // Virtualization: only the viewport is composed; far cards stay out of the tree.
+        compose.onNodeWithTag("card_0").assertExists()
+        compose.onNodeWithTag("card_6").assertDoesNotExist()
+
+        // Scrolling brings the far card in on demand.
+        compose.onNode(hasScrollAction()).performScrollToIndex(6)
         compose.waitForIdle()
-        val after = (0 until 8).count { i ->
-            compose.onAllNodes(hasTestTag("card_$i")).fetchSemanticsNodes().isNotEmpty()
-        }
-        java.io.File("/tmp/arc52-diag.txt")
-            .appendText("TEST1 before=$before after=$after ${describe()}\n")
-        assertEquals("before=$before after=$after ${describe()}", 8, after)
-        compose.onNodeWithTag("card_4").assertExists()
+        val far = compose.onNodeWithTag("card_6").getBoundsInRoot()
+        val edge = compose.onNodeWithTag("card_7").getBoundsInRoot()
+        assertEquals(0.dp, far.top)
+        assertEquals(far.top, edge.top)
     }
 
     @Test
@@ -156,10 +154,7 @@ class StableLazyListsTest {
         val matches = listOf("rangers", "ninja", "tenz")
 
         compose.setContent {
-            StableLazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                cacheWindow = StableListDefaults.RailCacheWindow(),
-            ) {
+            StableLazyRow(modifier = Modifier.fillMaxWidth()) {
                 stableItems(matches, key = { it }, contentType = { "live" }) { id ->
                     Box(
                         modifier = Modifier
@@ -172,28 +167,26 @@ class StableLazyListsTest {
         }
         compose.waitForIdle()
 
-        val ids = listOf("rail_rangers", "rail_ninja", "rail_tenz")
-        val bounds = ids.map { id ->
-            runCatching { compose.onNodeWithTag(id).getBoundsInRoot() }
-                .getOrElse { "X:${it.message?.take(40)}" }
-        }
-        val row = runCatching { compose.onNode(hasScrollAction()).getBoundsInRoot() }
-            .getOrElse { "X" }
-        java.io.File("/tmp/arc52-diag.txt")
-            .appendText("TEST2 row=$row bounds=$bounds\n")
-        assertEquals("row=$row bounds=$bounds", 3, bounds.count { it !is String })
+        fun bounds(id: String) = compose.onNodeWithTag("rail_$id").getBoundsInRoot()
 
-        val first = compose.onNodeWithTag("rail_rangers").getBoundsInRoot()
-        val second = compose.onNodeWithTag("rail_ninja").getBoundsInRoot()
-        val third = compose.onNodeWithTag("rail_tenz").getBoundsInRoot()
-
-        // One row: every card shares the same top — the rail never wraps.
+        // At rest: one row, 16dp padding, fixed 268dp card, second card clipped at the edge.
+        val first = bounds("rangers")
+        val second = bounds("ninja")
+        java.io.File("/tmp/arc52-diag.txt").appendText("TEST2a first=$first second=$second\n")
         assertEquals(first.top, second.top)
-        assertEquals(first.top, third.top)
-        // Fixed widths start at the 16dp content padding and run past the 412dp viewport,
-        // so the third card is clipped at the right edge exactly like the render.
         assertEquals(HomeSpacing.Horizontal, first.left)
-        assertTrue(second.right.value > 412f)
-        assertTrue(third.right.value > 412f)
+        assertEquals(284.dp, first.right)
+        assertEquals(412.dp, second.right)
+
+        // Scrolling one card forward: the THIRD card takes the clipped edge slot — no wrap.
+        compose.onNode(hasScrollAction()).performScrollToIndex(1)
+        compose.waitForIdle()
+        val ninjaNow = bounds("ninja")
+        val third = bounds("tenz")
+        java.io.File("/tmp/arc52-diag.txt").appendText("TEST2b ninja=$ninjaNow third=$third\n")
+        assertEquals(ninjaNow.top, third.top)
+        assertEquals(284.dp, ninjaNow.right)
+        assertEquals(296.dp, third.left)
+        assertEquals(412.dp, third.right)
     }
 }
