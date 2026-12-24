@@ -238,7 +238,9 @@ jobs:
             echo "::error title=ARC52-compile::$msg"
           fi
           if [[ "$TEST_OUTCOME" != success ]]; then
-            msg="$(grep -E ' FAILED$|^e: |FAILURE|What went wrong' "$ev/gradle-test.txt" 2>/dev/null | head -40 | tr '\n' '|')"
+            msg="$(grep -E ' FAILED$' -A8 "$ev/gradle-test.txt" 2>/dev/null | grep -vE '^at |^--$' | head -80 | tr '\n' '|')"
+            [[ -z "$msg" ]] && msg="$(grep -E 'AssertionError|Assertion failed|expected:' "$ev/gradle-test.txt" 2>/dev/null | head -20 | tr '\n' '|')"
+            [[ -z "$msg" ]] && msg="$(grep -E ' FAILED$|^e: |FAILURE|What went wrong' "$ev/gradle-test.txt" 2>/dev/null | head -40 | tr '\n' '|')"
             [[ -z "$msg" ]] && msg="$(tail -c 800 "$ev/gradle-test.txt" 2>/dev/null | tr -d '\r' | tr '\n' '~')"
             [[ -z "$msg" ]] && msg="no-log size=$(wc -c < "$ev/gradle-test.txt" 2>/dev/null || echo x)"
             msg="${msg//%/}"
