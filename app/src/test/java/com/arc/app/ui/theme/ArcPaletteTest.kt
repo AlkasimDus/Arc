@@ -22,9 +22,10 @@ class ArcPaletteTest {
         assertEquals(Color(0xFF7A8BA8), ArcColors.Text3)
         assertEquals(Color(0xFF39D98A), ArcColors.Green)
         assertEquals(Color(0xFFFF5D6C), ArcColors.Red)
-        assertEquals(Color(0xFFFFD60A), ArcColors.Amber)
+        assertEquals(Color(0xFFFFD60A), ArcColors.Yellow)
         assertEquals(Color(0xFF49D6FF), ArcColors.Cyan)
         assertEquals(Color(0xFFA493FF), ArcColors.Violet)
+        assertEquals(ArcColors.OrangeTint, ArcColors.FilterSelectedFill)
     }
 
     @Test

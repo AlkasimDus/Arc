@@ -220,7 +220,8 @@ jobs:
           name: friend-match-android-reports
           path: |
             arc-build-evidence/
-            app/build/reports/lint-results-debug.html
+            /var/tmp/earena-build/app/reports/lint-results-debug.html
+            /var/tmp/earena-build/app/reports/friend-match-screenshots/**
             /var/tmp/earena-build/app/test-results/testDebugUnitTest/**/*.xml
           if-no-files-found: warn
           retention-days: 7

@@ -113,13 +113,19 @@ fun ResultPill(
     val (tint, color) = when (result.uppercaseChar()) {
         'W' -> ArcColors.OrangeTint to ArcColors.Orange
         'L' -> ArcColors.RedTint to ArcColors.Red
-        else -> ArcColors.AmberTint to ArcColors.Amber
+        else -> ArcColors.YellowTint to ArcColors.Yellow
+    }
+    val outcomeLabel = when (result.uppercaseChar()) {
+        'W' -> "Win"
+        'L' -> "Loss"
+        else -> "Draw"
     }
     Box(
         modifier = modifier
             .size(26.dp)
             .testTag("result_pill")
-            .background(tint, ArcShape.Tag),
+            .background(tint, ArcShape.Tag)
+            .semantics { contentDescription = "$outcomeLabel status" },
         contentAlignment = Alignment.Center,
     ) {
         Text(result.uppercaseChar().toString(), style = ArcType.Label, color = color, maxLines = 1)

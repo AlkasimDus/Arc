@@ -104,9 +104,9 @@ fun validateCreateRoom(state: CreateRoomWizardState): Map<String, String> {
 fun validateStep(state: CreateRoomWizardState, step: CreateRoomStep): Map<String, String> {
     val all = validateCreateRoom(state)
     return when (step) {
-        CreateRoomStep.SETUP -> all.filterKeys { it == "platform" || it == "ttl" }
-        CreateRoomStep.RULES -> all.filterKeys { it == "length" || it == "subs" }
-        CreateRoomStep.CODE -> all.filterKeys { it == "code" || it == "password" }
+        CreateRoomStep.SETUP -> emptyMap()
+        CreateRoomStep.RULES -> all.filterKeys { it in setOf("ttl", "length", "subs") }
+        CreateRoomStep.CODE -> all.filterKeys { it in setOf("platform", "code", "password") }
     }
 }
 

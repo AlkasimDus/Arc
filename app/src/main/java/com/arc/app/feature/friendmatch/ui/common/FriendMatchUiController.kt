@@ -295,6 +295,7 @@ class DefaultFriendMatchUiController(
                 is RoomBoardIntent.SetTeamType,
                 is RoomBoardIntent.SetRegion,
                 is RoomBoardIntent.SetLanguage,
+                is RoomBoardIntent.SetFilters,
                 RoomBoardIntent.ClearFilters -> null // Filter changes are loaded by the route effect once.
                 is RoomBoardIntent.Join -> FriendMatchRequest.JoinListing(
                     inner.listingId,

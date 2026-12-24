@@ -33,7 +33,7 @@ object ArcColors {
     // Semantic status colors
     val Green = Color(0xFF39D98A)
     val Red = Color(0xFFFF5D6C)
-    /** v0.4 rename `amber → yellow`: attention, pending confirmation, warning, draw. */
+    /** Signal color for attention, pending confirmation, warnings, and draws. */
     val Yellow = Color(0xFFFFD60A)
     val Cyan = Color(0xFF49D6FF)
     val Violet = Color(0xFFA493FF)
@@ -43,9 +43,6 @@ object ArcColors {
     val Error get() = Red
     val Warning get() = Yellow
     val Info get() = Cyan
-    /** Legacy alias kept for v0.2 callers. */
-    val Amber get() = Yellow
-
     // Tints for chips, badges and tonal buttons (ui.md §2.1: 10–14% fill, 30–45% border)
     val OrangeTint = Orange.copy(alpha = 0.12f)
     val OrangeBorder = Orange.copy(alpha = 0.45f)
@@ -54,21 +51,23 @@ object ArcColors {
     val GreenTint = Green.copy(alpha = 0.12f)
     val RedTint = Red.copy(alpha = 0.12f)
     val YellowTint = Yellow.copy(alpha = 0.12f)
-    val AmberTint get() = YellowTint
     val NeutralTint = Surface2
     val OrangeGlow = Orange.copy(alpha = 0.25f)
+    /** Selected filter chip fill, matching ui.md's 10–14% orange tint. */
+    val FilterSelectedFill = OrangeTint
+    val SeriesSelectedTint = Orange.copy(alpha = 0.08f)
     val TopHighlight = Color(0x0BFFFFFF)
 }
 
 /** Semantic tone mapping shared by pills, chips and banners. */
 enum class ArcTone {
-    ORANGE, CYAN, YELLOW, AMBER, GREEN, RED, VIOLET, NEUTRAL;
+    ORANGE, CYAN, YELLOW, GREEN, RED, VIOLET, NEUTRAL;
 
     val color: Color
         get() = when (this) {
             ORANGE -> ArcColors.Orange
             CYAN -> ArcColors.Cyan
-            YELLOW, AMBER -> ArcColors.Yellow
+            YELLOW -> ArcColors.Yellow
             GREEN -> ArcColors.Green
             RED -> ArcColors.Red
             VIOLET -> ArcColors.Violet
@@ -79,7 +78,7 @@ enum class ArcTone {
         get() = when (this) {
             ORANGE -> ArcColors.OrangeTint
             CYAN -> ArcColors.CyanTint
-            YELLOW, AMBER -> ArcColors.YellowTint
+            YELLOW -> ArcColors.YellowTint
             GREEN -> ArcColors.GreenTint
             RED -> ArcColors.RedTint
             VIOLET -> ArcColors.VioletTint

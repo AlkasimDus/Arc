@@ -68,7 +68,7 @@ class HistoryStatsContentTest {
                 )
             }
         }
-        compose.onNodeWithText("vs SokotoStriker").assertExists()
+        compose.onNodeWithText("vs SokotoStriker · Recently · DREAM TEAM").assertExists()
         compose.onNodeWithContentDescription("Not counted status").assertExists()
         compose.onNodeWithText("Show games").performClick()
         assertEquals(listOf("session-1"), expanded)
@@ -90,8 +90,8 @@ class HistoryStatsContentTest {
                 )
             }
         }
-        compose.onNodeWithText("Game 1: 0–2 (you–opponent) · Confirmed").assertExists()
-        compose.onNodeWithText("Game 2: 0–1 (you–opponent) · Confirmed").assertExists()
+        compose.onNodeWithText("Game 1 · 0–2").assertExists()
+        compose.onNodeWithText("Game 2 · 0–1").assertExists()
         compose.onNodeWithContentDescription("Win status").assertExists()
     }
 
@@ -111,9 +111,13 @@ class HistoryStatsContentTest {
         }
         compose.onNodeWithText("4W · 1D · 1L").assertExists()
         compose.onNodeWithText("Win rate 80%").assertExists()
-        compose.onNodeWithText("Win rate 70% · Goals 21 for / 12 against").assertExists()
-        compose.onNodeWithText("Current: L2 · Best win streak: 5").assertExists()
-        compose.onNodeWithText("BO3: series 2-0-0 (100%) · games 0-0-0").assertExists()
+        compose.onNodeWithText("L2").assertExists()
+        compose.onNodeWithText("Best 5").assertExists()
+        compose.onNodeWithText("Games").performClick()
+        compose.onNodeWithText("7W · 2D · 3L").assertExists()
+        compose.onNodeWithText("21 : 12").assertExists()
+        compose.onNodeWithText("Best of 3").assertExists()
+        compose.onNodeWithText("2W·0D·0L").assertExists()
     }
 
     @Test

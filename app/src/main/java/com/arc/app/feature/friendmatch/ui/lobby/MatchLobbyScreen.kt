@@ -2,8 +2,11 @@ package com.arc.app.feature.friendmatch.ui.lobby
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -30,30 +34,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.arc.app.core.designsystem.ArcTheme
 import com.arc.app.feature.friendmatch.ui.common.FmConfirmDialog
 import com.arc.app.feature.friendmatch.ui.common.FmCountdownHint
 import com.arc.app.feature.friendmatch.ui.common.FmErrorBanner
 import com.arc.app.feature.friendmatch.ui.common.FmLiveAnnouncement
 import com.arc.app.feature.friendmatch.ui.common.FmMessageBanner
-import com.arc.app.feature.friendmatch.ui.common.FmMinTouchTarget
 import com.arc.app.feature.friendmatch.ui.common.FmPrimaryButton
-import com.arc.app.feature.friendmatch.ui.common.FmRulesSummary
 import com.arc.app.feature.friendmatch.ui.common.FmSecondaryButton
 import com.arc.app.feature.friendmatch.ui.common.FmStatusChip
 import com.arc.app.feature.friendmatch.ui.common.FmStatusTone
 import com.arc.app.feature.friendmatch.ui.common.FmTopBar
 import com.arc.app.feature.friendmatch.ui.common.JoinMethodUi
+import com.arc.app.feature.friendmatch.ui.common.MatchRulesUi
+import com.arc.app.feature.friendmatch.ui.common.MatchSessionUi
 import com.arc.app.feature.friendmatch.ui.common.ParticipantRoleUi
+import com.arc.app.feature.friendmatch.ui.common.PublicPlayerUi
 import com.arc.app.feature.friendmatch.ui.common.SessionStatusUi
+import com.arc.app.feature.friendmatch.ui.common.SeriesFormatUi
+import com.arc.app.feature.friendmatch.ui.common.TeamTypeUi
 import com.arc.app.feature.friendmatch.ui.common.formatGameCode
 import com.arc.app.feature.friendmatch.ui.common.secondsUntilServerDeadline
 import com.arc.app.feature.friendmatch.ui.safety.SafetySource
 import com.arc.app.feature.friendmatch.ui.safety.SafetyTarget
+import com.arc.app.ui.components.ArcAvatar
 import com.arc.app.ui.components.FormatChip
 import com.arc.app.ui.components.RuleTag
 import com.arc.app.ui.theme.ArcColors
@@ -103,7 +115,7 @@ fun MatchLobbyContent(
             .background(ArcColors.Bg),
     ) {
         FmTopBar(
-            title = "Match lobby",
+            title = "Match Lobby",
             onBack = onBack,
             trailing = {
                 FmSecondaryButton(
@@ -199,61 +211,69 @@ fun MatchLobbyContent(
                 }
             }
 
-            // Series header & scoreboard.
+            // Series scoreboard with cumulative wins, live-game position and player tiles.
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 shape = ArcShape.Card,
                 colors = CardDefaults.cardColors(containerColor = ArcColors.Surface1),
                 border = BorderStroke(1.dp, ArcColors.Line),
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = "${session.seriesFormat.wire} · ${session.teamType.wire.replace('_', ' ')} · Game ${session.currentGameNo} of ${session.maxGames}",
-                            style = ArcType.TitleSm,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${formatSeriesLabel(session.seriesFormat)} · FIRST TO ${session.winsNeeded}",
+                                style = ArcType.Overline,
+                                color = ArcColors.Text2,
+                            )
+                            Text("Game ${session.currentGameNo} of ${session.maxGames}", style = ArcType.BodySm)
+                        }
                         FormatChip(format = session.seriesFormat)
                     }
-                    Spacer(Modifier.height(8.dp))
+                    SeriesProgressPips(session)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Text("${session.host.displayName} (Host): ${session.hostSeriesWins}", style = ArcType.Body, modifier = Modifier.testTag("player_tile"))
+                        PlayerTile(
+                            name = if (role == ParticipantRoleUi.HOST) "You" else session.host.displayName,
+                            roleLabel = if (role == ParticipantRoleUi.HOST) "HOST · YOU" else "HOST",
+                            ready = session.hostReady,
+                            modifier = Modifier.weight(1f).testTag("player_tile"),
+                        )
                         Text(
                             text = "${session.hostSeriesWins} : ${session.joinerSeriesWins}",
                             style = ArcType.Score,
                             maxLines = 1,
                             softWrap = false,
                         )
-                        Text("${session.joiner.displayName} (Joiner): ${session.joinerSeriesWins}", style = ArcType.Body, modifier = Modifier.testTag("player_tile"))
+                        PlayerTile(
+                            name = if (role == ParticipantRoleUi.JOINER) "You" else session.joiner.displayName,
+                            roleLabel = if (role == ParticipantRoleUi.JOINER) "JOINER · YOU" else "OPPONENT",
+                            ready = session.joinerReady,
+                            modifier = Modifier.weight(1f).testTag("player_tile"),
+                        )
                     }
-                    Text(
-                        text = "First to ${session.winsNeeded} wins the series",
-                        style = ArcType.BodySm,
-                        color = ArcColors.Text2,
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = ArcColors.Line)
+                    HorizontalDivider(color = ArcColors.Line)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        RuleTag(text = session.teamType.wire.replace('_', ' '))
                         RuleTag(text = "${session.rules.matchLengthMinutes} min")
-                        RuleTag(text = if (session.rules.extraTime) "Extra time" else "No extra time")
-                        RuleTag(text = if (session.rules.penalties) "Penalties" else "No penalties")
+                        if (session.rules.extraTime) RuleTag(text = "Extra time")
+                        if (session.rules.penalties) RuleTag(text = "Pens")
                         RuleTag(text = "${session.rules.maxSubstitutions} subs")
                     }
-                    FmRulesSummary(
-                        seriesFormat = session.seriesFormat,
-                        teamType = session.teamType,
-                        rules = session.rules,
-                        platform = session.platform,
+                    Text(
+                        text = if (session.joinMethod == JoinMethodUi.OVERLAY) "In-game invite" else "Room code",
+                        style = ArcType.Micro,
+                        color = ArcColors.Text3,
                     )
                 }
             }
@@ -279,11 +299,17 @@ fun MatchLobbyContent(
                             null -> false
                         }
                         FmPrimaryButton(
-                            text = if (myReady) "Ready ✓" else "Play",
+                            text = if (myReady) "Ready ✓" else "▶ Play",
                             onClick = { onServerIntent(LobbyIntent.SetReady(!myReady, UUID.randomUUID().toString())) },
                             enabled = role != null && !myReady,
                             a11yLabel = "Mark yourself ready to play",
                             modifier = Modifier.fillMaxWidth().testTag("play_button"),
+                        )
+                        Text(
+                            "Both players tap Play · 5:00 window",
+                            style = ArcType.BodySm,
+                            color = ArcColors.Text2,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
                         if (role == ParticipantRoleUi.HOST && canRemoveParticipant(state)) {
                             FmSecondaryButton(
@@ -437,6 +463,120 @@ fun MatchLobbyContent(
             onDismiss = { onIntent(LobbyIntent.DismissConfirm) },
         )
     }
+}
+
+@Composable
+private fun SeriesProgressPips(session: com.arc.app.feature.friendmatch.ui.common.MatchSessionUi) {
+    val hostWins = session.hostSeriesWins
+    val joinerWins = session.joinerSeriesWins
+    val completedCount = (hostWins + joinerWins).coerceAtMost(session.maxGames)
+    val currentIndex = (session.currentGameNo - 1).coerceIn(0, (session.maxGames - 1).coerceAtLeast(0))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = "Series progress: ${session.hostSeriesWins} host wins, ${session.joinerSeriesWins} joiner wins; game ${session.currentGameNo} of ${session.maxGames}"
+            },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(session.maxGames.coerceIn(1, 5)) { index ->
+            val hostWin = index < hostWins
+            val joinerWin = index >= hostWins && index < completedCount
+            val isCurrent = !hostWin && !joinerWin && index == currentIndex
+            val fill = when {
+                hostWin -> ArcColors.Orange
+                joinerWin -> ArcColors.Red
+                else -> ArcColors.Surface2
+            }
+            val outline = when {
+                hostWin -> ArcColors.Orange
+                joinerWin -> ArcColors.Red
+                isCurrent -> ArcColors.Orange
+                else -> ArcColors.LineStrong
+            }
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(11.dp)
+                    .background(fill, CircleShape)
+                    .border(if (isCurrent) 1.5.dp else 1.dp, outline, CircleShape)
+                    .semantics {
+                        contentDescription = when {
+                            hostWin -> "Series win pip"
+                            joinerWin -> "Opponent win pip"
+                            isCurrent -> "Current game pip"
+                            else -> "Upcoming game pip"
+                        }
+                    },
+            )
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LegendPip(color = ArcColors.Orange, label = "Host win")
+        Spacer(Modifier.size(12.dp))
+        LegendPip(color = ArcColors.Red, label = "Joiner win")
+        Spacer(Modifier.size(12.dp))
+        LegendPip(color = ArcColors.Surface2, label = "Current", outlined = true)
+    }
+}
+
+@Composable
+private fun LegendPip(color: androidx.compose.ui.graphics.Color, label: String, outlined: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(if (outlined) ArcColors.Surface2 else color, CircleShape)
+                .border(1.dp, if (outlined) ArcColors.Orange else color, CircleShape),
+        )
+        Text(label, style = ArcType.Micro, color = ArcColors.Text3)
+    }
+}
+
+@Composable
+private fun PlayerTile(
+    name: String,
+    roleLabel: String,
+    ready: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .heightIn(min = 112.dp)
+            .background(ArcColors.Surface2, ArcShape.Button)
+            .border(1.dp, ArcColors.Line, ArcShape.Button)
+            .padding(horizontal = 7.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        ArcAvatar(name = name, size = 38.dp)
+        Text(roleLabel, style = ArcType.Micro, color = ArcColors.Text3, maxLines = 1)
+        Text(name, style = ArcType.Label, maxLines = 1, softWrap = false)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(if (ready) ArcColors.Green else ArcColors.Text3, CircleShape),
+            )
+            Text(
+                if (ready) "Ready" else "Not ready",
+                style = ArcType.Micro,
+                color = if (ready) ArcColors.Green else ArcColors.Text2,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun formatSeriesLabel(format: SeriesFormatUi): String = when (format) {
+    SeriesFormatUi.SINGLE -> "SINGLE MATCH"
+    SeriesFormatUi.BO3 -> "BEST OF 3"
+    SeriesFormatUi.BO5 -> "BEST OF 5"
 }
 
 @Composable
@@ -649,18 +789,40 @@ private fun QuickChatCard(
     messages: List<String>,
     onSelect: (String) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Quick chat (presets only)", style = MaterialTheme.typography.titleMedium)
-            PresetQuickChat.forEach { preset ->
-                FmSecondaryButton(
-                    text = preset,
-                    onClick = { onSelect(preset) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = FmMinTouchTarget).testTag("quick_chat_chip"),
-                )
-            }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = ArcShape.Card,
+        colors = CardDefaults.cardColors(containerColor = ArcColors.Surface1),
+        border = BorderStroke(1.dp, ArcColors.Line),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Quick chat", style = ArcType.TitleSm)
             messages.takeLast(3).forEach { message ->
-                Text("• $message", style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Text(
+                        text = "You · $message",
+                        style = ArcType.BodySm,
+                        color = ArcColors.Text,
+                        modifier = Modifier
+                            .background(ArcColors.Surface2, ArcShape.Button)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                PresetQuickChat.take(5).forEach { preset ->
+                    FmSecondaryButton(
+                        text = preset,
+                        onClick = { onSelect(preset) },
+                        modifier = Modifier.testTag("quick_chat_chip"),
+                    )
+                }
             }
         }
     }
@@ -671,4 +833,76 @@ private fun statusTone(status: SessionStatusUi): FmStatusTone = when (status) {
     SessionStatusUi.IN_GAME, SessionStatusUi.COMPLETED -> FmStatusTone.POSITIVE
     SessionStatusUi.DISPUTED, SessionStatusUi.CANCELED, SessionStatusUi.EXPIRED -> FmStatusTone.NEGATIVE
     SessionStatusUi.RESULT_PENDING -> FmStatusTone.NEUTRAL
+}
+
+/** Empty destination shown from the Friend Match quick access when no session is active. */
+@Composable
+fun FriendMatchLobbyEmptyContent(
+    onBack: () -> Unit,
+    onOpenPlay: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize().background(ArcColors.Bg)) {
+        FmTopBar(title = "Match Lobby", onBack = onBack)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(20.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            FmMessageBanner(
+                title = "No active lobby",
+                body = "When you join a room, the live scoreboard, code exchange and ready check will appear here.",
+                tone = FmStatusTone.NEUTRAL,
+            )
+            FmPrimaryButton(
+                text = "Find a 1v1",
+                onClick = onOpenPlay,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "Friend Match · Lobby · Ready")
+@Composable
+private fun MatchLobbyReadyPreview() {
+    ArcTheme {
+        MatchLobbyContent(
+            state = LobbyUiState(
+                session = MatchSessionUi(
+                    sessionId = "preview-session",
+                    host = PublicPlayerUi(userId = "preview-host", displayName = "You"),
+                    joiner = PublicPlayerUi(userId = "preview-joiner", displayName = "Kenji T."),
+                    seriesFormat = SeriesFormatUi.BO3,
+                    teamType = TeamTypeUi.DREAM_TEAM,
+                    rules = MatchRulesUi(
+                        matchLengthMinutes = 6,
+                        extraTime = true,
+                        penalties = true,
+                        maxSubstitutions = 3,
+                    ),
+                    status = SessionStatusUi.READY_CHECK,
+                    currentGameNo = 2,
+                    maxGames = 3,
+                    winsNeeded = 2,
+                    hostSeriesWins = 1,
+                ),
+                currentUserId = "preview-host",
+                isLoading = false,
+            ),
+            overlayPermissionGranted = false,
+            efootballConfigured = false,
+            onIntent = {},
+            onServerIntent = {},
+            onOpenOverlayOnboarding = {},
+            onOpenSafety = { _, _ -> },
+            onBack = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "Friend Match · Lobby · Empty")
+@Composable
+private fun MatchLobbyEmptyPreview() {
+    ArcTheme {
+        FriendMatchLobbyEmptyContent(onBack = {}, onOpenPlay = {})
+    }
 }

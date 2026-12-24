@@ -2,10 +2,15 @@ package com.arc.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -15,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,5 +139,118 @@ fun TagChip(
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * Filter chip with a 48dp hit area and a 34dp visual. Selected state is the
+ * 10% orange fill + orange outline/text, not the generic tinted-tag treatment.
+ */
+@Composable
+fun ArcFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    a11yLabel: String = label,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = a11yLabel
+                stateDescription = if (selected) "Selected" else "Not selected"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(34.dp)
+                .defaultMinSize(minWidth = 52.dp)
+                .background(
+                    color = if (selected) ArcColors.FilterSelectedFill else ArcColors.Surface2,
+                    shape = ArcShape.Pill,
+                )
+                .border(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) ArcColors.Orange else ArcColors.LineStrong.copy(alpha = 0.55f),
+                    shape = ArcShape.Pill,
+                )
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (selected) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .background(ArcColors.Orange, androidx.compose.foundation.shape.CircleShape),
+                )
+            }
+            Text(
+                text = label,
+                style = ArcType.Micro.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                color = if (selected) ArcColors.Orange else ArcColors.Text2,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Brand segmented control: surface-2 track and lifted surface-3 selection. */
+@Composable
+fun ArcSegmentedControl(
+    options: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "Choose an option",
+) {
+    Row(
+        modifier = modifier
+            .background(ArcColors.Surface2, ArcShape.Button)
+            .border(1.dp, ArcColors.Line, ArcShape.Button)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { option ->
+            val isSelected = option == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.Tab,
+                        onClick = { onSelect(option) },
+                    )
+                    .background(if (isSelected) ArcColors.Surface3 else androidx.compose.ui.graphics.Color.Transparent)
+                    .semantics(mergeDescendants = true) {
+                        this.contentDescription = "$contentDescription: $option"
+                        stateDescription = if (isSelected) "Selected" else "Not selected"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = option,
+                    style = ArcType.Label,
+                    color = if (isSelected) ArcColors.Orange else ArcColors.Text2,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
