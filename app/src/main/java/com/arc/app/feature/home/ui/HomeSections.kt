@@ -398,7 +398,7 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
             Box(
                 modifier = Modifier
                     .width(18.dp)
-                    .height(220.dp)
+                    .height(metrics.vs(152.dp))
                     .graphicsLayer { rotationZ = 12f }
                     .clip(RoundedCornerShape(9.dp))
                     .background(HomeColors.Orange),

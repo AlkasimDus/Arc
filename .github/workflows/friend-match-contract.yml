@@ -225,7 +225,7 @@ jobs:
                   print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
           import base64
           shot_chunks = []
-          for name in ('home_412x915.jpg', 'home_360x640.jpg'):
+          for name in ('home_800x1280.jpg',):
               candidates = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name) + glob.glob('**/' + name, recursive=True)
               path = candidates[0] if candidates else ''
               try:

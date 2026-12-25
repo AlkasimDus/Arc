@@ -180,7 +180,7 @@ class HomeParityTest {
         renderPopulated()
 
         val hero = rect("home_hero_carousel")
-        assertNear(300f, hero.height, "hero height")
+        assertNear(320f, hero.height, "elastic hero height (DEC-004v2 0dp insets)")
         assertNear(16f, hero.left, "hero left padding")
         assertNear(412f - 16f, hero.right, "hero right padding")
 
@@ -463,7 +463,7 @@ class HomeParityTest {
 
         // Fixed component heights: 56dp top bar + 24dp gap puts the greeting at y=80.
         assertNear(80f, topOfText("Good evening, Alex 👋"), "top bar height")
-        assertNear(300f, rect("home_hero_carousel").height, "hero height")
+        assertNear(320f, rect("home_hero_carousel").height, "elastic hero height (DEC-004v2 0dp insets)")
         assertNear(152f, rect("home_featured_card").height, "featured card height")
         assertNear(80f, rect("home_tab_home").height, "bottom bar height")
     }
