@@ -213,84 +213,28 @@ jobs:
             exit 1
           fi
 
-      # TEMPORARY ARC-53 debug: surface the first lines of the Gradle failure logs.
-      # GitHub caps annotations per step, so only the head of each log is emitted.
-      - name: TEMP surface compile and test errors as annotations
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          set -uo pipefail
-          firstlines() {
-            local title="$1" file="$2" max="${3:-9}"
-            [ -s "$file" ] || { echo "::error title=${title}-0::missing or empty $file"; return 0; }
-            tr -d '\r' < "$file" | sed 's/::/-/g' | cut -c1-380 > /tmp/lines.txt || true
-            local i=1 n=0 line
-            while [ "$n" -lt "$max" ]; do
-              line="$(sed -n "${i}p" /tmp/lines.txt)"
-              [ -n "$line" ] || break
-              echo "::error title=${title}-$((n + 1))::${line}"
-              i=$((i + 1)); n=$((n + 1))
-            done
-            return 0
-          }
-          lastlines() {
-            local title="$1" file="$2" max="${3:-6}"
-            [ -s "$file" ] || { echo "::error title=${title}-0::missing or empty $file"; return 0; }
-            tr -d '\r' < "$file" | sed 's/::/-/g' | cut -c1-380 | grep -v '^[[:space:]]*$' | tail -n "$max" > /tmp/tail.txt || true
-            local n=1 line
-            while read -r line; do
-              echo "::error title=${title}-${n}::${line}"
-              n=$((n + 1))
-            done < /tmp/tail.txt
-            return 0
-          }
-          causes() {
-            local title="$1" file="$2" max="${3:-8}"
-            [ -s "$file" ] || { echo "::error title=${title}-0::missing or empty $file"; return 0; }
-            grep -aE "What went wrong|Execution failed for task|Caused by|Killed|OutOfMemory|No space left|non-zero exit value|tests completed|FAILED" "$file" \
-              | grep -avE "^> Task |UP-TO-DATE|FROM-CACHE" \
-              | tr -d '\r' | sed 's/::/-/g' | cut -c1-380 | tail -n "$max" > /tmp/cause.txt || true
-            local n=1 line
-            while read -r line; do
-              echo "::error title=${title}-${n}::${line}"
-              n=$((n + 1))
-            done < /tmp/cause.txt
-            return 0
-          }
-          causes "test-cause" arc-build-evidence/gradle-test.txt 5
-          python3 - <<'PY' > /tmp/xml.txt || true
-          import glob, xml.etree.ElementTree as ET
-          paths = (glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')
-                   + glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
-          print(f"xml files: {len(paths)}")
-          for path in paths:
-              try:
-                  root = ET.parse(path).getroot()
-              except Exception:
-                  continue
-              for case in root.iter('testcase'):
-                  for fail in list(case.findall('failure')) + list(case.findall('error')):
-                      msg = (fail.get('message') or fail.text or '').strip().replace('\n', ' ')
-                      print(f"{root.get('name','?').split('.')[-1]}#{case.get('name','?')} :: {msg[:200]}")
-          PY
-          firstlines "junit" /tmp/xml.txt 4
-
-      # TEMPORARY ARC-53 debug: publish the parity screenshot back onto the branch so it
+      # TEMPORARY ARC-53 step: publish the parity screenshot back onto the branch so it
       # can be attached to the PR and the Linear issue. Removed before merge.
       - name: TEMP commit parity screenshot to the branch
         if: always() && github.head_ref != ''
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         shell: bash
         run: |
           set -uo pipefail
           f=app/reports/home-screenshots/home_412dp.png
           [ -f "$f" ] || { echo "screenshot not produced"; exit 0; }
+          cp "$f" /tmp/home_412dp.png
           git config user.name "arc-ci"
           git config user.email "arc-ci@users.noreply.github.com"
+          git fetch --depth=1 origin "+refs/heads/$HEAD_REF:refs/remotes/origin/$HEAD_REF"
+          git checkout -B "$HEAD_REF" "refs/remotes/origin/$HEAD_REF"
+          mkdir -p app/reports/home-screenshots
+          cp /tmp/home_412dp.png "$f"
           git add -f "$f"
           if git diff --cached --quiet; then echo "screenshot unchanged"; exit 0; fi
           git commit -m "test(home): parity screenshot evidence [ARC-53] [skip ci]"
-          git push origin "HEAD:${{ github.head_ref }}" || echo "push failed"
+          git push origin "HEAD:$HEAD_REF"
 
       - name: Upload Android reports and Gradle diagnostics
         if: always()
