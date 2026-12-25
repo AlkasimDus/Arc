@@ -161,13 +161,16 @@ jobs:
           set +e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "$GITHUB_REF_NAME"
-          git checkout -B "$GITHUB_REF_NAME" "origin/$GITHUB_REF_NAME"
+          BRANCH="${{ github.head_ref }}"
+          if [ -z "$BRANCH" ]; then BRANCH="$GITHUB_REF_NAME"; fi
+          echo "DIAG-BOT branch=$BRANCH"
+          git fetch origin "$BRANCH"
+          git checkout -B "$BRANCH" "origin/$BRANCH"
           git checkout -- app/reports/home-screenshots/home_412dp.png 2>/dev/null || true
           git add app/reports/home-screenshots/home_*_full.png app/reports/home-screenshots/home_*_fold.png 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "DIAG-BOT no new screenshots"
           else
             git commit -m "ci(diag): capture ARC-62 matrix screenshots [ARC-61]" -m "TEMPORARY bot commit from CI test run; screenshot evidence only."
-            git push origin "HEAD:$GITHUB_REF_NAME" && echo "DIAG-BOT pushed screenshots"
+            git push origin "HEAD:$BRANCH" && echo "DIAG-BOT pushed screenshots"
           fi
