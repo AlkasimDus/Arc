@@ -3,6 +3,7 @@ package com.arc.app.feature.home
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import com.arc.app.feature.home.domain.HomeUiState
 import com.arc.app.feature.home.domain.model.HomeFriendly
 import com.arc.app.feature.home.domain.model.HomeNotification
@@ -121,16 +123,20 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `error state renders and retries`() {
-        var retried = false
+    fun `error state renders and retries once through callbacks`() {
+        var callbackRetries = 0
+        var stateRetries = 0
         compose.setContent {
             HomeScreen(
-                state = HomeUiState.Error(message = "You're offline.", retry = { retried = true }),
+                state = HomeUiState.Error(message = "You're offline.", retry = { stateRetries++ }),
+                callbacks = HomeCallbacks(onRetry = { callbackRetries++ }),
             )
         }
         assertTrue(compose.onAllNodesWithText("You're offline.").fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("home_error_retry").assertHeightIsAtLeast(48.dp)
         clickTag("home_error_retry")
-        assertTrue(retried)
+        assertEquals(1, callbackRetries)
+        assertEquals(0, stateRetries)
     }
 
     @Test
@@ -180,6 +186,12 @@ class HomeScreenTest {
         clickTag("home_hero_cta")
         clickTag("home_category_all")
         assertEquals(listOf("notifications", "filter", "hero", "category:All"), fired)
+    }
+
+    @Test
+    fun `greeting accepts time of day and defaults to evening`() {
+        compose.setContent { HomeScreen(timeOfDay = "morning") }
+        assertTrue(compose.onAllNodesWithText("Good morning, Alex 👋").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

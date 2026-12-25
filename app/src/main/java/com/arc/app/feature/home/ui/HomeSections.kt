@@ -110,10 +110,10 @@ fun HomeTopBar(unreadChat: Int, onNotifications: () -> Unit) {
 
 /** (2) Greeting + companion subtitle. */
 @Composable
-fun HomeGreeting(handle: String) {
+fun HomeGreeting(handle: String, timeOfDay: String = "evening") {
     Column(modifier = Modifier.padding(horizontal = HomeSpacing.Horizontal)) {
         Text(
-            text = "Good evening, $handle 👋",
+            text = "Good $timeOfDay, $handle 👋",
             style = HomeType.Greeting,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
