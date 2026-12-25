@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -54,8 +57,10 @@ import com.arc.app.feature.home.domain.model.HomeRoute
 import com.arc.app.feature.home.domain.model.LiveMatch
 import com.arc.app.feature.home.domain.model.QuickAction
 import com.arc.app.feature.home.ui.theme.HomeColors
+import com.arc.app.feature.home.ui.theme.HomeMetrics
 import com.arc.app.feature.home.ui.theme.HomeShape
 import com.arc.app.feature.home.ui.theme.HomeSpacing
+import com.arc.app.feature.home.ui.theme.LocalHomeMetrics
 import com.arc.app.feature.home.ui.theme.HomeType
 import java.text.NumberFormat
 import java.util.Locale
@@ -187,6 +192,7 @@ fun HomeSearchBar(
 /** (4) Hero carousel — navy card, stadium #10 placeholder with L92%->R35% gradient. */
 @Composable
 fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
+    val metrics = LocalHomeMetrics.current
     val pageCount = hero.pageCount.coerceAtLeast(1)
     val activePage = hero.activePage.coerceIn(0, pageCount - 1)
 
@@ -195,7 +201,7 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HomeSpacing.Horizontal)
-                .height(300.dp)
+                .height(metrics.heroHeight)
                 .clip(HomeShape.Hero)
                 .background(HomeColors.Navy)
                 .testTag("home_hero_carousel"),
@@ -223,8 +229,8 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(250.dp)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.Center,
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = metrics.vs(20.dp)),
             ) {
                 Text(hero.script, style = HomeType.HeroScript)
                 Text(hero.title, style = HomeType.HeroTitle, maxLines = 2)
@@ -301,6 +307,8 @@ private val CategoryItems = listOf(
 /** (5) "All" orange 88x88 tile + grey category pills. */
 @Composable
 fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Unit) {
+    val metrics = LocalHomeMetrics.current
+    val allTileHeight = maxOf(metrics.vs(88.dp), HomeSpacing.TouchTarget)
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
         horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
@@ -309,7 +317,8 @@ fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Uni
         item {
             Box(
                 modifier = Modifier
-                    .size(88.dp)
+                    .width(88.dp)
+                    .height(allTileHeight)
                     .background(HomeColors.Orange, HomeShape.AllTile)
                     .clickable { onCategory("All") }
                     .semantics {
@@ -352,6 +361,7 @@ fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Uni
 /** (6) Featured Tournaments card driven by the domain [FeaturedTournament]. */
 @Composable
 fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
+    val metrics = LocalHomeMetrics.current
     val organizer = featured.organizer?.takeIf { it.isNotBlank() }
     val initials = organizer?.split(Regex("\\s+"))
         ?.mapNotNull { it.firstOrNull()?.uppercaseChar()?.toString() }
@@ -365,7 +375,7 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HomeSpacing.Horizontal)
-            .height(152.dp)
+            .heightIn(min = maxOf(metrics.vs(152.dp), 128.dp))
             .clip(HomeShape.Card)
             .background(HomeColors.Card)
             .border(1.dp, HomeColors.Line, HomeShape.Card)
@@ -388,7 +398,7 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
             Box(
                 modifier = Modifier
                     .width(18.dp)
-                    .height(220.dp)
+                    .height(metrics.vs(152.dp))
                     .graphicsLayer { rotationZ = 12f }
                     .clip(RoundedCornerShape(9.dp))
                     .background(HomeColors.Orange),
@@ -408,7 +418,10 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
             }
         }
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().padding(12.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(horizontal = 12.dp, vertical = metrics.vs(12.dp)),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
@@ -462,6 +475,7 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
 /** (7) Live Now horizontal rail — third card clips at right edge, no wrap. */
 @Composable
 fun HomeLiveRail(matches: List<LiveMatch>, onLiveMatch: (String) -> Unit) {
+    val metrics = LocalHomeMetrics.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
         horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
@@ -480,20 +494,21 @@ fun HomeLiveRail(matches: List<LiveMatch>, onLiveMatch: (String) -> Unit) {
             Column(
                 modifier = Modifier
                     .width(268.dp)
+                    .heightIn(min = maxOf(metrics.vs(136.dp), 130.dp))
                     .clip(HomeShape.Card)
                     .background(HomeColors.Card)
                     .border(1.dp, HomeColors.Line, HomeShape.Card)
                     .clickable { onLiveMatch(match.id) }
                     .semantics { contentDescription = "$label, $score, $status" }
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 12.dp, vertical = metrics.vs(12.dp)),
+                verticalArrangement = Arrangement.spacedBy(metrics.vs(10.dp)),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(HomeShape.Tile)
                         .background(if (crestStyle) HomeColors.Navy else HomeColors.Track)
-                        .padding(10.dp),
+                        .padding(horizontal = 10.dp, vertical = metrics.vs(10.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -566,9 +581,10 @@ private fun quickTileStyle(tintKey: String): QuickTileStyle = when (tintKey) {
 /** (8) Quick Actions 2x2 tiles h72 r16 gap12, driven by domain [QuickAction]. */
 @Composable
 fun HomeQuickActions(actions: List<QuickAction>, onAction: (QuickAction) -> Unit) {
+    val metrics = LocalHomeMetrics.current
     Column(
         modifier = Modifier.padding(horizontal = HomeSpacing.Horizontal),
-        verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
+        verticalArrangement = Arrangement.spacedBy(metrics.vs(HomeSpacing.ItemGap)),
     ) {
         actions.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
@@ -578,12 +594,12 @@ fun HomeQuickActions(actions: List<QuickAction>, onAction: (QuickAction) -> Unit
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(72.dp)
+                            .height(maxOf(metrics.vs(72.dp), HomeSpacing.TouchTarget))
                             .clip(HomeShape.Tile)
                             .background(style.bg)
                             .clickable { onAction(action) }
                             .semantics { contentDescription = label }
-                            .padding(12.dp)
+                            .padding(horizontal = 12.dp, vertical = metrics.vs(12.dp))
                             .testTag("home_action_${action.id}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

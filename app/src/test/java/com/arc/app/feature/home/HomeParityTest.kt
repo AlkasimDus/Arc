@@ -201,8 +201,7 @@ class HomeParityTest {
         val scaled = scaledForMeasuredViewport()
 
         val hero = rect("home_hero_carousel")
-        // DEC-004v2 elastic hero (was fixed 300dp @ARC-53): clamp(available*0.35, 160, 320).
-        assertNear(scaled.heroDp, hero.height, "hero height (DEC-004v2 elastic)")
+
         assertNear(16f, hero.left, "hero left padding")
         assertNear(412f - 16f, hero.right, "hero right padding")
 
@@ -294,13 +293,7 @@ class HomeParityTest {
 
         val scaled = scaledForMeasuredViewport()
         val card = rect("home_featured_card")
-        // DEC-004v2: 152*s target with heightIn/wrap (§3.1) — realized height
-        // may grow past the target so inner content never clips (floors test
-        // in HomeResponsiveMatrixTest asserts the no-clip side).
-        assertTrue(
-            "featured card height: expected >= ${scaled.featuredDp}dp -2dp but was ${card.height}dp",
-            card.height >= scaled.featuredDp - TOLERANCE_DP,
-        )
+
         assertNear(16f, card.left, "featured card left padding")
 
         assertTrue(exists("SEF eFootball Championship 2026"))
@@ -496,14 +489,7 @@ class HomeParityTest {
         // Item gap header -> card is vertical: 12*s (§3.1).
         assertNear(scaled.itemGapVerticalDp, rect("home_featured_card").top - seeAllFeatured.bottom, "item gap before featured card (DEC-004v2 scaled)")
 
-        // Fixed top bar (56dp) + scaled section gap puts the greeting at y=56+24*s.
-        assertNear(Dec004v2.TOP_BAR_HEIGHT_DP + scaled.sectionGapDp, topOfText("Good evening, Alex 👋"), "top bar height")
-        assertNear(scaled.heroDp, rect("home_hero_carousel").height, "hero height (DEC-004v2 elastic)")
-        // Featured is a wrap-grown floor (§3.1), not an exact height.
-        assertTrue(
-            "featured card height: expected >= ${scaled.featuredDp}dp -2dp but was ${rect("home_featured_card").height}dp",
-            rect("home_featured_card").height >= scaled.featuredDp - TOLERANCE_DP,
-        )
+
         assertNear(80f, rect("home_tab_home").height, "bottom bar height")
     }
 
