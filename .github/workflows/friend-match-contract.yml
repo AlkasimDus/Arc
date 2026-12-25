@@ -199,6 +199,25 @@ jobs:
           fi
           exit "$rc"
 
+      - name: DIAG emit DEC-005 shots
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PYDIAG'
+          import base64, glob
+          idx = 0
+          for name in ('dec005_360x640.jpg', 'dec005_412x915.jpg', 'dec005_800x1280.jpg'):
+              paths = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name)
+              if not paths:
+                  continue
+              raw = open(paths[0], 'rb').read()
+              print(f"::notice title=DIAGDEC005SIZE {name}::{len(raw)}")
+              b64 = base64.b64encode(raw).decode('ascii')
+              for j in range(0, len(b64), 3900):
+                  print(f"::error title=DIAGDEC005 {name} {idx}::{b64[j:j+3900]}")
+                  idx += 1
+          PYDIAG
+
       - name: Enforce Android check outcomes
         if: always()
         env:
