@@ -204,7 +204,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PYDIAG'
-          import base64, glob
+          import base64, glob, sys
           try:
               lines = open('arc-build-evidence/gradle-compile-tests.txt', errors='replace').read().splitlines()
               errs = "\n".join(l for l in lines if 'e: file:' in l)[:1500]
