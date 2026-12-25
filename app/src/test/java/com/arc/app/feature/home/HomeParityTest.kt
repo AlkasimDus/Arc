@@ -391,7 +391,7 @@ class HomeParityTest {
         assertNear(80f, bar.height, "bottom bar height")
         assertNear(82.4f, bar.width, "each tab takes a fifth of 412dp")
         assertNear(412f, rect("home_tab_profile").right, "bar spans the full window width")
-        assertNear(412f, bar.bottom, "bar is pinned to the window bottom")
+        assertNear(915f, bar.bottom, "bar is pinned to the window bottom")
 
         compose.onNodeWithTag("home_tab_home")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
@@ -500,13 +500,18 @@ class HomeParityTest {
         compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'").performScrollTo()
         compose.waitForIdle()
         val scrolled = compose.onRoot().captureToImage().asAndroidBitmap()
-        val redSamples = textBoxes("LIVE")
-            .filter { it.top >= 0f && it.center.y < 905f && it.left >= 8f }
-            .map { box -> scrolled.getPixel((box.left - 5f).toInt(), box.center.y.toInt()) }
-        assertTrue("expected a LIVE chip above the fold after scrolling", redSamples.isNotEmpty())
+        // The rail card is fully in view after the scroll, so its pixels are readable.
+        val card = compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")
+            .getUnclippedBoundsInRoot().px()
+        var redPixels = 0
+        for (y in card.top.toInt() until card.bottom.toInt()) {
+            for (x in card.left.toInt() until card.right.toInt()) {
+                if (scrolled.getPixel(x, y) == HomeColors.Red.toArgb()) redPixels++
+            }
+        }
         assertTrue(
-            "expected an owner-approved white-on-red LIVE chip (EX-2), got $redSamples",
-            redSamples.any { it == HomeColors.Red.toArgb() },
+            "expected the red LIVE treatment inside the rail card (EX-2), found $redPixels red pixels",
+            redPixels > 40,
         )
     }
 
