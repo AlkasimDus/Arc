@@ -64,39 +64,53 @@ jobs:
           done
           exit "$rc"
 
-      - name: Compile test sources + post comment
+      - name: Run home tests + post failures
         if: always()
         shell: bash
         run: |
           set +e
           set -uo pipefail
-          ./gradlew :app:compileDebugUnitTestKotlin \
+          ./gradlew :app:testDebugUnitTest --tests "*home*" \
             --no-daemon --no-watch-fs --console=plain \
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
             -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
-            2>&1 | tee diag-test.txt
+            2>&1 | tee diag-home.txt
           rc=${PIPESTATUS[0]}
-          echo "::error::DIAG-TEST-EXIT-$rc"
-          grep -E "^e: |What went wrong" diag-test.txt | head -n 40 | while IFS= read -r line; do
-            safe=$(printf '%s' "$line" | sed 's/%/%25/g' | cut -c1-400)
-            echo "::error::DIAGTEST $safe"
-          done
-          tail -n 30 diag-test.txt | while IFS= read -r line; do
-            safe=$(printf '%s' "$line" | sed 's/%/%25/g' | cut -c1-400)
-            echo "::error::DIAGTESTTAIL $safe"
-          done
+          echo "::error::DIAG-HOMETEST-EXIT-$rc"
           python3 - <<'PY'
-          import json
-          main = open("diag-main.txt", errors="replace").read() if __import__("pathlib").Path("diag-main.txt").exists() else ""
-          test = open("diag-test.txt", errors="replace").read()
-          body = "### DIAG (temporary)\nmain tail:\n```\n" + main[-1800:] + "\ntest tail:\n```\n" + test[-1800:] + "\n```"
-          json.dump({"body": body}, open("diag-payload.json", "w"))
+          import glob, json, xml.etree.ElementTree as ET
+          lines = []
+          total = failures = errors = skipped = 0
+          for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml") + glob.glob("/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml")):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception as e:
+                  lines.append(f"PARSE-FAIL {f}: {e}")
+                  continue
+              total += int(root.get("tests", 0)); failures += int(root.get("failures", 0)); errors += int(root.get("errors", 0)); skipped += int(root.get("skipped", 0))
+              for tc in root.iter("testcase"):
+                  for bad in list(tc.iter("failure")) + list(tc.iter("error")):
+                      msg = (bad.get("message") or "").replace("\n", " ")[:300]
+                      lines.append(f"FAIL {tc.get('classname')} :: {tc.get('name')} :: {msg}")
+          lines.append(f"SUMMARY tests={total} failures={failures} errors={errors} skipped={skipped}")
+          open("diag-failures.txt", "w").write("\n".join(lines))
+          for l in lines:
+              print("DIAGFAIL " + l)
           PY
+          while IFS= read -r line; do
+            safe=$(printf '%s' "$line" | sed 's/%/%25/g' | cut -c1-450)
+            echo "::error::DIAGFAIL $safe"
+          done < diag-failures.txt
+          {
+            echo "### DIAG home tests (temporary)"
+            cat diag-failures.txt
+            echo "--- gradle tail ---"
+            tail -n 25 diag-home.txt
+          } > diag-comment.md
           PRNUM="${{ github.event.pull_request.number }}"
-          echo "::error::DIAG-PRNUM-$PRNUM"
           if [ -n "$PRNUM" ]; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PRNUM/comments" -F body=@diag-payload.json --jq '.html_url' || echo "::error::DIAG-COMMENT-POST-FAILED"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PRNUM/comments" -F body=@diag-comment.md --jq '.html_url' || echo "::error::DIAG-COMMENT-POST-FAILED"
           fi
           exit "$rc"
