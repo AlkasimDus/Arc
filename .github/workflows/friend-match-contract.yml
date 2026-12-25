@@ -219,7 +219,7 @@ jobs:
           import base64
           shot_chunks = []
           for name in ('home_360x640.jpg', 'home_412x915.jpg', 'home_800x1280.jpg'):
-              candidates = glob.glob('**/' + name, recursive=True)
+              candidates = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name) + glob.glob('**/' + name, recursive=True)
               path = candidates[0] if candidates else ''
               try:
                   raw = open(path, 'rb').read()
@@ -231,7 +231,7 @@ jobs:
                   shot_chunks.append((f"DIAGSHOT {name} {len(shot_chunks)}", b64[j:j+3900]))
           for title, chunk in shot_chunks[:9]:
               print(f"::error title={title}::{chunk}")
-          for xf in sorted(glob.glob('**/test-results/testDebugUnitTest/*.xml', recursive=True)):
+          for xf in sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml') + glob.glob('**/test-results/testDebugUnitTest/*.xml', recursive=True)):
               x = open(xf, errors='replace').read()
               if '<failure' in x:
                   import re
