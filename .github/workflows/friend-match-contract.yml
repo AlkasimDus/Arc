@@ -199,6 +199,22 @@ jobs:
           fi
           exit "$rc"
 
+      - name: DIAG shot annotation dump
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PYDIAG'
+          import base64, glob
+          paths = sorted(glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/dec005_*.jpg'))
+          for p in paths:
+              raw = open(p, 'rb').read()
+              print("::error title=DIAGSHOTBEGIN %s %d::START" % (p.split('/')[-1], len(raw)), flush=True)
+              b64 = base64.b64encode(raw).decode('ascii')
+              for k in range(0, len(b64), 1800):
+                  print("::error title=DIAGSHOT %s %d::%s" % (p.split('/')[-1], k // 1800, b64[k:k+1800]), flush=True)
+              print("::error title=DIAGSHOTEND %s::END" % p.split('/')[-1], flush=True)
+          PYDIAG
+
       - name: Enforce Android check outcomes
         if: always()
         env:
