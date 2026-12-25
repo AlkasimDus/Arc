@@ -203,7 +203,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -e
+          set -ex
           SHOTS=$(ls /var/tmp/earena-build/app/reports/home-screenshots/dec005_*.jpg 2>/dev/null || true)
           [ -n "$SHOTS" ] || exit 0
           for f in $SHOTS; do echo "::notice title=DIAGDEC005SIZE $(basename "$f")::$(wc -c < "$f")"; done
