@@ -213,18 +213,18 @@ jobs:
             exit 1
           fi
 
-      # TEMPORARY ARC-53 debug: surface compiler/test errors as annotations so the
+      # TEMPORARY ARC-53 debug: surface compiler/test failures as annotations so the
       # failing lines are readable from the run page. Removed before merge.
       - name: TEMP surface compile and test errors as annotations
         if: always()
         shell: bash
         run: |
+          set +e
           set -uo pipefail
           chunked() {
-            local title="$1" file="$2" pattern="$3" max="${4:-30}"
-            [ -f "$file" ] || return 0
-            grep -E "$pattern" "$file" | head -"$max" | tr -d '\r' \
-              | sed 's/::/-/g' | cut -c1-230 > /tmp/lines.txt
+            local title="$1" file="$2" max="${3:-30}"
+            [ -s "$file" ] || { echo "::error title=${title}-total::0 matching lines"; return 0; }
+            head -"$max" "$file" | tr -d '\r' | sed 's/::/-/g' | cut -c1-230 > /tmp/lines.txt || true
             local total; total="$(wc -l < /tmp/lines.txt)"
             echo "::error title=${title}-total::${total} matching lines"
             local i=0 n=0
@@ -233,9 +233,25 @@ jobs:
               echo "::error title=${title}-$((n + 1))::${chunk}"
               i=$((i + 3)); n=$((n + 1))
             done
+            return 0
           }
-          chunked "compile" arc-build-evidence/gradle-compile-tests.txt "^e: " 45
-          chunked "test" arc-build-evidence/gradle-test.txt "FAILED|AssertionError|expected:|Caused by|What went wrong|not receive|disappeared|Killed|OutOfMemory" 30
+          grep -E "^e: " arc-build-evidence/gradle-compile-tests.txt > /tmp/compile-errors.txt || true
+          python3 - <<'PY' > /tmp/test-failures.txt || true
+          import glob, xml.etree.ElementTree as ET
+          paths = (glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')
+                   + glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
+          for path in paths:
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              for case in root.iter('testcase'):
+                  for fail in list(case.findall('failure')) + list(case.findall('error')):
+                      msg = (fail.get('message') or fail.text or '').strip().replace('\n', ' ')
+                      print(f"{root.get('name','?').split('.')[-1]}#{case.get('name','?')} :: {msg[:160]}")
+          PY
+          chunked "compile" /tmp/compile-errors.txt 30
+          chunked "test" /tmp/test-failures.txt 30
 
       - name: Upload Android reports and Gradle diagnostics
         if: always()
