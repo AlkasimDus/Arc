@@ -63,11 +63,13 @@ class HomeNavTriggersTest {
     }
 
     /** Semantics-action click: works for nodes below the fold (no touch coordinates). */
-    private fun clickTag(tag: String) =
+    private fun clickTag(tag: String) {
         compose.onAllNodesWithTag(tag)[0].performSemanticsAction(SemanticsActions.OnClick)
+    }
 
-    private fun clickCd(cd: String) =
+    private fun clickCd(cd: String) {
         compose.onAllNodesWithContentDescription(cd)[0].performSemanticsAction(SemanticsActions.OnClick)
+    }
 
     @Test
     fun `quick action tiles emit their domain routes`() {
