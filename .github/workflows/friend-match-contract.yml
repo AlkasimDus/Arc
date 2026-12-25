@@ -219,7 +219,8 @@ jobs:
           import base64
           shot_chunks = []
           for name in ('home_360x640.jpg', 'home_412x915.jpg', 'home_800x1280.jpg'):
-              path = 'app/build/reports/home-screenshots/' + name
+              candidates = glob.glob('**/' + name, recursive=True)
+              path = candidates[0] if candidates else ''
               try:
                   raw = open(path, 'rb').read()
               except FileNotFoundError:
@@ -230,12 +231,12 @@ jobs:
                   shot_chunks.append((f"DIAGSHOT {name} {len(shot_chunks)}", b64[j:j+3900]))
           for title, chunk in shot_chunks[:9]:
               print(f"::error title={title}::{chunk}")
-          for xf in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+          for xf in sorted(glob.glob('**/test-results/testDebugUnitTest/*.xml', recursive=True)):
               x = open(xf, errors='replace').read()
               if '<failure' in x:
                   import re
                   fails = re.findall(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<(?:failure|error)[^>]*>(.{0,800})', x, re.S)
-                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:4])
+                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:2])
                   print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
           PYDIAG
 
