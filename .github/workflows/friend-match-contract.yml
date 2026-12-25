@@ -253,6 +253,24 @@ jobs:
           chunked "compile" /tmp/compile-errors.txt 30
           chunked "test" /tmp/test-failures.txt 30
 
+          # Job summary is readable through the check-run API, unlike the raw logs.
+          {
+            echo '~~~'
+            echo "## evidence dir"
+            ls -la arc-build-evidence/ 2>&1 || true
+            echo "## junit xml"
+            ls -l /var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml 2>&1 | tail -3 || true
+            ls -l app/build/test-results/testDebugUnitTest/*.xml 2>&1 | tail -3 || true
+            echo "## lint tail"
+            tail -c 4000 arc-build-evidence/gradle-lint.txt 2>&1 || true
+            echo "## test tail"
+            tail -c 6000 arc-build-evidence/gradle-test.txt 2>&1 || true
+            echo "## failures"
+            cat /tmp/test-failures.txt 2>&1 || true
+            echo '~~~'
+          } > /tmp/report.md 2>&1 || true
+          tail -c 120000 /tmp/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
       - name: Upload Android reports and Gradle diagnostics
         if: always()
         uses: actions/upload-artifact@v4
