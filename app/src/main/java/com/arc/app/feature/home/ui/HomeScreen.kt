@@ -191,12 +191,17 @@ private fun HomeContent(
     val needsScroll = estimateFlooredContentHeight(state, metrics, sectionGap, itemGap) >
         (availableHeight - HomeSpacing.BottomBarHeight)
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(HomeColors.Canvas)
+            .testTag("home_column"),
+        contentAlignment = Alignment.TopCenter,
+    ) {
     Column(
         modifier = columnModifier
             .fillMaxSize()
-            .align(Alignment.CenterHorizontally)
-            .background(HomeColors.Canvas)
-            .testTag("home_column"),
+            .testTag("home_feed_column"),
     ) {
         Column(
             modifier = Modifier
@@ -289,6 +294,7 @@ private fun HomeContent(
         }
         // (9) Navy bottom bar — pinned outside the scroll flow, fixed 80dp.
         HomeBottomBar(unreadChat = state.unreadChat, onRoute = callbacks.onRoute)
+    }
     }
 }
 
