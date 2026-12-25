@@ -199,28 +199,6 @@ jobs:
           fi
           exit "$rc"
 
-      - name: DIAG commit DEC-005 shots
-        if: always()
-        shell: bash
-        run: |
-          set -ex
-          SHOTS=$(ls /var/tmp/earena-build/app/reports/home-screenshots/dec005_*.jpg 2>/dev/null || true)
-          [ -n "$SHOTS" ] || exit 0
-          for f in $SHOTS; do echo "::notice title=DIAGDEC005SIZE $(basename "$f")::$(wc -c < "$f")"; done
-          cp $SHOTS .
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          TMPB="dec005-proof-$$"
-          git checkout --orphan "$TMPB"
-          git rm -rf --cached . >/dev/null 2>&1 || true
-          git add dec005_*.jpg
-          git commit -q -m "chore: DEC-005 viewport evidence"
-          SHA=$(git rev-parse HEAD)
-          git push origin "$TMPB:$TMPB" || true
-          echo "::notice title=DIAGDEC005PROOF::$SHA"
-          git checkout -f ${{ github.sha }}
-          git branch -D "$TMPB" >/dev/null 2>&1 || true
-
       - name: Enforce Android check outcomes
         if: always()
         env:
