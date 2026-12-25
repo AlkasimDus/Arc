@@ -169,7 +169,7 @@ class HomeParityTest {
         assertNear(48f, search.height, "search height")
         assertNear(48f, filter.width, "filter width")
         assertNear(48f, filter.height, "filter height")
-        assertNear(48f, filter.right, 412f - 16f, "filter right padding")
+        assertNear(412f - 16f, filter.right, "filter right padding")
     }
 
     // ── (4) hero ────────────────────────────────────────────────────────────
@@ -250,7 +250,10 @@ class HomeParityTest {
                 0,
                 cdMatches("$label category")
                     .fetchSemanticsNodes()
-                    .count { it.config.getOrNull(SemanticsProperties.Selected) == true },
+                    .count { node ->
+                        node.config.contains(SemanticsProperties.Selected) &&
+                            node.config[SemanticsProperties.Selected]
+                    },
             )
         }
     }

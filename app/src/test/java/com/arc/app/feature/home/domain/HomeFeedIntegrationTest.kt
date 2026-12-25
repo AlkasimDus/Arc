@@ -214,10 +214,10 @@ class HomeFeedIntegrationTest {
     fun `concurrent refreshes share one flight`() = runTest {
         val (client, auth) = authenticatedRepository()
         client.delayMs = 40
-        val repository = repository(client, auth)
+        val repo = repository(client, auth)
 
-        val first = async { repository.loadFeed() }
-        val second = async { repository.loadFeed() }
+        val first = async { repo.loadFeed() }
+        val second = async { repo.loadFeed() }
 
         assertTrue(first.await() is AppResult.Success)
         assertTrue(second.await() is AppResult.Success)
@@ -229,10 +229,10 @@ class HomeFeedIntegrationTest {
     @Test
     fun `a completed flight allows the next refresh to fetch again`() = runTest {
         val (client, auth) = authenticatedRepository()
-        val repository = repository(client, auth)
+        val repo = repository(client, auth)
 
-        repository.loadFeed()
-        repository.loadFeed()
+        repo.loadFeed()
+        repo.loadFeed()
 
         assertEquals(2, client.calls("home_user_summary"))
         assertEquals(2, client.calls("home_live_now"))

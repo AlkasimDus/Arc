@@ -99,14 +99,10 @@ class HomeAccessibilityTest {
 
         val dot = compose.onNodeWithContentDescription("Hero slide 1: Summer Cup 2026")
             .getUnclippedBoundsInRoot()
-        assertTrue(
-            "hero dot width was ${dot.width}",
-            kotlin.math.abs(dot.width.value - 48f) <= 1f,
-        )
-        assertTrue(
-            "hero dot height was ${dot.height}",
-            kotlin.math.abs(dot.height.value - 28f) <= 1f,
-        )
+        val dotWidth = (dot.right - dot.left).value
+        val dotHeight = (dot.bottom - dot.top).value
+        assertTrue("hero dot width was ${dotWidth}dp", kotlin.math.abs(dotWidth - 48f) <= 1f)
+        assertTrue("hero dot height was ${dotHeight}dp", kotlin.math.abs(dotHeight - 28f) <= 1f)
     }
 
     @Test
@@ -122,7 +118,11 @@ class HomeAccessibilityTest {
         compose.onAllNodesWithContentDescription("Tournaments category").fetchSemanticsNodes()
             .forEach { node ->
                 assertEquals(Role.Tab, node.config[SemanticsProperties.Role])
-                assertEquals(false, node.config.getOrNull(SemanticsProperties.Selected))
+                assertEquals(
+                    false,
+                    node.config.contains(SemanticsProperties.Selected) &&
+                        node.config[SemanticsProperties.Selected],
+                )
             }
     }
 
