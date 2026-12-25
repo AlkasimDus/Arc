@@ -381,7 +381,7 @@ class HomeFeedIntegrationTest {
         advanceUntilIdle()
         assertTrue(cache.store.containsKey("u1"))
 
-        auth.signOut()
+        auth.simulateSignOut()
         advanceUntilIdle()
 
         assertEquals(1, cache.evictAllCount)

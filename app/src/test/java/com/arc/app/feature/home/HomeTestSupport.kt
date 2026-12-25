@@ -126,7 +126,8 @@ internal class FakeAuthRepository(
         status.value = SessionStatus.Authenticated(HomeSessions.session(userId))
     }
 
-    fun signOut() {
+    /** Flip the session to signed-out (distinct from [AuthRepository.signOut]). */
+    fun simulateSignOut() {
         status.value = SessionStatus.NotAuthenticated()
     }
 }
