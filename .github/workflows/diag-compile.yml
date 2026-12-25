@@ -42,6 +42,45 @@ jobs:
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           echo "::error::DIAG-MARKER-SDK-OK"
 
+      - name: Restore pinned Robolectric offline SDK jars
+        uses: actions/cache@v4
+        with:
+          path: /var/tmp/robolectric-deps
+          key: robolectric-android-all-instrumented-14-16-i7-v1
+
+      - name: Hydrate the pinned Robolectric offline SDK jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache_dir=/var/tmp/robolectric-deps
+          mkdir -p "$cache_dir" /var/tmp/earena-build/.gradle-user-home
+          while IFS='|' read -r jar version; do
+            destination="$cache_dir/$jar"
+            if [[ ! -s "$destination" ]]; then
+              download_url="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/${version}/${jar}"
+              temp_file="${destination}.tmp"
+              retries=0
+              until curl -fsSL --connect-timeout 15 --max-time 180 \
+                -o "$temp_file" "$download_url" && test -s "$temp_file"; do
+                rm -f "$temp_file"
+                if (( retries >= 3 )); then
+                  echo "::error title=Robolectric SDK missing::Could not download $jar after 3 retries"
+                  exit 1
+                fi
+                retries=$((retries + 1))
+                delay=$((retries * 2))
+                echo "Download failed for $jar; retry ${retries}/3 in ${delay}s"
+                sleep "$delay"
+              done
+              mv "$temp_file" "$destination"
+            fi
+            test -s "$destination"
+            echo "Cached $jar ($(wc -c < "$destination") bytes)"
+          done <<'JARS'
+          android-all-instrumented-14-robolectric-10818077-i7.jar|14-robolectric-10818077-i7
+          android-all-instrumented-16-robolectric-13921718-2-i7.jar|16-robolectric-13921718-2-i7
+          JARS
+
       - name: Compile main sources
         shell: bash
         run: |
