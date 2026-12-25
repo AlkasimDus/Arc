@@ -304,38 +304,14 @@ private val CategoryItems = listOf(
     CategoryItem("Favorites", R.drawable.ic_home_star),
 )
 
-/** (5) "All" orange 88x88 tile + grey category pills. */
+/** (5) DEC-005: grey category pills only, starting with Tournaments; default filter NONE. */
 @Composable
-fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Unit) {
-    val metrics = LocalHomeMetrics.current
-    val allTileHeight = maxOf(metrics.vs(88.dp), HomeSpacing.TouchTarget)
+fun HomeCategoryChips(selectedLabel: String? = null, onCategory: (String) -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
         horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
         modifier = Modifier.testTag("home_categories"),
     ) {
-        item {
-            Box(
-                modifier = Modifier
-                    .width(88.dp)
-                    .height(allTileHeight)
-                    .background(HomeColors.Orange, HomeShape.AllTile)
-                    .clickable { onCategory("All") }
-                    .semantics {
-                        role = Role.Tab
-                        selected = selectedLabel == "All"
-                        contentDescription = "All categories"
-                    }
-                    .testTag("home_category_all"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    HomeIcon(R.drawable.ic_home_trophy, contentDescription = null, tint = HomeColors.White, size = 24.dp)
-                    Spacer(Modifier.height(4.dp))
-                    Text("All", style = HomeType.TileWhite)
-                }
-            }
-        }
         items(CategoryItems, key = { it.label }) { item ->
             Row(
                 modifier = Modifier
