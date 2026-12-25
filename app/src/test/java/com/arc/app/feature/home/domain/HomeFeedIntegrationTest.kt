@@ -227,13 +227,13 @@ class HomeFeedIntegrationTest {
 
             auth.authenticate("u1")
             advanceUntilIdle()
-            assertEquals(1, rpc.callCounts[DefaultHomeRepository.HOME_USER_SUMMARY]?.get() ?: 0)
+            assertEquals("load for u1", 1, rpc.callCounts[DefaultHomeRepository.HOME_USER_SUMMARY]?.get() ?: 0)
             assertTrue(cache.store.containsKey("u1"))
             assertTrue(viewModel.uiState.value is HomeUiState.Populated)
 
             auth.simulateSignOut()
             advanceUntilIdle()
-            assertEquals(1, cache.evictAllCount)
+            assertEquals("evictAll on sign-out", 1, cache.evictAllCount)
             assertTrue(cache.store.isEmpty())
             assertTrue(viewModel.uiState.value is HomeUiState.Loading)
 
