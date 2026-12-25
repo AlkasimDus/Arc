@@ -245,8 +245,20 @@ jobs:
             done < /tmp/tail.txt
             return 0
           }
-          firstlines "lint-head" arc-build-evidence/gradle-lint.txt 3
-          lastlines "test-tail" arc-build-evidence/gradle-test.txt 7
+          causes() {
+            local title="$1" file="$2" max="${3:-8}"
+            [ -s "$file" ] || { echo "::error title=${title}-0::missing or empty $file"; return 0; }
+            grep -aE "What went wrong|Execution failed for task|^> |^Caused by|Killed|OutOfMemory|No space left|non-zero exit value|tests completed" "$file" \
+              | tr -d '\r' | sed 's/::/-/g' | cut -c1-380 | head -n "$max" > /tmp/cause.txt || true
+            local n=1 line
+            while read -r line; do
+              echo "::error title=${title}-${n}::${line}"
+              n=$((n + 1))
+            done < /tmp/cause.txt
+            return 0
+          }
+          firstlines "lint-head" arc-build-evidence/gradle-lint.txt 2
+          causes "test-cause" arc-build-evidence/gradle-test.txt 8
 
       # TEMPORARY ARC-53 debug: publish the parity screenshot back onto the branch so it
       # can be attached to the PR and the Linear issue. Removed before merge.
