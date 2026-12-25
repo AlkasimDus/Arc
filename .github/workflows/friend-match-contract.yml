@@ -250,8 +250,14 @@ jobs:
                       msg = (fail.get('message') or fail.text or '').strip().replace('\n', ' ')
                       print(f"{root.get('name','?').split('.')[-1]}#{case.get('name','?')} :: {msg[:160]}")
           PY
+          tail -c 1600 arc-build-evidence/gradle-lint.txt > /tmp/lint-tail.txt 2>/dev/null || true
+          tail -c 1600 arc-build-evidence/gradle-test.txt > /tmp/test-tail.txt 2>/dev/null || true
+          ls -la arc-build-evidence/ > /tmp/evidence-ls.txt 2>&1 || true
           chunked "compile" /tmp/compile-errors.txt 30
           chunked "test" /tmp/test-failures.txt 30
+          chunked "lint-tail" /tmp/lint-tail.txt 60
+          chunked "test-tail" /tmp/test-tail.txt 60
+          chunked "evidence" /tmp/evidence-ls.txt 60
 
           # Job summary is readable through the check-run API, unlike the raw logs.
           {
