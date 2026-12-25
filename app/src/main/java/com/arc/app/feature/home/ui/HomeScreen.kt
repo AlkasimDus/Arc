@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arc.app.core.designsystem.ArcEmptyState
 import com.arc.app.feature.home.domain.HomeUiState
@@ -115,7 +116,7 @@ private fun HomeStateContent(
     state: HomeUiState,
     callbacks: HomeCallbacks,
     timeOfDay: String,
-    availableHeight: androidx.compose.ui.unit.Dp,
+    availableHeight: Dp,
     metrics: HomeMetrics,
 ) {
     when (state) {
@@ -176,7 +177,7 @@ private fun HomeContent(
     state: HomeUiState.Populated,
     callbacks: HomeCallbacks,
     timeOfDay: String,
-    availableHeight: androidx.compose.ui.unit.Dp,
+    availableHeight: Dp,
     metrics: HomeMetrics,
 ) {
     var query by remember { mutableStateOf("") }
@@ -192,8 +193,8 @@ private fun HomeContent(
 
     Column(
         modifier = columnModifier
-            .align(Alignment.CenterHorizontally)
             .fillMaxSize()
+            .align(Alignment.CenterHorizontally)
             .background(HomeColors.Canvas)
             .testTag("home_column"),
     ) {
@@ -298,10 +299,10 @@ private fun HomeContent(
 private fun estimateFlooredContentHeight(
     state: HomeUiState.Populated,
     metrics: HomeMetrics,
-    sectionGap: androidx.compose.ui.unit.Dp,
-    itemGap: androidx.compose.ui.unit.Dp,
-): androidx.compose.ui.unit.Dp {
-    val groups = buildList {
+    sectionGap: Dp,
+    itemGap: Dp,
+): Dp {
+    val groups = buildList<Dp> {
         add(56.dp + sectionGap) // top bar
         add(62.dp + sectionGap) // greeting + subtitle
         add(48.dp + sectionGap) // search + filter

@@ -216,6 +216,20 @@ jobs:
               if body:
                   c = body[:1500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
                   print(f"::error title=DIAG {name}::{c}")
+          import base64
+          shot_chunks = []
+          for name in ('home_360x640.jpg', 'home_412x915.jpg', 'home_800x1280.jpg'):
+              path = 'app/build/reports/home-screenshots/' + name
+              try:
+                  raw = open(path, 'rb').read()
+              except FileNotFoundError:
+                  continue
+              b64 = base64.b64encode(raw).decode('ascii')
+              print(f"::notice title=DIAGSHOTSIZE {name}::{len(raw)}")
+              for j in range(0, len(b64), 3900):
+                  shot_chunks.append((f"DIAGSHOT {name} {len(shot_chunks)}", b64[j:j+3900]))
+          for title, chunk in shot_chunks[:9]:
+              print(f"::error title={title}::{chunk}")
           for xf in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
               x = open(xf, errors='replace').read()
               if '<failure' in x:
