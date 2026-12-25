@@ -8,7 +8,7 @@ on:
       - 'app/src/**'
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 concurrency:
@@ -153,3 +153,21 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PRNUM/comments" -F body=@diag-comment.md --jq '.html_url' || echo "::error::DIAG-COMMENT-POST-FAILED"
           fi
           exit "$rc"
+
+      - name: Bot-commit matrix screenshots (temporary)
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$GITHUB_REF_NAME"
+          git checkout -B "$GITHUB_REF_NAME" "origin/$GITHUB_REF_NAME"
+          git checkout -- app/reports/home-screenshots/home_412dp.png 2>/dev/null || true
+          git add app/reports/home-screenshots/home_*_full.png app/reports/home-screenshots/home_*_fold.png 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "DIAG-BOT no new screenshots"
+          else
+            git commit -m "ci(diag): capture ARC-62 matrix screenshots [ARC-61]" -m "TEMPORARY bot commit from CI test run; screenshot evidence only."
+            git push origin "HEAD:$GITHUB_REF_NAME" && echo "DIAG-BOT pushed screenshots"
+          fi
