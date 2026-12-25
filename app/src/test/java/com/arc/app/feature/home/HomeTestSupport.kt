@@ -175,7 +175,7 @@ internal class FakeHomeRpcClient : HomeRpcClient {
         "home_room_highlights" -> HomeWire.HIGHLIGHTS
         "home_featured_tournaments" -> HomeWire.FEATURED
         "home_live_now" -> HomeWire.LIVE
-        "home_recent_activity" -> HomeWire.ACTIVITY_EMPTY
+        "home_recent_activity" -> HomeWire.ACTIVITY_ONE
         else -> error("unexpected home RPC: $function")
     }
 

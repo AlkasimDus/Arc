@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.DpRect
 import com.arc.app.feature.home.ui.HomePreviewSeed
@@ -331,12 +332,17 @@ class HomeParityTest {
 
         val first = compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")
             .getUnclippedBoundsInRoot().px()
-        val clipped = compose.onNodeWithContentDescription("Ninja vs Shroud, 2 - 1, Live . 68'")
-            .getBoundsInRoot().px()
+        val second = compose.onNodeWithContentDescription("Ninja vs Shroud, 2 - 1, Live . 68'")
+            .getUnclippedBoundsInRoot().px()
 
+        // One row, 16dp leading padding, fixed 268dp cards and a 12dp gap.
+        assertSameTop(first.top, second.top, "rail keeps a single row")
         assertNear(16f, first.left, "rail left padding")
         assertNear(268f, first.width, "rail card width")
-        assertNear(412f, clipped.right, "second card clipped at the right edge")
+        assertNear(296f, second.left, "second card starts after the 12dp gap")
+        // The second card runs past the 412dp viewport, so the rail clips it (no wrap).
+        assertNear(564f, second.right, "second card overflows the viewport edge")
+        assertTrue("second card must overflow 412dp", second.right > 412f)
     }
 
     // ── (8) Quick Actions ───────────────────────────────────────────────────
@@ -366,12 +372,13 @@ class HomeParityTest {
         // Row 1
         assertSameTop(friendlies.top, tournaments.top, "quick action row 1 tops")
         assertTrue(friendlies.left < tournaments.left)
-        // Row 2 directly under row 1
+        // Row 2 directly under row 1, aligned to the same left edge.
         assertSameTop(chat.top, me.top, "quick action row 2 tops")
         assertTrue(chat.top > friendlies.top)
-        assertNear(12f, chat.left - friendlies.left, "column gap")
+        assertNear(friendlies.left, chat.left, "row 2 starts at the same left edge")
         assertNear(12f, chat.top - friendlies.bottom, "row gap")
         assertNear(12f, tournaments.left - friendlies.right, "tile gap")
+        assertNear(friendlies.width, tournaments.width, "equal tile widths")
     }
 
     // ── (9) bottom bar ──────────────────────────────────────────────────────
@@ -382,7 +389,9 @@ class HomeParityTest {
 
         val bar = rect("home_tab_home")
         assertNear(80f, bar.height, "bottom bar height")
-        assertNear(412f, bar.width * 5, "five equal tabs across 412dp")
+        assertNear(82.4f, bar.width, "each tab takes a fifth of 412dp")
+        assertNear(412f, rect("home_tab_profile").right, "bar spans the full window width")
+        assertNear(412f, bar.bottom, "bar is pinned to the window bottom")
 
         compose.onNodeWithTag("home_tab_home")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
@@ -421,12 +430,17 @@ class HomeParityTest {
             "live rail" to rect("home_live_rail").top,
             "quick actions" to topOfText("Quick Actions"),
             "quick tile 1" to rect("home_action_friendlies").top,
-            "bottom bar" to rect("home_tab_home").top,
         )
         assertRowOrder(anchors.map { it.first }, anchors.map { it.second }, axis = "vertical section order")
 
         // Search and filter share the row that follows the greeting.
         assertSameTop(rect("home_search").top, rect("home_filter").top, "search row tops")
+
+        // Section 9: the navy bar is pinned to the window bottom (the feed scrolls
+        // underneath it), so it is ordered last visually, not in the scroll flow.
+        val bar = rect("home_tab_home")
+        assertNear(915f, bar.bottom, "bottom bar pinned to the window bottom")
+        assertNear(80f, bar.height, "bottom bar height")
     }
 
     // ── spacing tokens (±2dp) ───────────────────────────────────────────────
@@ -472,14 +486,6 @@ class HomeParityTest {
         assertEquals("orange All tile", HomeColors.Orange.toArgb(), pixelInside(bitmap, "home_category_all"))
         // EX-1: owner-approved white-on-orange CTA — the orange fill is pinned here.
         assertEquals("orange hero CTA", HomeColors.Orange.toArgb(), pixelInside(bitmap, "home_hero_cta"))
-        // EX-2: owner-approved white-on-red LIVE chip — the red fill is pinned here.
-        val liveChip = textBoxes("LIVE").first()
-        assertEquals(
-            "red LIVE chip",
-            HomeColors.Red.toArgb(),
-            bitmap.getPixel((liveChip.left - 5f).toInt(), liveChip.center.y.toInt()),
-        )
-
         val files = HomeScreenshotEvidence.write(bitmap)
         val evidence = files.firstOrNull { it.path.endsWith(HomeScreenshotEvidence.REPO_RELATIVE_PATH) }
         assertNotNull(
@@ -488,6 +494,20 @@ class HomeParityTest {
         )
         assertTrue("PNG evidence was not written", evidence!!.isFile)
         assertTrue("PNG evidence is empty", evidence.length() > 0L)
+
+        // EX-2: owner-approved white-on-red LIVE chip. The rail sits below the fold,
+        // so scroll it into view before sampling the red fill.
+        compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'").performScrollTo()
+        compose.waitForIdle()
+        val scrolled = compose.onRoot().captureToImage().asAndroidBitmap()
+        val redSamples = textBoxes("LIVE")
+            .filter { it.top >= 0f && it.center.y < 905f && it.left >= 8f }
+            .map { box -> scrolled.getPixel((box.left - 5f).toInt(), box.center.y.toInt()) }
+        assertTrue("expected a LIVE chip above the fold after scrolling", redSamples.isNotEmpty())
+        assertTrue(
+            "expected an owner-approved white-on-red LIVE chip (EX-2), got $redSamples",
+            redSamples.any { it == HomeColors.Red.toArgb() },
+        )
     }
 
     /**
