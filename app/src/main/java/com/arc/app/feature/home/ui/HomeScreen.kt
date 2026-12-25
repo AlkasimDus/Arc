@@ -325,7 +325,7 @@ private fun estimateFlooredContentHeight(
             add(26.dp + itemGap + 100.dp + sectionGap)
         }
         val rows = (state.quickActions.size + 1) / 2
-        add(26.dp + itemGap + rows * maxOf(metrics.vs(72.dp), 48.dp) + itemGap * (rows - 1).coerceAtLeast(0))
+        add(26.dp + itemGap + maxOf(metrics.vs(72.dp), 48.dp) * rows + itemGap * (rows - 1).coerceAtLeast(0))
     }
     return groups.fold(0.dp) { acc, dp -> acc + dp }
 }
