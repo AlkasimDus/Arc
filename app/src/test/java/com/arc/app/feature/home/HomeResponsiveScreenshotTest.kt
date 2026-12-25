@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -21,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 
-private fun captureHome(name: String, root: androidx.compose.ui.test.ComposeTestRule) {
+private fun captureHome(name: String, root: ComposeTestRule) {
     val dir = System.getProperty("home.screenshotDir")
     if (!dir.isNullOrBlank()) {
         val screenshotDir = File(dir)
