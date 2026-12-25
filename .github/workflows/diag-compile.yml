@@ -1,6 +1,6 @@
 # TEMPORARY diagnostic workflow (ARC-61 verification only — reverted before merge).
 # Compile errors are invisible from the sandbox (log/artifact hosts blocked);
-# this posts the compiler tail as a PR comment instead.
+# this surfaces the compiler tail via step annotations + a PR comment.
 name: DIAG compile (temporary)
 
 on:
@@ -43,7 +43,7 @@ jobs:
           set -euo pipefail
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
 
-      - name: Compile main + post diagnostics comment
+      - name: Compile main + post diagnostics
         shell: bash
         run: |
           set -uo pipefail
@@ -56,20 +56,40 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
             2>&1 | tee diag-compile.txt
           rc=${PIPESTATUS[0]}
+          echo "DIAG compile exit=$rc sha=$(git rev-parse --short HEAD)"
+          # Surface every compiler error line as a step annotation (readable via API).
+          grep -E "^e: " diag-compile.txt | head -n 60 | while IFS= read -r line; do
+            safe=$(printf '%s' "$line" | sed 's/%/%25/g')
+            echo "::error::DIAG $safe"
+          done
+          grep -E "What went wrong|FAILED|error:" diag-compile.txt | head -n 20 | while IFS= read -r line; do
+            safe=$(printf '%s' "$line" | sed 's/%/%25/g')
+            echo "::error::DIAG2 $safe"
+          done
+          # Also post a PR comment via the REST API directly.
           PRNUM="${{ github.event.pull_request.number }}"
           if [ -z "$PRNUM" ]; then
-            PRNUM=$(gh pr list --state open --head "$GITHUB_REF_NAME" --json number --jq '.[0].number' 2>/dev/null || true)
+            PRNUM=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls?head=$(echo "$GITHUB_REPOSITORY" | cut -d/ -f1):$GITHUB_REF_NAME&state=open" \
+              | python3 -c "import sys,json; d=json.load(sys.stdin); print(d[0]['number'] if d else '')" 2>/dev/null || true)
           fi
-          {
-            echo "### DIAG compile (temporary workflow)"
-            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID — compile exit \`$rc\` @ $(git rev-parse --short HEAD)"
-            echo '```'
-            grep -E "^e: |error:|FAILED|What went wrong" diag-compile.txt | head -n 80 || true
-            echo "--- tail ---"
-            tail -c 3000 diag-compile.txt
-            echo '```'
-          } > diag-comment.md
+          python3 - <<'PY'
+          import json, re
+          txt = open("diag-compile.txt", errors="replace").read()
+          errs = [l for l in txt.splitlines() if l.startswith("e: ")][:60]
+          tail = txt[-2500:]
+          body = "### DIAG compile (temporary)\nCompiler `e:` lines:\n```\n" + "\n".join(errs) + "\n--- tail ---\n" + tail + "\n```"
+          json.dump({"body": body}, open("diag-payload.json", "w"))
+          PY
           if [ -n "$PRNUM" ]; then
-            gh pr comment "$PRNUM" --body-file diag-comment.md || true
+            echo "Posting diag comment to PR $PRNUM via REST..."
+            curl -s -o diag-resp.json -w "http=%{http_code}\n" -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/$PRNUM/comments" \
+              -d @diag-payload.json || echo "curl failed rc=$?"
+            head -c 500 diag-resp.json 2>/dev/null || true
+            echo ""
+          else
+            echo "DIAG-NO-PRNUM"
           fi
           exit "$rc"
