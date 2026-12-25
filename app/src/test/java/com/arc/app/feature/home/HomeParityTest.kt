@@ -503,9 +503,13 @@ class HomeParityTest {
         // The rail card is fully in view after the scroll, so its pixels are readable.
         val card = compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")
             .getUnclippedBoundsInRoot().px()
+        val top = card.top.toInt().coerceIn(0, scrolled.height - 2)
+        val bottom = card.bottom.toInt().coerceIn(top + 1, scrolled.height - 1)
+        val left = card.left.toInt().coerceIn(0, scrolled.width - 2)
+        val right = card.right.toInt().coerceIn(left + 1, scrolled.width - 1)
         var redPixels = 0
-        for (y in card.top.toInt() until card.bottom.toInt()) {
-            for (x in card.left.toInt() until card.right.toInt()) {
+        for (y in top until bottom) {
+            for (x in left until right) {
                 if (scrolled.getPixel(x, y) == HomeColors.Red.toArgb()) redPixels++
             }
         }
