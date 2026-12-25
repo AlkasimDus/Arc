@@ -210,8 +210,8 @@ jobs:
               raw = open(p, 'rb').read()
               print("::error title=DIAGSHOTBEGIN %s %d::START" % (p.split('/')[-1], len(raw)), flush=True)
               b64 = base64.b64encode(raw).decode('ascii')
-              for k in range(0, len(b64), 2000):
-                  print("::error title=DIAGSHOT %s %d::%s" % (p.split('/')[-1], k // 2000, b64[k:k+2000]), flush=True)
+              for k in range(0, len(b64), 3600):
+                  print("::error title=DIAGSHOT %s %d::%s" % (p.split('/')[-1], k // 3600, b64[k:k+3600]), flush=True)
               print("::error title=DIAGSHOTEND %s::END" % p.split('/')[-1], flush=True)
           PYDIAG
 
