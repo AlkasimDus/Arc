@@ -4,21 +4,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,20 +44,79 @@ import com.arc.app.feature.home.domain.HomeUiState
 import com.arc.app.feature.home.domain.model.HomeRecentActivity
 import com.arc.app.feature.home.domain.model.HomeRoute
 import com.arc.app.feature.home.ui.theme.HomeColors
+import com.arc.app.feature.home.ui.theme.HomeMetrics
 import com.arc.app.feature.home.ui.theme.HomeShape
+import com.arc.app.feature.home.ui.theme.HomeSizeClass
 import com.arc.app.feature.home.ui.theme.HomeSpacing
 import com.arc.app.feature.home.ui.theme.HomeType
+import com.arc.app.feature.home.ui.theme.LocalHomeMetrics
+import kotlin.math.max
 
 /**
- * HOMEPAGE-SPEC v1 — Arc Light-default Home tab, top -> bottom sections 1..9.
+ * HOMEPAGE-SPEC v1 / DEC-004v2 — Arc Light-default Home tab, top -> bottom sections 1..9.
  * Stateless input is the domain [HomeUiState] (ARC-57); all navigation emits
  * domain [HomeRoute] targets through [callbacks].
+ *
+ * Responsive metrics (v1.2.4): the root measures the `safeDrawing`-adjusted available
+ * height with [BoxWithConstraints] and provides [LocalHomeMetrics] once for all populated
+ * sections. Widths, touch targets, typography and Sora `tnum` scores/prize stay frozen.
  */
 @Composable
 fun HomeScreen(
     state: HomeUiState = HomePreviewSeed.populated(),
     callbacks: HomeCallbacks = HomeCallbacks(),
     timeOfDay: String = "evening",
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(HomeColors.Canvas)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("home_root"),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // safeDrawing-adjusted height: status bar, cutout, nav/gesture bar and IME.
+            val availableHeight = maxHeight
+            val widthSizeClass = when {
+                maxWidth >= 840.dp -> HomeSizeClass.Expanded
+                maxWidth >= 600.dp -> HomeSizeClass.Medium
+                else -> HomeSizeClass.Compact
+            }
+            val isTablet = widthSizeClass != HomeSizeClass.Compact
+            // DEC-004v2 §2/§3. Medium/Expanded fixed s = 1.0 and max-band hero.
+            val scale = if (isTablet) 1f else (availableHeight / 840.dp).coerceIn(0.85f, 1f)
+            val heroHeight = if (isTablet) {
+                (availableHeight * 0.35f).coerceIn(280.dp, 320.dp)
+            } else {
+                (availableHeight * 0.35f).coerceIn(160.dp, 320.dp)
+            }
+            val contentMaxWidth = if (isTablet) 600.dp else null
+            val metrics = HomeMetrics(
+                scale = scale,
+                heroHeight = heroHeight,
+                sizeClass = widthSizeClass,
+                contentMaxWidth = contentMaxWidth,
+            )
+            CompositionLocalProvider(LocalHomeMetrics provides metrics) {
+                HomeStateContent(
+                    state = state,
+                    callbacks = callbacks,
+                    timeOfDay = timeOfDay,
+                    availableHeight = availableHeight,
+                    metrics = metrics,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeStateContent(
+    state: HomeUiState,
+    callbacks: HomeCallbacks,
+    timeOfDay: String,
+    availableHeight: androidx.compose.ui.unit.Dp,
+    metrics: HomeMetrics,
 ) {
     when (state) {
         HomeUiState.Loading -> Column(
@@ -100,6 +165,8 @@ fun HomeScreen(
             state = state,
             callbacks = callbacks,
             timeOfDay = timeOfDay,
+            availableHeight = availableHeight,
+            metrics = metrics,
         )
     }
 }
@@ -109,25 +176,40 @@ private fun HomeContent(
     state: HomeUiState.Populated,
     callbacks: HomeCallbacks,
     timeOfDay: String,
+    availableHeight: androidx.compose.ui.unit.Dp,
+    metrics: HomeMetrics,
 ) {
     var query by remember { mutableStateOf("") }
+    val columnModifier = if (metrics.contentMaxWidth != null) {
+        Modifier.widthIn(max = metrics.contentMaxWidth)
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    val sectionGap = metrics.vs(HomeSpacing.SectionGap)
+    val itemGap = metrics.vs(HomeSpacing.ItemGap)
+    val needsScroll = estimateFlooredContentHeight(state, metrics, sectionGap, itemGap) >
+        (availableHeight - HomeSpacing.BottomBarHeight)
+
     Column(
-        modifier = Modifier
+        modifier = columnModifier
+            .align(Alignment.CenterHorizontally)
             .fillMaxSize()
-            .background(HomeColors.Canvas),
+            .background(HomeColors.Canvas)
+            .testTag("home_column"),
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = HomeSpacing.SectionGap),
-            verticalArrangement = Arrangement.spacedBy(HomeSpacing.SectionGap),
+                .then(if (needsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(bottom = sectionGap)
+                .testTag("home_feed"),
+            verticalArrangement = Arrangement.spacedBy(sectionGap),
         ) {
-            // (1) Top bar
+            // (1) Top bar — fixed 56dp
             HomeTopBar(unreadChat = state.unreadChat, onNotifications = callbacks.onNotifications)
             // (2) Greeting
             HomeGreeting(handle = state.handle, timeOfDay = timeOfDay)
-            // (3) Search + filter
+            // (3) Search + filter — fixed 48dp
             HomeSearchBar(
                 query = query,
                 onQueryChange = {
@@ -141,13 +223,13 @@ private fun HomeContent(
             if (state.isStale) {
                 OfflineRetryBanner(onRetry = callbacks.onRetry)
             }
-            // (4) Hero carousel
+            // (4) Hero carousel — elastic heroHeight, frozen CTA/copy
             HomeHeroCarousel(hero = state.hero, onHeroAction = callbacks.onHeroAction)
-            // (5) Category chips
+            // (5) Category chips — fixed 88dp width, scaled height with 48dp floor
             HomeCategoryChips(onCategory = callbacks.onCategory)
             // (6) Featured Tournaments
             state.featured?.let { featured ->
-                Column(verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(itemGap)) {
                     HomeSectionHeader(
                         title = "Featured Tournaments",
                         actionLabel = "See All →",
@@ -161,7 +243,7 @@ private fun HomeContent(
             }
             // (7) Live Now — hide the whole section when there are no live matches.
             if (state.live.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(itemGap)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -192,7 +274,7 @@ private fun HomeContent(
                 HomeRecentActivitySection(activity = state.recentActivity)
             }
             // (8) Quick Actions
-            Column(verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(itemGap)) {
                 Text(
                     "Quick Actions",
                     style = HomeType.SectionTitle,
@@ -204,9 +286,41 @@ private fun HomeContent(
                 )
             }
         }
-        // (9) Navy bottom bar
+        // (9) Navy bottom bar — pinned outside the scroll flow, fixed 80dp.
         HomeBottomBar(unreadChat = state.unreadChat, onRoute = callbacks.onRoute)
     }
+}
+
+/**
+ * Upper-bound estimate of the floored feed height (DEC-004v2 §4 scroll fallback):
+ * verticalScroll is attached iff this exceeds `availableHeight - BottomBarHeight`.
+ */
+private fun estimateFlooredContentHeight(
+    state: HomeUiState.Populated,
+    metrics: HomeMetrics,
+    sectionGap: androidx.compose.ui.unit.Dp,
+    itemGap: androidx.compose.ui.unit.Dp,
+): androidx.compose.ui.unit.Dp {
+    val groups = buildList {
+        add(56.dp + sectionGap) // top bar
+        add(62.dp + sectionGap) // greeting + subtitle
+        add(48.dp + sectionGap) // search + filter
+        if (state.isStale) add(72.dp + sectionGap)
+        add(metrics.heroHeight + 28.dp + sectionGap) // hero + pager dots
+        add(max(metrics.vs(88.dp), 48.dp) + sectionGap) // category row
+        if (state.featured != null) {
+            add(48.dp + itemGap + max(metrics.vs(152.dp), 128.dp) + sectionGap)
+        }
+        if (state.live.isNotEmpty()) {
+            add(48.dp + itemGap + max(metrics.vs(136.dp), 130.dp) + sectionGap)
+        }
+        if (state.recentActivity.hasContent()) {
+            add(26.dp + itemGap + 100.dp + sectionGap)
+        }
+        val rows = (state.quickActions.size + 1) / 2
+        add(26.dp + itemGap + rows * max(metrics.vs(72.dp), 48.dp) + itemGap * (rows - 1).coerceAtLeast(0))
+    }
+    return groups.fold(0.dp) { acc, dp -> acc + dp }
 }
 
 private fun HomeRecentActivity.hasContent(): Boolean =
