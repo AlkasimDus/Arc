@@ -102,10 +102,10 @@ class HomeStatesTest {
         assertEquals(false, tagExists(HomeComponentTags.Skeleton))
     }
 
-    // ── Error + retry ───────────────────────────────────────────────────────
+    // ── Error + retry (ARC-53 D5/D8 fixed in ARC-58) ────────────────────────
 
     @Test
-    fun `error state shows the message and retries through both seams`() {
+    fun `error state shows a tappable CTA and retries once through callbacks`() {
         var callbackRetries = 0
         var stateRetries = 0
         compose.setContent {
@@ -122,16 +122,15 @@ class HomeStatesTest {
         assertTrue(exists("Couldn't load your home feed"))
         assertTrue(exists("You're offline. Showing your last saved feed."))
 
-        // Shipped layout delta (reported on ARC-53, owned by the ui/ owner): ArcEmptyState
-        // is fillMaxSize inside the Error column, so the retry CTA is measured with 0dp of
-        // remaining height and collapses to zero. It is still reachable and clickable
-        // through semantics, and the retry seams below still have to work.
+        // D5: ArcEmptyState now sits in a weighted bounded slot, so Retry keeps >=48dp.
+        compose.onNodeWithTag("home_error_retry").assertHeightIsAtLeast(48.dp)
         val retry = compose.onNodeWithTag("home_error_retry").getUnclippedBoundsInRoot()
-        println("ARC-53 delta: home_error_retry height = ${(retry.bottom - retry.top).value}dp")
+        println("ARC-58: home_error_retry height = ${(retry.bottom - retry.top).value}dp")
 
+        // D8: single owner — callbacks.onRetry only, never state.retry as well.
         click("home_error_retry")
         assertEquals(1, callbackRetries)
-        assertEquals(1, stateRetries)
+        assertEquals(0, stateRetries)
     }
 
     // ── Offline cached (stale) ──────────────────────────────────────────────
@@ -198,9 +197,9 @@ class HomeStatesTest {
         assertTrue(tagExists("home_action_friendlies"))
         assertTrue(tagExists("home_tab_home"))
 
-        // Shipped empty-live behaviour: the header stays, the rail carries no cards.
-        // (HOMEPAGE-SPEC wants the section hidden when empty — reported as a delta.)
-        assertTrue(exists("Live Now"))
+        // ARC-58 optional fix: HOMEPAGE-SPEC empty sections hide entirely.
+        assertEquals(false, exists("Live Now"))
+        assertEquals(false, tagExists("home_live_rail"))
         assertEquals(
             0,
             compose.onAllNodesWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")

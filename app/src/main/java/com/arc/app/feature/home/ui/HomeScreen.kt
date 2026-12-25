@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -50,6 +51,7 @@ import com.arc.app.feature.home.ui.theme.HomeType
 fun HomeScreen(
     state: HomeUiState = HomePreviewSeed.populated(),
     callbacks: HomeCallbacks = HomeCallbacks(),
+    timeOfDay: String = "evening",
 ) {
     when (state) {
         HomeUiState.Loading -> Column(
@@ -68,21 +70,24 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(HomeColors.Canvas),
         ) {
-            ArcEmptyState(
-                icon = Icons.Filled.Home,
-                title = "Couldn't load your home feed",
-                body = state.message,
-            )
+            // D5: ArcEmptyState is fillMaxSize; give it a bounded, weighted slot so the
+            // Retry CTA below always gets its full >=48dp height instead of collapsing to 0dp.
+            Box(modifier = Modifier.weight(1f)) {
+                ArcEmptyState(
+                    icon = Icons.Filled.Home,
+                    title = "Couldn't load your home feed",
+                    body = state.message,
+                )
+            }
             Box(
                 modifier = Modifier
-                    .padding(horizontal = HomeSpacing.Horizontal)
-                    .height(HomeSpacing.TouchTarget)
+                    .padding(horizontal = HomeSpacing.Horizontal, vertical = HomeSpacing.Horizontal)
+                    .fillMaxWidth()
+                    .heightIn(min = HomeSpacing.TouchTarget)
                     .clip(HomeShape.Tile)
                     .background(HomeColors.Orange)
-                    .clickable {
-                        callbacks.onRetry()
-                        state.retry()
-                    }
+                    // D8: single owner — callbacks.onRetry() (wired by the ViewModel/state).
+                    .clickable(onClick = callbacks.onRetry)
                     .semantics { role = Role.Button; contentDescription = "Retry loading home feed" }
                     .padding(horizontal = 20.dp)
                     .testTag("home_error_retry"),
@@ -91,12 +96,20 @@ fun HomeScreen(
                 Text("Retry", style = HomeType.Cta)
             }
         }
-        is HomeUiState.Populated -> HomeContent(state = state, callbacks = callbacks)
+        is HomeUiState.Populated -> HomeContent(
+            state = state,
+            callbacks = callbacks,
+            timeOfDay = timeOfDay,
+        )
     }
 }
 
 @Composable
-private fun HomeContent(state: HomeUiState.Populated, callbacks: HomeCallbacks) {
+private fun HomeContent(
+    state: HomeUiState.Populated,
+    callbacks: HomeCallbacks,
+    timeOfDay: String,
+) {
     var query by remember { mutableStateOf("") }
     Column(
         modifier = Modifier
@@ -113,7 +126,7 @@ private fun HomeContent(state: HomeUiState.Populated, callbacks: HomeCallbacks) 
             // (1) Top bar
             HomeTopBar(unreadChat = state.unreadChat, onNotifications = callbacks.onNotifications)
             // (2) Greeting
-            HomeGreeting(handle = state.handle)
+            HomeGreeting(handle = state.handle, timeOfDay = timeOfDay)
             // (3) Search + filter
             HomeSearchBar(
                 query = query,
@@ -146,31 +159,33 @@ private fun HomeContent(state: HomeUiState.Populated, callbacks: HomeCallbacks) 
                     )
                 }
             }
-            // (7) Live Now
-            Column(verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HomeSpacing.Horizontal),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Live Now", style = HomeType.SectionTitle)
-                    Spacer(Modifier.width(8.dp))
+            // (7) Live Now — hide the whole section when there are no live matches.
+            if (state.live.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
                     Row(
                         modifier = Modifier
-                            .background(HomeColors.Red, HomeShape.Pill)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .fillMaxWidth()
+                            .padding(horizontal = HomeSpacing.Horizontal),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("LIVE", style = HomeType.LiveTag)
+                        Text("Live Now", style = HomeType.SectionTitle)
+                        Spacer(Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .background(HomeColors.Red, HomeShape.Pill)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("LIVE", style = HomeType.LiveTag)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        HomeSeeAll(onClick = { callbacks.onRoute(HomeRoute.Friendlies) })
                     }
-                    Spacer(Modifier.weight(1f))
-                    HomeSeeAll(onClick = { callbacks.onRoute(HomeRoute.Friendlies) })
+                    HomeLiveRail(
+                        matches = state.live,
+                        onLiveMatch = { id -> callbacks.onRoute(HomeRoute.Live(id)) },
+                    )
                 }
-                HomeLiveRail(
-                    matches = state.live,
-                    onLiveMatch = { id -> callbacks.onRoute(HomeRoute.Live(id)) },
-                )
             }
             // Recent Activity (hidden when all buckets empty)
             if (state.recentActivity.hasContent()) {
