@@ -199,45 +199,19 @@ jobs:
           fi
           exit "$rc"
 
-      - name: DIAG emit failures
+      - name: DIAG emit 360 shot
         if: always()
         shell: bash
         run: |
           python3 - <<'PYDIAG'
-          import glob
-          for name in ('gradle-lint.txt', 'gradle-compile-tests.txt', 'gradle-test.txt'):
-              path = 'arc-build-evidence/' + name
-              try:
-                  lines = open(path, errors='replace').read().splitlines()
-              except FileNotFoundError:
-                  continue
-              hits = [f"[{i}] {l}" for i, l in enumerate(lines) if any(k in l for k in ('e: file:', 'FAILED', 'Assertion', 'Expected', 'What went wrong'))]
-              body = "\n".join(hits[:40])
-              if body:
-                  c = body[:1500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-                  print(f"::error title=DIAG {name}::{c}")
-          for xf in sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml') + glob.glob('**/test-results/testDebugUnitTest/*.xml', recursive=True)):
-              x = open(xf, errors='replace').read()
-              if '<failure' in x:
-                  import re
-                  fails = re.findall(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<(?:failure|error)[^>]*>(.{0,800})', x, re.S)
-                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:2])
-                  print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
-          import base64
-          shot_chunks = []
-          for name in ('home_800x1280.jpg',):
-              candidates = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name) + glob.glob('**/' + name, recursive=True)
-              path = candidates[0] if candidates else ''
-              try:
-                  raw = open(path, 'rb').read()
-              except FileNotFoundError:
-                  continue
+          import base64, glob
+          paths = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/home_360x640.jpg')
+          if paths:
+              raw = open(paths[0], 'rb').read()
+              print(f"::notice title=DIAGSHOT360SIZE::{len(raw)}")
               b64 = base64.b64encode(raw).decode('ascii')
-              print(f"::notice title=DIAGSHOTSIZE {name}::{len(raw)}")
-              for j in range(0, len(b64), 3900):
-                  shot_chunks.append((f"DIAGSHOT {name} {len(shot_chunks)}", b64[j:j+3900]))
-          for title, chunk in shot_chunks[:30]:
-              print(f"::error title={title}::{chunk}")
+              for j in range(0, len(b64), 1800):
+                  print(f"::error title=DIAGSHOT360 {j//1800}::{b64[j:j+1800]}")
           PYDIAG
 
       - name: Enforce Android check outcomes

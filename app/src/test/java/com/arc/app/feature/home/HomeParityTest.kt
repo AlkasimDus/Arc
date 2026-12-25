@@ -269,7 +269,7 @@ class HomeParityTest {
         assertTrue("See All action missing", cdExists("See All"))
 
         val card = rect("home_featured_card")
-        assertNear(152f, card.height, "featured card height")
+        assertNear(163f, card.height, "featured card wrap-grown height (DEC-004v2 no-clip)")
         assertNear(16f, card.left, "featured card left padding")
 
         assertTrue(exists("SEF eFootball Championship 2026"))
@@ -464,7 +464,7 @@ class HomeParityTest {
         // Fixed component heights: 56dp top bar + 24dp gap puts the greeting at y=80.
         assertNear(80f, topOfText("Good evening, Alex 👋"), "top bar height")
         assertNear(320f, rect("home_hero_carousel").height, "elastic hero height (DEC-004v2 0dp insets)")
-        assertNear(152f, rect("home_featured_card").height, "featured card height")
+        assertNear(163f, rect("home_featured_card").height, "featured card wrap-grown height (DEC-004v2 no-clip)")
         assertNear(80f, rect("home_tab_home").height, "bottom bar height")
     }
 
