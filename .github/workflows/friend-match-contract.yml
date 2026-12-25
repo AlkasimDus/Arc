@@ -177,30 +177,6 @@ jobs:
           fi
           exit "$rc"
 
-      # TEMPORARY ARC-53 debug: surface compiler/test errors as annotations so the
-      # failing lines are readable from the run page. Removed before merge.
-      - name: TEMP surface compile and test errors as annotations
-        if: always()
-        shell: bash
-        run: |
-          set -uo pipefail
-          chunked() {
-            local title="$1" file="$2" pattern="$3" max="${4:-30}"
-            [ -f "$file" ] || return 0
-            grep -E "$pattern" "$file" | head -"$max" | tr -d '\r' \
-              | sed 's/::/-/g' | cut -c1-230 > /tmp/lines.txt
-            local total; total="$(wc -l < /tmp/lines.txt)"
-            echo "::error title=${title}-total::${total} matching lines"
-            local i=0 n=0
-            while [ "$i" -lt "$total" ] && [ "$n" -lt 8 ]; do
-              local chunk; chunk="$(sed -n "$((i + 1)),$((i + 3))p" /tmp/lines.txt | paste -sd'|' -)"
-              echo "::error title=${title}-$((n + 1))::${chunk}"
-              i=$((i + 3)); n=$((n + 1))
-            done
-          }
-          chunked "compile" arc-build-evidence/gradle-compile-tests.txt "^e: " 45
-          chunked "test" arc-build-evidence/gradle-test.txt "FAILED|AssertionError|expected:|Caused by" 30
-
       - name: Run JVM unit tests
         id: unit_tests
         if: always()
@@ -236,6 +212,30 @@ jobs:
             echo "::error title=Android checks failed::lint=$LINT_OUTCOME; test_compile=$COMPILE_OUTCOME; unit_tests=$TEST_OUTCOME"
             exit 1
           fi
+
+      # TEMPORARY ARC-53 debug: surface compiler/test errors as annotations so the
+      # failing lines are readable from the run page. Removed before merge.
+      - name: TEMP surface compile and test errors as annotations
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          chunked() {
+            local title="$1" file="$2" pattern="$3" max="${4:-30}"
+            [ -f "$file" ] || return 0
+            grep -E "$pattern" "$file" | head -"$max" | tr -d '\r' \
+              | sed 's/::/-/g' | cut -c1-230 > /tmp/lines.txt
+            local total; total="$(wc -l < /tmp/lines.txt)"
+            echo "::error title=${title}-total::${total} matching lines"
+            local i=0 n=0
+            while [ "$i" -lt "$total" ] && [ "$n" -lt 8 ]; do
+              local chunk; chunk="$(sed -n "$((i + 1)),$((i + 3))p" /tmp/lines.txt | paste -sd'|' -)"
+              echo "::error title=${title}-$((n + 1))::${chunk}"
+              i=$((i + 3)); n=$((n + 1))
+            done
+          }
+          chunked "compile" arc-build-evidence/gradle-compile-tests.txt "^e: " 45
+          chunked "test" arc-build-evidence/gradle-test.txt "FAILED|AssertionError|expected:|Caused by|What went wrong|not receive|disappeared|Killed|OutOfMemory" 30
 
       - name: Upload Android reports and Gradle diagnostics
         if: always()
