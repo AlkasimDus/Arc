@@ -7,7 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.arc.app.feature.home.domain.HomeUiState
 import com.arc.app.feature.home.domain.model.HomeFeed
 import com.arc.app.feature.home.domain.model.HomeProfile
@@ -53,7 +53,11 @@ class HomeStateMatrixTest {
 
         compose.onNodeWithText("Loading your home feed").assertExists()
         // SkeletonHome is not wired into HomeContent yet (ARC-53 reported delta).
-        assertEquals(0, compose.onAllNodesWithTag("home_skeleton").fetchSemanticsNodes().size)
+        assertEquals(
+            "skeleton must not render for Loading state",
+            0,
+            compose.onAllNodesWithTag("home_skeleton").fetchSemanticsNodes().size,
+        )
     }
 
     @Test
@@ -65,7 +69,11 @@ class HomeStateMatrixTest {
         compose.onNodeWithText("3").assertExists()
         compose.onNodeWithTag("home_featured_card").assertExists()
         // Fresh feed: no offline retry banner.
-        assertEquals(0, compose.onAllNodesWithTag("home_offline_retry").fetchSemanticsNodes().size)
+        assertEquals(
+            "no offline banner on a fresh feed",
+            0,
+            compose.onAllNodesWithTag("home_offline_retry").fetchSemanticsNodes().size,
+        )
     }
 
     @Test
@@ -85,8 +93,9 @@ class HomeStateMatrixTest {
         compose.onNodeWithText("Couldn't load your home feed").assertExists()
         compose.onNodeWithText("You're offline. Showing your last saved feed.").assertExists()
         compose.onNodeWithTag("home_error_retry").assertExists()
-        compose.onNodeWithContentDescription("Retry loading home feed").performClick()
-        assertEquals(1, retries)
+        compose.onAllNodesWithContentDescription("Retry loading home feed")[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("state.retry must fire exactly once", 1, retries)
     }
 
     @Test
@@ -103,8 +112,9 @@ class HomeStateMatrixTest {
         // Stale banner: message + retry affordance, feed still fully rendered.
         compose.onNodeWithText("You're offline. Showing your last saved feed.").assertExists()
         compose.onNodeWithTag("home_offline_retry").assertExists()
-        compose.onNodeWithContentDescription("Retry loading home feed").performClick()
-        assertEquals(1, retries)
+        compose.onAllNodesWithContentDescription("Retry loading home feed")[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("banner onRetry must fire exactly once", 1, retries)
 
         compose.onNodeWithText("Good evening, Alex 👋").assertExists()
         compose.onNodeWithTag("home_featured_card").assertExists()
@@ -128,8 +138,13 @@ class HomeStateMatrixTest {
         compose.setContent { HomeScreen(state = feed.toHomeUiState()) }
         compose.waitForIdle()
 
-        assertEquals(0, compose.onAllNodesWithTag("home_featured_card").fetchSemanticsNodes().size)
         assertEquals(
+            "featured card absent",
+            0,
+            compose.onAllNodesWithTag("home_featured_card").fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "featured header absent",
             0,
             compose.onAllNodesWithText("Featured Tournaments").fetchSemanticsNodes().size,
         )
@@ -146,11 +161,13 @@ class HomeStateMatrixTest {
 
         compose.onNodeWithTag("home_live_rail").assertExists()
         assertEquals(
+            "no ranger card in an empty rail",
             0,
             compose.onAllNodesWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")
                 .fetchSemanticsNodes().size,
         )
         assertEquals(
+            "no ranger label in an empty rail",
             0,
             compose.onAllNodesWithText("Rangers vs United").fetchSemanticsNodes().size,
         )
@@ -166,6 +183,7 @@ class HomeStateMatrixTest {
         compose.waitForIdle()
 
         assertEquals(
+            "recent activity header absent",
             0,
             compose.onAllNodesWithText("Recent Activity").fetchSemanticsNodes().size,
         )

@@ -30,7 +30,11 @@ import java.io.FileOutputStream
 /**
  * ARC-53 §1 — Compose parity at 412x915 against the approved HOMEPAGE-SPEC v1 render
  * (ARC-50 target PNG): structure, exact text inventory, and top-to-bottom order with
- * zero tolerance; spacing within +/-2dp (px == dp at the mdpi test qualifier).
+ * zero tolerance; spacing within +/-2dp.
+ *
+ * Geometry asserts are density-aware: the notification bell is exactly 48dp tall, so
+ * `bell.height / 48` yields the runtime density and all expected pixel values are
+ * derived from it (px == dp only at mdpi).
  *
  * Owner-approved contrast exceptions, logged as accepted — NOT failures:
  *  - EX-1: white-on-orange hero CTA ("Register Now ->").
@@ -50,8 +54,18 @@ class HomeParityTest {
     private fun cdCount(cd: String) =
         compose.onAllNodesWithContentDescription(cd).fetchSemanticsNodes().size
 
+    private fun assertTextCount(expected: Int, text: String) =
+        assertEquals("text count for <$text>", expected, textCount(text))
+
+    private fun assertCdCount(expected: Int, cd: String) =
+        assertEquals("content-description count for <$cd>", expected, cdCount(cd))
+
     private fun boundsOf(node: SemanticsNodeInteraction) =
         node.fetchSemanticsNode().boundsInRoot
+
+    /** Runtime density derived from the top bar bell (fixed at 48dp in HomeTopBar). */
+    private fun density(): Float =
+        boundsOf(compose.onNodeWithTag("home_notifications")).height / 48f
 
     @Test
     fun `top to bottom section order is exact`() {
@@ -70,14 +84,14 @@ class HomeParityTest {
             "live rail" to compose.onNodeWithTag("home_live_rail"),
             "quick actions header" to compose.onNodeWithText("Quick Actions"),
             "quick action tile" to compose.onNodeWithTag("home_action_friendlies"),
-            // The bottom bar is a fixed overlay (pinned at 915-80dp), not part of
-            // the scroll flow — its geometry is asserted in the spacing test.
+            // The bottom bar is a fixed overlay (pinned at viewport bottom), not part
+            // of the scroll flow — its geometry is asserted in the spacing test.
         )
         val tops = order.map { (label, node) -> label to boundsOf(node).top }
         for (i in 1 until tops.size) {
             assertTrue(
                 "${tops[i].first} must render below ${tops[i - 1].first} " +
-                    "(zero-tolerance order; got ${tops[i].second} <= ${tops[i - 1].second})",
+                    "(zero-tolerance order; full chain=$tops)",
                 tops[i].second > tops[i - 1].second,
             )
         }
@@ -89,49 +103,49 @@ class HomeParityTest {
         compose.waitForIdle()
 
         // Top bar + greeting + search (ARC-49 HOMEPAGE-SPEC v1).
-        assertEquals(1, textCount("Good evening, Alex 👋"))
-        assertEquals(1, textCount("Your ultimate eFootball companion"))
-        assertEquals(1, textCount("Search tournaments, teams, players,..."))
+        assertTextCount(1, "Good evening, Alex 👋")
+        assertTextCount(1, "Your ultimate eFootball companion")
+        assertTextCount(1, "Search tournaments, teams, players,...")
         // Brand "Arc" exactly twice: top bar wordmark + hero script.
-        assertEquals(2, textCount("Arc"))
+        assertTextCount(2, "Arc")
 
         // Hero copy — periods, dollar amount and CTA arrow are zero-tolerance.
-        assertEquals(1, textCount("Summer Cup 2026"))
-        assertEquals(1, textCount("Play . Compete . Enjoy"))
-        assertEquals(1, textCount("Prize Pool: $5,000"))
-        assertEquals(1, textCount("Register Now →"))
+        assertTextCount(1, "Summer Cup 2026")
+        assertTextCount(1, "Play . Compete . Enjoy")
+        assertTextCount(1, "Prize Pool: $5,000")
+        assertTextCount(1, "Register Now →")
 
         // Category chips: All tile + the three pills composed in the initial viewport.
         // Teams/Rankings/Favorites sit past the 412dp edge and are asserted in
         // `category chips order All tile then five pills in spec order`.
-        assertEquals(1, textCount("All"))
-        assertEquals(3, textCount("Tournaments")) // pill + quick tile + bottom tab
-        assertEquals(3, textCount("Friendlies"))  // pill + quick tile + bottom tab
+        assertTextCount(1, "All")
+        assertTextCount(3, "Tournaments") // pill + quick tile + bottom tab
+        assertTextCount(3, "Friendlies")  // pill + quick tile + bottom tab
 
         // Featured section: header, See All, SEF card fields.
-        assertEquals(1, textCount("Featured Tournaments"))
-        assertEquals(2, textCount("See All →")) // featured + live headers, none elsewhere
-        assertEquals(1, textCount("SEF eFootball Championship 2026"))
-        assertEquals(1, textCount("Dec 20 - 31, 2026"))
-        assertEquals(1, textCount("128 Teams"))
-        assertEquals(1, textCount("Registration Open ."))
-        assertEquals(1, textCount("$5,000 Prize Pool"))
+        assertTextCount(1, "Featured Tournaments")
+        assertTextCount(2, "See All →") // featured + live headers, none elsewhere
+        assertTextCount(1, "SEF eFootball Championship 2026")
+        assertTextCount(1, "Dec 20 - 31, 2026")
+        assertTextCount(1, "128 Teams")
+        assertTextCount(1, "Registration Open .")
+        assertTextCount(1, "$5,000 Prize Pool")
 
         // Live section header + LIVE badge on header and the two composed cards.
-        // The third card lives past the rail viewport; §rail test scrolls it in.
-        assertEquals(1, textCount("Live Now"))
-        assertEquals(3, textCount("LIVE"))
+        // The third card lives past the rail viewport; the rail test scrolls it in.
+        assertTextCount(1, "Live Now")
+        assertTextCount(3, "LIVE")
 
         // Quick actions: labels are shared with chips/tabs — exact counts pin them down.
-        assertEquals(1, textCount("Quick Actions"))
-        assertEquals(2, textCount("Chat")) // quick tile + bottom tab (tab cd is "Chat, 3 unread")
-        assertEquals(2, textCount("Me"))
-        assertEquals(1, textCount("Home")) // bottom tab only
+        assertTextCount(1, "Quick Actions")
+        assertTextCount(2, "Chat") // quick tile + bottom tab (tab cd is "Chat, 3 unread")
+        assertTextCount(2, "Me")
+        assertTextCount(1, "Home") // bottom tab only
 
         // Chat unread badge renders exactly one "3".
-        assertEquals(1, textCount("3"))
-        assertEquals(1, cdCount("Chat, 3 unread"))
-        assertEquals(1, cdCount("Notifications, 3 unread"))
+        assertTextCount(1, "3")
+        assertCdCount(1, "Chat, 3 unread")
+        assertCdCount(1, "Notifications, 3 unread")
     }
 
     @Test
@@ -139,44 +153,43 @@ class HomeParityTest {
         compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
         compose.waitForIdle()
 
+        val d = density() // px per dp
+        val tol = 2f * d
+
         val greeting = boundsOf(compose.onNodeWithText("Good evening, Alex 👋"))
         val subtitle = boundsOf(compose.onNodeWithText("Your ultimate eFootball companion"))
         val search = boundsOf(compose.onNodeWithTag("home_search"))
         val hero = boundsOf(compose.onNodeWithTag("home_hero_carousel"))
         val chips = boundsOf(compose.onNodeWithTag("home_categories"))
-        val featuredSeeAll = compose
+        val seeAlls = compose
             .onAllNodesWithContentDescription("See All")
             .fetchSemanticsNodes()
-            .minBy { it.boundsInRoot.top }
-            .boundsInRoot
+            .sortedBy { it.boundsInRoot.top }
+        val featuredSeeAll = seeAlls.first().boundsInRoot
         val featuredCard = boundsOf(compose.onNodeWithTag("home_featured_card"))
-        val liveSeeAll = compose
-            .onAllNodesWithContentDescription("See All")
-            .fetchSemanticsNodes()
-            .maxBy { it.boundsInRoot.top }
-            .boundsInRoot
+        val liveSeeAll = seeAlls.last().boundsInRoot
         val liveRail = boundsOf(compose.onNodeWithTag("home_live_rail"))
         val quickHeader = boundsOf(compose.onNodeWithText("Quick Actions"))
         val homeTab = boundsOf(compose.onNodeWithTag("home_tab_home"))
 
         // Content gutter: 16dp horizontal everywhere.
-        assertEquals(16f, greeting.left, 2f)
-        assertEquals(16f, subtitle.left, 2f)
-        assertEquals(16f, search.left, 2f)
+        assertEquals("greeting.left (density=$d)", 16f * d, greeting.left, tol)
+        assertEquals("subtitle.left (density=$d)", 16f * d, subtitle.left, tol)
+        assertEquals("search.left (density=$d)", 16f * d, search.left, tol)
 
         // SectionGap 24dp between every stacked block (zero-tolerance order, +/-2dp).
-        assertEquals(24f, search.top - subtitle.bottom, 2f)
-        assertEquals(24f, hero.top - search.bottom, 2f)
-        assertEquals(24f, chips.top - hero.bottom, 2f)
-        assertEquals(24f, featuredSeeAll.top - chips.bottom, 2f)
-        assertEquals(24f, featuredCard.top - featuredSeeAll.bottom, 2f)
-        assertEquals(24f, liveSeeAll.top - featuredCard.bottom, 2f)
-        assertEquals(24f, liveRail.top - liveSeeAll.bottom, 2f)
-        assertEquals(24f, quickHeader.top - liveRail.bottom, 2f)
+        assertEquals("search.top - subtitle.bottom", 24f * d, search.top - subtitle.bottom, tol)
+        assertEquals("hero.top - search.bottom", 24f * d, hero.top - search.bottom, tol)
+        assertEquals("chips.top - hero.bottom", 24f * d, chips.top - hero.bottom, tol)
+        assertEquals("featuredSeeAll.top - chips.bottom", 24f * d, featuredSeeAll.top - chips.bottom, tol)
+        assertEquals("featuredCard.top - featuredSeeAll.bottom", 24f * d, featuredCard.top - featuredSeeAll.bottom, tol)
+        assertEquals("liveSeeAll.top - featuredCard.bottom", 24f * d, liveSeeAll.top - featuredCard.bottom, tol)
+        assertEquals("liveRail.top - liveSeeAll.bottom", 24f * d, liveRail.top - liveSeeAll.bottom, tol)
+        assertEquals("quickHeader.top - liveRail.bottom", 24f * d, quickHeader.top - liveRail.bottom, tol)
 
         // Fixed bottom bar: Home tab is 80dp tall and pinned to the viewport bottom.
-        assertEquals(80f, homeTab.height, 2f)
-        assertEquals(915f - 80f, homeTab.top, 2f)
+        assertEquals("home tab height", 80f * d, homeTab.height, tol)
+        assertEquals("home tab top", (915f - 80f) * d, homeTab.top, tol)
     }
 
     @Test
@@ -185,15 +198,15 @@ class HomeParityTest {
         compose.waitForIdle()
 
         // Dot labels share the hero title: "Hero slide N: <hero title>".
-        assertEquals(1, cdCount("Hero slide 1: Summer Cup 2026"))
+        assertCdCount(1, "Hero slide 1: Summer Cup 2026")
         compose.onNodeWithContentDescription("Hero slide 1: Summer Cup 2026").assertIsSelected()
-        assertEquals(1, cdCount("Hero slide 2: Summer Cup 2026"))
+        assertCdCount(1, "Hero slide 2: Summer Cup 2026")
         compose.onNodeWithContentDescription("Hero slide 2: Summer Cup 2026").assertIsNotSelected()
-        assertEquals(1, cdCount("Hero slide 3: Summer Cup 2026"))
+        assertCdCount(1, "Hero slide 3: Summer Cup 2026")
         compose.onNodeWithContentDescription("Hero slide 3: Summer Cup 2026").assertIsNotSelected()
 
         // EX-1 (accepted): white-on-orange CTA renders with its full TalkBack label.
-        assertEquals(1, cdCount("Register Now for Summer Cup 2026"))
+        assertCdCount(1, "Register Now for Summer Cup 2026")
         compose.onNodeWithTag("home_hero_cta").assertExists()
         compose.onNodeWithText("Register Now →").assertExists()
     }
@@ -208,11 +221,17 @@ class HomeParityTest {
         val all = boundsOf(compose.onNodeWithTag("home_category_all"))
         val tournaments = boundsOf(compose.onNodeWithContentDescription("Tournaments category"))
         val friendlies = boundsOf(compose.onNodeWithContentDescription("Friendlies category"))
-        assertTrue("All tile must lead the row", all.left < tournaments.left)
-        assertTrue("Tournaments pill must precede Friendlies", tournaments.left < friendlies.left)
-        assertEquals(1, cdCount("All categories"))
-        assertEquals(1, cdCount("Tournaments category"))
-        assertEquals(1, cdCount("Friendlies category"))
+        assertTrue(
+            "All tile must lead the row (all=$all tournaments=$tournaments)",
+            all.left < tournaments.left,
+        )
+        assertTrue(
+            "Tournaments pill must precede Friendlies (tournaments=$tournaments friendlies=$friendlies)",
+            tournaments.left < friendlies.left,
+        )
+        assertCdCount(1, "All categories")
+        assertCdCount(1, "Tournaments category")
+        assertCdCount(1, "Friendlies category")
 
         // Scroll each remaining pill to the row start and pin index -> label.
         val row = compose.onNodeWithTag("home_categories")
@@ -229,28 +248,35 @@ class HomeParityTest {
         compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
         compose.waitForIdle()
 
+        val d = density()
         val card1 = boundsOf(
             compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'"),
         )
         val card2 = boundsOf(
             compose.onNodeWithContentDescription("Ninja vs Shroud, 2 - 1, Live . 68'"),
         )
-        assertTrue("card 1 must precede card 2", card1.left < card2.left)
-        assertTrue("rail content must exceed the 412dp viewport (no wrap)", card2.right > 412f)
-        assertEquals(1, textCount("Rangers vs United"))
-        assertEquals(1, textCount("1 - 0"))
-        assertEquals(1, textCount("Live . 32'"))
-        assertEquals(1, textCount("Ninja vs Shroud"))
-        assertEquals(1, textCount("2 - 1"))
+        assertTrue(
+            "card 1 must precede card 2 (card1=$card1 card2=$card2)",
+            card1.left < card2.left,
+        )
+        assertTrue(
+            "rail content must exceed the viewport (card1=$card1 card2=$card2)",
+            card2.right > 412f * d,
+        )
+        assertTextCount(1, "Rangers vs United")
+        assertTextCount(1, "1 - 0")
+        assertTextCount(1, "Live . 32'")
+        assertTextCount(1, "Ninja vs Shroud")
+        assertTextCount(1, "2 - 1")
 
         // Third card is offscreen at rest — scroll it in (clips at the edge per spec).
         compose.onNodeWithTag("home_live_rail").performScrollToIndex(2)
         compose.onNodeWithContentDescription("TenZ vs s1mple, 0 - 0, Live . 12'").assertExists()
-        assertEquals(1, textCount("TenZ vs s1mple"))
-        assertEquals(1, textCount("0 - 0"))
-        assertEquals(1, textCount("Live . 12'"))
+        assertTextCount(1, "TenZ vs s1mple")
+        assertTextCount(1, "0 - 0")
+        assertTextCount(1, "Live . 12'")
         // All three LIVE tags now composed: header pill + three isLive cards (EX-2 accepted).
-        assertEquals(4, textCount("LIVE"))
+        assertTextCount(4, "LIVE")
     }
 
     @Test
@@ -269,14 +295,23 @@ class HomeParityTest {
             .map { compose.onNodeWithTag("home_tab_$it") }
         val lefts = tabs.map { boundsOf(it).left }
         for (i in 1 until lefts.size) {
-            assertTrue("tab $i must sit right of tab ${i - 1}", lefts[i] > lefts[i - 1])
+            assertTrue(
+                "tab $i must sit right of tab ${i - 1} (lefts=$lefts)",
+                lefts[i] > lefts[i - 1],
+            )
         }
 
         // EX-2 (accepted): white-on-red badge renders inside the Chat tab.
         val badge = boundsOf(compose.onNodeWithText("3"))
         val chatTab = boundsOf(compose.onNodeWithTag("home_tab_chat"))
-        assertTrue(badge.left >= chatTab.left && badge.right <= chatTab.right)
-        assertTrue(badge.top >= chatTab.top && badge.bottom <= chatTab.bottom)
+        assertTrue(
+            "badge must sit inside the chat tab (badge=$badge chatTab=$chatTab)",
+            badge.left >= chatTab.left && badge.right <= chatTab.right,
+        )
+        assertTrue(
+            "badge must sit inside the chat tab (badge=$badge chatTab=$chatTab)",
+            badge.top >= chatTab.top && badge.bottom <= chatTab.bottom,
+        )
     }
 
     @Test
@@ -284,9 +319,19 @@ class HomeParityTest {
         compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
         compose.waitForIdle()
 
+        val d = density()
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
-        assertEquals("render width must be exactly 412px at mdpi", 412, bitmap.width)
-        assertEquals("render height must be exactly 915px at mdpi", 915, bitmap.height)
+        val expectedW = Math.round(412f * d)
+        val expectedH = Math.round(915f * d)
+        assertEquals("capture width at density=$d", expectedW, bitmap.width)
+        assertEquals("capture height at density=$d", expectedH, bitmap.height)
+
+        // Deliverable PNG is exactly 412x915 — scale only when density != mdpi.
+        val png = if (bitmap.width == 412 && bitmap.height == 915) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, 412, 915, true)
+        }
 
         val out = resolveScreenshotFile()
         assertTrue(
@@ -295,7 +340,10 @@ class HomeParityTest {
         )
         out.parentFile?.mkdirs()
         FileOutputStream(out).use { stream ->
-            assertTrue("PNG compression failed", bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            assertTrue(
+                "PNG compression failed",
+                png.compress(Bitmap.CompressFormat.PNG, 100, stream),
+            )
         }
         assertTrue("written PNG must be non-empty", out.isFile && out.length() > 0)
     }

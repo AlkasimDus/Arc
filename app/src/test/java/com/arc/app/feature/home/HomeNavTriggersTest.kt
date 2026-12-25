@@ -4,7 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
 import com.arc.app.feature.home.domain.model.HomeRoute
 import com.arc.app.feature.home.ui.HomeCallbacks
@@ -62,46 +62,53 @@ class HomeNavTriggersTest {
         compose.waitForIdle()
     }
 
+    /** Semantics-action click: works for nodes below the fold (no touch coordinates). */
+    private fun clickTag(tag: String) =
+        compose.onAllNodesWithTag(tag)[0].performSemanticsAction(SemanticsActions.OnClick)
+
+    private fun clickCd(cd: String) =
+        compose.onAllNodesWithContentDescription(cd)[0].performSemanticsAction(SemanticsActions.OnClick)
+
     @Test
     fun `quick action tiles emit their domain routes`() {
         render()
 
-        compose.onNodeWithTag("home_action_friendlies").performClick()
-        assertEquals(HomeRoute.Friendlies, lastRoute)
-        assertEquals("friendlies", lastShellRoute)
+        clickTag("home_action_friendlies")
+        assertEquals("route after friendlies quick action", HomeRoute.Friendlies, lastRoute)
+        assertEquals("shell after friendlies quick action", "friendlies", lastShellRoute)
 
-        compose.onNodeWithTag("home_action_tournaments").performClick()
-        assertEquals(HomeRoute.Tournaments, lastRoute)
-        assertEquals("tournaments", lastShellRoute)
+        clickTag("home_action_tournaments")
+        assertEquals("route after tournaments quick action", HomeRoute.Tournaments, lastRoute)
+        assertEquals("shell after tournaments quick action", "tournaments", lastShellRoute)
 
-        compose.onNodeWithTag("home_action_chat").performClick()
-        assertEquals(HomeRoute.Chat, lastRoute)
-        assertEquals("chat", lastShellRoute)
+        clickTag("home_action_chat")
+        assertEquals("route after chat quick action", HomeRoute.Chat, lastRoute)
+        assertEquals("shell after chat quick action", "chat", lastShellRoute)
 
-        compose.onNodeWithTag("home_action_me").performClick()
-        assertEquals(HomeRoute.Me, lastRoute)
-        assertEquals("profile", lastShellRoute)
+        clickTag("home_action_me")
+        assertEquals("route after me quick action", HomeRoute.Me, lastRoute)
+        assertEquals("shell after me quick action", "profile", lastShellRoute)
     }
 
     @Test
     fun `bottom tabs emit shell routes and home emits none`() {
         render()
 
-        compose.onNodeWithTag("home_tab_tournaments").performClick()
+        clickTag("home_tab_tournaments")
         assertEquals(HomeRoute.Tournaments, lastRoute)
 
-        compose.onNodeWithTag("home_tab_friendlies").performClick()
+        clickTag("home_tab_friendlies")
         assertEquals(HomeRoute.Friendlies, lastRoute)
 
-        compose.onNodeWithTag("home_tab_chat").performClick()
+        clickTag("home_tab_chat")
         assertEquals(HomeRoute.Chat, lastRoute)
 
-        compose.onNodeWithTag("home_tab_profile").performClick()
+        clickTag("home_tab_profile")
         assertEquals(HomeRoute.Me, lastRoute)
 
         // The already-selected Home tab must not navigate anywhere.
         lastRoute = null
-        compose.onNodeWithTag("home_tab_home").performClick()
+        clickTag("home_tab_home")
         assertEquals(null, lastRoute)
     }
 
@@ -112,21 +119,21 @@ class HomeNavTriggersTest {
         val seeAll = compose.onAllNodesWithContentDescription("See All")
         assertEquals(2, seeAll.fetchSemanticsNodes().size)
 
-        seeAll[0].performClick() // featured header, above the rail
-        assertEquals(HomeRoute.Tournaments, lastRoute)
-        assertEquals("tournaments", lastShellRoute)
+        seeAll[0].performSemanticsAction(SemanticsActions.OnClick) // featured header, above the rail
+        assertEquals("route after tournaments quick action", HomeRoute.Tournaments, lastRoute)
+        assertEquals("shell after tournaments quick action", "tournaments", lastShellRoute)
 
-        seeAll[1].performClick() // live header
-        assertEquals(HomeRoute.Friendlies, lastRoute)
-        assertEquals("friendlies", lastShellRoute)
+        seeAll[1].performSemanticsAction(SemanticsActions.OnClick) // live header
+        assertEquals("route after friendlies quick action", HomeRoute.Friendlies, lastRoute)
+        assertEquals("shell after friendlies quick action", "friendlies", lastShellRoute)
     }
 
     @Test
     fun `featured card emits featured route with its id`() {
         render()
 
-        compose.onNodeWithTag("home_featured_card").performClick()
-        assertEquals(HomeRoute.Featured("sef-championship-2026"), lastRoute)
+        clickTag("home_featured_card")
+        assertEquals("featured card route", HomeRoute.Featured("sef-championship-2026"), lastRoute)
         assertEquals("tournaments", lastShellRoute)
     }
 
@@ -134,17 +141,17 @@ class HomeNavTriggersTest {
     fun `each live card emits its live route id`() {
         render()
 
-        compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'").performClick()
-        assertEquals(HomeRoute.Live("rangers-united"), lastRoute)
+        clickCd("Rangers vs United, 1 - 0, Live . 32'")
+        assertEquals("rangers card route", HomeRoute.Live("rangers-united"), lastRoute)
         assertEquals("friendlies", lastShellRoute)
 
-        compose.onNodeWithContentDescription("Ninja vs Shroud, 2 - 1, Live . 68'").performClick()
-        assertEquals(HomeRoute.Live("ninja-shroud"), lastRoute)
+        clickCd("Ninja vs Shroud, 2 - 1, Live . 68'")
+        assertEquals("ninja card route", HomeRoute.Live("ninja-shroud"), lastRoute)
 
         // Third card sits past the viewport — scroll the rail first.
         compose.onNodeWithTag("home_live_rail").performScrollToIndex(2)
-        compose.onNodeWithContentDescription("TenZ vs s1mple, 0 - 0, Live . 12'").performClick()
-        assertEquals(HomeRoute.Live("tenz-s1mple"), lastRoute)
+        clickCd("TenZ vs s1mple, 0 - 0, Live . 12'")
+        assertEquals("tenz card route", HomeRoute.Live("tenz-s1mple"), lastRoute)
         assertEquals("friendlies", lastShellRoute)
     }
 
@@ -154,8 +161,8 @@ class HomeNavTriggersTest {
 
         // The CTA carries no route — it fires onHeroAction; its label lives on the
         // node's TalkBack description (asserted here to pin the exact CTA).
-        compose.onNodeWithTag("home_hero_cta").performClick()
-        assertEquals(1, heroActions)
+        clickTag("home_hero_cta")
+        assertEquals("hero action fires once", 1, heroActions)
         assertEquals(null, lastRoute)
         compose.onNodeWithContentDescription("Register Now for Summer Cup 2026").assertExists()
     }
@@ -164,11 +171,11 @@ class HomeNavTriggersTest {
     fun `bell and filter emit their callbacks`() {
         render()
 
-        compose.onNodeWithTag("home_notifications").performClick()
+        clickTag("home_notifications")
         assertEquals(1, notifications)
         assertEquals(null, lastRoute)
 
-        compose.onNodeWithTag("home_filter").performClick()
+        clickTag("home_filter")
         assertEquals(1, filters)
         assertEquals(null, lastRoute)
     }

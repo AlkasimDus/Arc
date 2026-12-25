@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import com.arc.app.feature.home.domain.HomeUiState
 import com.arc.app.feature.home.ui.HomePreviewSeed
@@ -60,41 +61,62 @@ class HomeA11yTest {
         )
     }
 
+    /** px per dp derived from the fixed 915dp test window height. */
+    private fun density(): Float =
+        compose.onRoot().fetchSemanticsNode().boundsInRoot.height / 915f
+
     @Test
     fun `interactive targets meet the 48dp minimum`() {
         compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
         compose.waitForIdle()
 
+        val d = density()
+        val min = 48f * d
+
         // Top bar: notification bell and filter button are exact 48x48 targets.
         val bell = boundsOf(compose.onNodeWithTag("home_notifications"))
-        assertEquals(48f, bell.width, 1f)
-        assertEquals(48f, bell.height, 1f)
+        assertEquals("bell width", 48f * d, bell.width, 1f)
+        assertEquals("bell height", 48f * d, bell.height, 1f)
         val filter = boundsOf(compose.onNodeWithTag("home_filter"))
-        assertEquals(48f, filter.width, 1f)
-        assertEquals(48f, filter.height, 1f)
+        assertEquals("filter width", 48f * d, filter.width, 1f)
+        assertEquals("filter height", 48f * d, filter.height, 1f)
 
         // Search field, hero CTA and both See All links.
-        assertTrue(boundsOf(compose.onNodeWithTag("home_search")).height >= 48f)
-        assertTrue(boundsOf(compose.onNodeWithTag("home_hero_cta")).height >= 48f)
+        assertTrue(
+            "search >=48dp (was ${boundsOf(compose.onNodeWithTag("home_search")).height}px)",
+            boundsOf(compose.onNodeWithTag("home_search")).height >= min,
+        )
+        assertTrue(
+            "hero CTA >=48dp (was ${boundsOf(compose.onNodeWithTag("home_hero_cta")).height}px)",
+            boundsOf(compose.onNodeWithTag("home_hero_cta")).height >= min,
+        )
         val seeAll = compose.onAllNodesWithContentDescription("See All")
+        assertEquals("two See All links", 2, seeAll.fetchSemanticsNodes().size)
         seeAll.fetchSemanticsNodes().forEach { node ->
-            assertTrue("See All must be >=48dp tall", node.boundsInRoot.height >= 48f)
-            assertTrue("See All must be >=48dp wide", node.boundsInRoot.width >= 48f)
+            assertTrue(
+                "See All must be >=48dp tall (was ${node.boundsInRoot.height}px)",
+                node.boundsInRoot.height >= min,
+            )
+            assertTrue(
+                "See All must be >=48dp wide (was ${node.boundsInRoot.width}px)",
+                node.boundsInRoot.width >= min,
+            )
         }
 
         // Category tile (exact 88x88) and pills (TouchTarget height).
         val allTile = boundsOf(compose.onNodeWithTag("home_category_all"))
-        assertEquals(88f, allTile.width, 1f)
-        assertEquals(88f, allTile.height, 1f)
-        assertTrue(boundsOf(compose.onNodeWithContentDescription("Tournaments category")).height >= 48f)
+        assertEquals("all tile width", 88f * d, allTile.width, 1f)
+        assertEquals("all tile height", 88f * d, allTile.height, 1f)
+        val pill = boundsOf(compose.onNodeWithContentDescription("Tournaments category"))
+        assertTrue("pill >=48dp (was ${pill.height}px)", pill.height >= min)
 
         // Quick-action tile (72dp row) and bottom-bar tab.
         val quick = boundsOf(compose.onNodeWithTag("home_action_friendlies"))
-        assertEquals(72f, quick.height, 1f)
-        assertTrue(quick.width >= 48f)
+        assertEquals("quick tile height", 72f * d, quick.height, 1f)
+        assertTrue("quick tile width >=48dp (was ${quick.width}px)", quick.width >= min)
         val homeTab = boundsOf(compose.onNodeWithTag("home_tab_home"))
-        assertTrue(homeTab.height >= 48f)
-        assertTrue(homeTab.width >= 48f)
+        assertTrue("home tab height >=48dp (was ${homeTab.height}px)", homeTab.height >= min)
+        assertTrue("home tab width >=48dp (was ${homeTab.width}px)", homeTab.width >= min)
     }
 
     @Test
@@ -154,9 +176,13 @@ class HomeA11yTest {
             roleOf(compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")),
         )
 
-        // Quick-action tiles: label description, no Role yet.
+        // Quick-action tiles: label description on the tag node (the bottom tab
+        // shares the exact "Friendlies" description, so query via the tag), no Role yet.
         val quick = compose.onNodeWithTag("home_action_friendlies")
-        compose.onNodeWithContentDescription("Friendlies").assertExists()
+        assertEquals(
+            listOf("Friendlies"),
+            quick.fetchSemanticsNode().config[SemanticsProperties.ContentDescription],
+        )
         assertNull("delta: quick tile Role not set yet (ARC-53 report)", roleOf(quick))
 
         // Filter button: label description, no Role yet.
@@ -196,7 +222,10 @@ class HomeA11yTest {
         compose.waitForIdle()
         val errorRetry = compose.onNodeWithTag("home_error_retry")
         assertRole(errorRetry, Role.Button)
-        assertTrue(boundsOf(errorRetry).height >= 48f)
+        assertTrue(
+            "error retry >=48dp (was ${boundsOf(errorRetry).height}px)",
+            boundsOf(errorRetry).height >= 48f * density(),
+        )
 
         // Offline stale banner retry (fresh rule state via re-setContent is not
         // allowed, so the stale case runs in its own test below).
@@ -210,7 +239,10 @@ class HomeA11yTest {
 
         val offlineRetry = compose.onNodeWithTag("home_offline_retry")
         assertRole(offlineRetry, Role.Button)
-        assertTrue(boundsOf(offlineRetry).height >= 48f)
+        assertTrue(
+            "offline retry >=48dp (was ${boundsOf(offlineRetry).height}px)",
+            boundsOf(offlineRetry).height >= 48f * density(),
+        )
         compose.onNodeWithContentDescription("Retry loading home feed").assertExists()
 
         // EX-2 (accepted): white-on-red LIVE pill and Chat badge render on the feed.
