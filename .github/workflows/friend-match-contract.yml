@@ -223,7 +223,7 @@ jobs:
               for j in range(0, len(b64), 1800):
                   idxj = j // 1800 + 1
                   print(f"::error title=DIAGDEC005COUNT {name} {idxj}::{len(b64[j:j+1800])}")
-                  print(f"::error title=DIAGDEC005 {name} {idx}::{b64[j:j+3900]}")
+                  print(f"::error title=DIAGDEC005 {name} {idx}::{b64[j:j+1800]}")
                   idx += 1
           PYDIAG
 
