@@ -213,69 +213,29 @@ jobs:
             exit 1
           fi
 
-      # TEMPORARY ARC-53 debug: surface compiler/test failures as annotations so the
-      # failing lines are readable from the run page. Removed before merge.
+      # TEMPORARY ARC-53 debug: surface the first lines of the Gradle failure logs.
+      # GitHub caps annotations per step, so only the head of each log is emitted.
       - name: TEMP surface compile and test errors as annotations
         if: always()
         shell: bash
         run: |
           set +e
           set -uo pipefail
-          chunked() {
-            local title="$1" file="$2" max="${3:-30}"
-            [ -s "$file" ] || { echo "::error title=${title}-total::0 matching lines"; return 0; }
-            head -"$max" "$file" | tr -d '\r' | sed 's/::/-/g' | cut -c1-230 > /tmp/lines.txt || true
-            local total; total="$(wc -l < /tmp/lines.txt)"
-            echo "::error title=${title}-total::${total} matching lines"
-            local i=0 n=0
-            while [ "$i" -lt "$total" ] && [ "$n" -lt 8 ]; do
-              local chunk; chunk="$(sed -n "$((i + 1)),$((i + 3))p" /tmp/lines.txt | paste -sd'|' -)"
-              echo "::error title=${title}-$((n + 1))::${chunk}"
-              i=$((i + 3)); n=$((n + 1))
+          firstlines() {
+            local title="$1" file="$2" max="${3:-9}"
+            [ -s "$file" ] || { echo "::error title=${title}-0::missing or empty $file"; return 0; }
+            tr -d '\r' < "$file" | sed 's/::/-/g' | cut -c1-380 > /tmp/lines.txt || true
+            local i=1 n=0 line
+            while [ "$n" -lt "$max" ]; do
+              line="$(sed -n "${i}p" /tmp/lines.txt)"
+              [ -n "$line" ] || break
+              echo "::error title=${title}-$((n + 1))::${line}"
+              i=$((i + 1)); n=$((n + 1))
             done
             return 0
           }
-          grep -E "^e: " arc-build-evidence/gradle-compile-tests.txt > /tmp/compile-errors.txt || true
-          python3 - <<'PY' > /tmp/test-failures.txt || true
-          import glob, xml.etree.ElementTree as ET
-          paths = (glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')
-                   + glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
-          for path in paths:
-              try:
-                  root = ET.parse(path).getroot()
-              except Exception:
-                  continue
-              for case in root.iter('testcase'):
-                  for fail in list(case.findall('failure')) + list(case.findall('error')):
-                      msg = (fail.get('message') or fail.text or '').strip().replace('\n', ' ')
-                      print(f"{root.get('name','?').split('.')[-1]}#{case.get('name','?')} :: {msg[:160]}")
-          PY
-          tail -c 1600 arc-build-evidence/gradle-lint.txt > /tmp/lint-tail.txt 2>/dev/null || true
-          tail -c 1600 arc-build-evidence/gradle-test.txt > /tmp/test-tail.txt 2>/dev/null || true
-          ls -la arc-build-evidence/ > /tmp/evidence-ls.txt 2>&1 || true
-          chunked "compile" /tmp/compile-errors.txt 30
-          chunked "test" /tmp/test-failures.txt 30
-          chunked "lint-tail" /tmp/lint-tail.txt 60
-          chunked "test-tail" /tmp/test-tail.txt 60
-          chunked "evidence" /tmp/evidence-ls.txt 60
-
-          # Job summary is readable through the check-run API, unlike the raw logs.
-          {
-            echo '~~~'
-            echo "## evidence dir"
-            ls -la arc-build-evidence/ 2>&1 || true
-            echo "## junit xml"
-            ls -l /var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml 2>&1 | tail -3 || true
-            ls -l app/build/test-results/testDebugUnitTest/*.xml 2>&1 | tail -3 || true
-            echo "## lint tail"
-            tail -c 4000 arc-build-evidence/gradle-lint.txt 2>&1 || true
-            echo "## test tail"
-            tail -c 6000 arc-build-evidence/gradle-test.txt 2>&1 || true
-            echo "## failures"
-            cat /tmp/test-failures.txt 2>&1 || true
-            echo '~~~'
-          } > /tmp/report.md 2>&1 || true
-          tail -c 120000 /tmp/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          firstlines "lint-head" arc-build-evidence/gradle-lint.txt 6
+          firstlines "test-head" arc-build-evidence/gradle-test.txt 3
 
       # TEMPORARY ARC-53 debug: publish the parity screenshot back onto the branch so it
       # can be attached to the PR and the Linear issue. Removed before merge.
