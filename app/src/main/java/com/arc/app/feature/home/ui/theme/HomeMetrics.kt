@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
  * (`scale = 1.0`, hero `300.dp`, compact, full width), so any section
  * composed standalone (previews, component tests) renders exactly as before.
  */
-enum HomeSizeClass { Compact, Medium, Expanded }
+enum class HomeSizeClass { Compact, Medium, Expanded }
 
 data class HomeMetrics(
     val scale: Float,

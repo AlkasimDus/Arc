@@ -212,7 +212,7 @@ private fun HomeContent(
         Column(
             modifier = if (contentMaxWidth != null) {
                 Modifier
-                    .align(Alignment.CenterHorizontally)
+                    .align(Alignment.Center)
                     .widthIn(max = contentMaxWidth)
                     .fillMaxSize()
             } else {
