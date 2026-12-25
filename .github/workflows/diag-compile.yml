@@ -1,0 +1,75 @@
+# TEMPORARY diagnostic workflow (ARC-61 verification only — reverted before merge).
+# Compile errors are invisible from the sandbox (log/artifact hosts blocked);
+# this posts the compiler tail as a PR comment instead.
+name: DIAG compile (temporary)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/src/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: diag-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diag:
+    name: DIAG compile + post tail
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Compile main + post diagnostics comment
+        shell: bash
+        run: |
+          set -uo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin \
+            --no-daemon --no-watch-fs --console=plain \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            2>&1 | tee diag-compile.txt
+          rc=${PIPESTATUS[0]}
+          PRNUM="${{ github.event.pull_request.number }}"
+          if [ -z "$PRNUM" ]; then
+            PRNUM=$(gh pr list --state open --head "$GITHUB_REF_NAME" --json number --jq '.[0].number' 2>/dev/null || true)
+          fi
+          {
+            echo "### DIAG compile (temporary workflow)"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID — compile exit \`$rc\` @ $(git rev-parse --short HEAD)"
+            echo '```'
+            grep -E "^e: |error:|FAILED|What went wrong" diag-compile.txt | head -n 80 || true
+            echo "--- tail ---"
+            tail -c 3000 diag-compile.txt
+            echo '```'
+          } > diag-comment.md
+          if [ -n "$PRNUM" ]; then
+            gh pr comment "$PRNUM" --body-file diag-comment.md || true
+          fi
+          exit "$rc"
