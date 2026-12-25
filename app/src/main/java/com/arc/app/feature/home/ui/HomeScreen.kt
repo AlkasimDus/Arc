@@ -314,18 +314,18 @@ private fun estimateFlooredContentHeight(
         add(48.dp + sectionGap) // search + filter
         if (state.isStale) add(72.dp + sectionGap)
         add(metrics.heroHeight + 28.dp + sectionGap) // hero + pager dots
-        add(max(metrics.vs(88.dp), 48.dp) + sectionGap) // category row
+        add(maxOf(metrics.vs(88.dp), 48.dp) + sectionGap) // category row
         if (state.featured != null) {
-            add(48.dp + itemGap + max(metrics.vs(152.dp), 128.dp) + sectionGap)
+            add(48.dp + itemGap + maxOf(metrics.vs(152.dp), 128.dp) + sectionGap)
         }
         if (state.live.isNotEmpty()) {
-            add(48.dp + itemGap + max(metrics.vs(136.dp), 130.dp) + sectionGap)
+            add(48.dp + itemGap + maxOf(metrics.vs(136.dp), 130.dp) + sectionGap)
         }
         if (state.recentActivity.hasContent()) {
             add(26.dp + itemGap + 100.dp + sectionGap)
         }
         val rows = (state.quickActions.size + 1) / 2
-        add(26.dp + itemGap + rows * max(metrics.vs(72.dp), 48.dp) + itemGap * (rows - 1).coerceAtLeast(0))
+        add(26.dp + itemGap + rows * maxOf(metrics.vs(72.dp), 48.dp) + itemGap * (rows - 1).coerceAtLeast(0))
     }
     return groups.fold(0.dp) { acc, dp -> acc + dp }
 }
