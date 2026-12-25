@@ -2,11 +2,14 @@ package com.arc.app.feature.home
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -58,7 +61,7 @@ class HomeAccessibilityTest {
 
     private fun clickable(tag: String): Boolean =
         compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().any { node ->
-            node.config.contains(SemanticsProperties.OnClick)
+            node.config.contains(SemanticsActions.OnClick)
         }
 
     @Test
@@ -95,14 +98,14 @@ class HomeAccessibilityTest {
         render()
 
         val dot = compose.onNodeWithContentDescription("Hero slide 1: Summer Cup 2026")
-            .fetchSemanticsNode()
+            .getUnclippedBoundsInRoot()
         assertTrue(
-            "hero dot width was ${dot.unclippedBoundsInRoot.width}dp",
-            kotlin.math.abs(dot.unclippedBoundsInRoot.width - 48f) <= 1f,
+            "hero dot width was ${dot.width}",
+            kotlin.math.abs(dot.width.value - 48f) <= 1f,
         )
         assertTrue(
-            "hero dot height was ${dot.unclippedBoundsInRoot.height}dp",
-            kotlin.math.abs(dot.unclippedBoundsInRoot.height - 28f) <= 1f,
+            "hero dot height was ${dot.height}",
+            kotlin.math.abs(dot.height.value - 28f) <= 1f,
         )
     }
 
@@ -185,7 +188,7 @@ class HomeAccessibilityTest {
         assertEquals(2, seeAll.size)
         seeAll.forEach { node ->
             assertEquals(Role.Button, node.config[SemanticsProperties.Role])
-            assertTrue(node.config.contains(SemanticsProperties.OnClick))
+            assertTrue(node.config.contains(SemanticsActions.OnClick))
         }
     }
 

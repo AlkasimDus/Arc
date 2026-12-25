@@ -1,11 +1,15 @@
 package com.arc.app.feature.home
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.DpRect
 import com.arc.app.feature.home.ui.HomePreviewSeed
 import com.arc.app.feature.home.ui.HomeScreen
 import com.arc.app.feature.home.ui.theme.HomeColors
@@ -35,7 +40,7 @@ import kotlin.math.abs
  * structure and order are zero-tolerance; spacing is asserted against the
  * frozen [com.arc.app.feature.home.ui.theme.HomeSpacing] tokens at ±2dp.
  *
- * Geometry is read from `SemanticsNode.unclippedBoundsInRoot` (px) rather than
+ * Geometry is read from the unclipped bounds of each semantics node rather than
  * window-clipped bounds, so below-the-fold sections are measurable without
  * scrolling. `@Config` pins mdpi, where 1dp == 1px.
  *
@@ -61,25 +66,37 @@ class HomeParityTest {
 
     // ── geometry helpers (px == dp at mdpi) ─────────────────────────────────
 
-    private fun node(tag: String): SemanticsNode =
-        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+    /** Unclipped layout bounds as plain dp floats (density is pinned to mdpi). */
+    private fun DpRect.px(): Rect = Rect(left.value, top.value, right.value, bottom.value)
 
-    private fun rect(tag: String) = node(tag).unclippedBoundsInRoot
+    private fun interaction(tag: String): SemanticsNodeInteraction =
+        compose.onNodeWithTag(tag, useUnmergedTree = true)
 
-    private fun textNodes(text: String): List<SemanticsNode> =
-        compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes()
+    private fun rect(tag: String): Rect = interaction(tag).getUnclippedBoundsInRoot().px()
 
-    private fun cdNodes(cd: String): List<SemanticsNode> =
-        compose.onAllNodesWithContentDescription(cd, useUnmergedTree = true).fetchSemanticsNodes()
+    private fun textMatches(text: String): SemanticsNodeInteractionCollection =
+        compose.onAllNodesWithText(text, useUnmergedTree = true)
 
-    private fun exists(text: String): Boolean = textNodes(text).isNotEmpty()
+    private fun cdMatches(cd: String): SemanticsNodeInteractionCollection =
+        compose.onAllNodesWithContentDescription(cd, useUnmergedTree = true)
 
-    private fun cdExists(cd: String): Boolean = cdNodes(cd).isNotEmpty()
+    private fun boxesOf(matches: SemanticsNodeInteractionCollection): List<Rect> =
+        List(matches.fetchSemanticsNodes().size) { index ->
+            matches[index].getUnclippedBoundsInRoot().px()
+        }
+
+    private fun textBoxes(text: String): List<Rect> = boxesOf(textMatches(text))
+
+    private fun cdBoxes(cd: String): List<Rect> = boxesOf(cdMatches(cd))
+
+    private fun exists(text: String): Boolean = textMatches(text).fetchSemanticsNodes().isNotEmpty()
+
+    private fun cdExists(cd: String): Boolean = cdMatches(cd).fetchSemanticsNodes().isNotEmpty()
 
     private fun topOfText(text: String): Float {
-        val nodes = textNodes(text)
-        assertTrue("expected exactly one node with text \"$text\", got ${nodes.size}", nodes.size == 1)
-        return nodes.first().unclippedBoundsInRoot.top
+        val boxes = textBoxes(text)
+        assertTrue("expected exactly one node with text \"$text\", got ${boxes.size}", boxes.size == 1)
+        return boxes.first().top
     }
 
     private fun assertNear(expected: Float, actual: Float, label: String) {
@@ -167,8 +184,7 @@ class HomeParityTest {
         assertNear(412f - 16f, hero.right, "hero right padding")
 
         val inside = { label: String ->
-            textNodes(label).filter { it.unclippedBoundsInRoot.top >= hero.top &&
-                it.unclippedBoundsInRoot.bottom <= hero.bottom }
+            textBoxes(label).filter { it.top >= hero.top && it.bottom <= hero.bottom }
         }
 
         // Script "Arc", title, tagline, prize and CTA — all inside the hero card.
@@ -179,7 +195,7 @@ class HomeParityTest {
         assertTrue("hero CTA label missing", inside("Register Now →").isNotEmpty())
 
         val tops = listOf("Arc", "Summer Cup 2026", "Play . Compete . Enjoy", "Prize Pool: $5,000", "Register Now →")
-            .map { label -> inside(label).first().unclippedBoundsInRoot.top }
+            .map { label -> inside(label).first().top }
         assertRowOrder(
             listOf("script", "title", "tagline", "prize", "cta"),
             tops,
@@ -212,10 +228,10 @@ class HomeParityTest {
     fun `chip rail starts with the All tile then the five pills in order`() {
         renderPopulated()
 
-        val all = node("home_category_all")
-        assertNear(88f, all.unclippedBoundsInRoot.width, "All tile width")
-        assertNear(88f, all.unclippedBoundsInRoot.height, "All tile height")
-        assertNear(16f, all.unclippedBoundsInRoot.left, "chips left padding")
+        val all = rect("home_category_all")
+        assertNear(88f, all.width, "All tile width")
+        assertNear(88f, all.height, "All tile height")
+        assertNear(16f, all.left, "chips left padding")
         assertTrue(exists("All"))
         compose.onNodeWithContentDescription("All categories").assertExists()
         compose.onNodeWithTag("home_category_all")
@@ -232,7 +248,7 @@ class HomeParityTest {
             assertEquals(
                 "$label pill must not be selected",
                 0,
-                compose.onAllNodesWithContentDescription("$label category", useUnmergedTree = true)
+                cdMatches("$label category")
                     .fetchSemanticsNodes()
                     .count { it.config.getOrNull(SemanticsProperties.Selected) == true },
             )
@@ -310,9 +326,9 @@ class HomeParityTest {
         renderPopulated()
 
         val first = compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")
-            .fetchSemanticsNode().unclippedBoundsInRoot
+            .getUnclippedBoundsInRoot().px()
         val clipped = compose.onNodeWithContentDescription("Ninja vs Shroud, 2 - 1, Live . 68'")
-            .fetchSemanticsNode().boundsInRoot
+            .getBoundsInRoot().px()
 
         assertNear(16f, first.left, "rail left padding")
         assertNear(268f, first.width, "rail card width")
@@ -389,7 +405,7 @@ class HomeParityTest {
         renderPopulated()
 
         val anchors = listOf(
-            "top bar" to cdNodes("Arc logo").first().unclippedBoundsInRoot.top,
+            "top bar" to cdBoxes("Arc logo").first().top,
             "greeting" to topOfText("Good evening, Alex 👋"),
             "tagline" to topOfText("Your ultimate eFootball companion"),
             "search" to rect("home_search").top,
@@ -419,10 +435,10 @@ class HomeParityTest {
         listOf("home_hero_carousel", "home_featured_card", "home_action_friendlies").forEach { tag ->
             assertNear(16f, rect(tag).left, "$tag left padding")
         }
-        assertNear(16f, textNodes("Good evening, Alex 👋").first().unclippedBoundsInRoot.left, "greeting left padding")
+        assertNear(16f, textBoxes("Good evening, Alex 👋").first().left, "greeting left padding")
 
         // 24dp section gap: chips -> featured header block.
-        val seeAllFeatured = cdNodes("See All").first().unclippedBoundsInRoot
+        val seeAllFeatured = cdBoxes("See All").first()
         assertNear(24f, seeAllFeatured.top - rect("home_categories").bottom, "section gap before Featured")
 
         // 12dp item gap: header block -> featured card.
@@ -453,7 +469,7 @@ class HomeParityTest {
         // EX-1: owner-approved white-on-orange CTA — the orange fill is pinned here.
         assertEquals("orange hero CTA", HomeColors.Orange.toArgb(), pixelInside(bitmap, "home_hero_cta"))
         // EX-2: owner-approved white-on-red LIVE chip — the red fill is pinned here.
-        val liveChip = textNodes("LIVE").first().unclippedBoundsInRoot
+        val liveChip = textBoxes("LIVE").first()
         assertEquals(
             "red LIVE chip",
             HomeColors.Red.toArgb(),

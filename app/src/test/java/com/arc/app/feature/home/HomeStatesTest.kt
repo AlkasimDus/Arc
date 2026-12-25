@@ -3,6 +3,7 @@ package com.arc.app.feature.home
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -148,9 +149,9 @@ class HomeStatesTest {
         assertTrue(tagExists("home_featured_card"))
         assertTrue(tagExists("home_live_rail"))
 
-        val banner = compose.onNodeWithTag("home_offline_retry").fetchSemanticsNode().unclippedBoundsInRoot
-        val search = compose.onNodeWithTag("home_search").fetchSemanticsNode().unclippedBoundsInRoot
-        val hero = compose.onNodeWithTag("home_hero_carousel").fetchSemanticsNode().unclippedBoundsInRoot
+        val banner = compose.onNodeWithTag("home_offline_retry").getUnclippedBoundsInRoot()
+        val search = compose.onNodeWithTag("home_search").getUnclippedBoundsInRoot()
+        val hero = compose.onNodeWithTag("home_hero_carousel").getUnclippedBoundsInRoot()
         assertTrue("banner sits under the search row", banner.top > search.top)
         assertTrue("banner sits above the hero", banner.top < hero.top)
 
