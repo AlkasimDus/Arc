@@ -34,22 +34,12 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * ARC-53 parity suite — HOMEPAGE-SPEC v1 / ARC-50 approved render,
- * re-baselined by ARC-62 to DEC-004v2 (ARC-59).
+ * ARC-53 parity suite — HOMEPAGE-SPEC v1 / ARC-50 approved render.
  *
  * Renders the stateless [HomeScreen] with the ARC-49 seed at 412dp and asserts
  * the approved structure, copy and top→bottom order section by section. Text,
- * structure and order are zero-tolerance and unchanged; horizontal metrics
- * stay fixed (§3.2). Vertical geometry is no longer asserted against the
- * ARC-53 fixed heights (hero 300, featured 152, gaps 24/12, quick tile 72):
- * those are superseded by the DEC-004v2 formulas (§2/§3.1) evaluated by
- * [Dec004v2] from the *measured* available height at ±2dp. In Robolectric
- * the safeDrawing insets are 0dp, so at this 412x915 window the measured
- * available height is 915dp (s = 1.0, hero = 320dp cap); DEC §6 tabulates
- * the on-device world (839dp available, s ≈ 0.999, hero ≈ 293.6dp) and
- * [HomeResponsiveContractTest] pins that table. Featured/rail heights are
- * wrap-grown (`heightIn` + intrinsic content, §3.1), so they are asserted
- * as floors (>= scaled target - 2dp) plus no-clip, never as exact heights.
+ * structure and order are zero-tolerance; spacing is asserted against the
+ * frozen [com.arc.app.feature.home.ui.theme.HomeSpacing] tokens at ±2dp.
  *
  * Geometry is read from the unclipped bounds of each semantics node rather than
  * window-clipped bounds, so below-the-fold sections are measurable without
@@ -73,16 +63,6 @@ class HomeParityTest {
     private fun renderPopulated() {
         compose.setContent { HomeScreen(state = HomePreviewSeed.populated()) }
         compose.waitForIdle()
-    }
-
-    /**
-     * DEC-004v2 scaled metrics for the measured window (ARC-62). The root
-     * bounds are the available size in Robolectric (safeDrawing insets are
-     * 0dp here), never a hardcoded device dimension.
-     */
-    private fun scaledForMeasuredViewport(): Dec004v2.Scaled {
-        val root = compose.onRoot().getUnclippedBoundsInRoot().px()
-        return Dec004v2.scale(availableHeightDp = root.height, widthDp = root.width)
     }
 
     // ── geometry helpers (px == dp at mdpi) ─────────────────────────────────
@@ -198,11 +178,9 @@ class HomeParityTest {
     @Test
     fun `hero carries the approved copy in order and the CTA`() {
         renderPopulated()
-        val scaled = scaledForMeasuredViewport()
 
         val hero = rect("home_hero_carousel")
-        // DEC-004v2 elastic hero (was fixed 300dp @ARC-53): clamp(available*0.35, 160, 320).
-        assertNear(scaled.heroDp, hero.height, "hero height (DEC-004v2 elastic)")
+        assertNear(300f, hero.height, "hero height")
         assertNear(16f, hero.left, "hero left padding")
         assertNear(412f - 16f, hero.right, "hero right padding")
 
@@ -251,11 +229,9 @@ class HomeParityTest {
     fun `chip rail starts with the All tile then the five pills in order`() {
         renderPopulated()
 
-        val scaled = scaledForMeasuredViewport()
         val all = rect("home_category_all")
-        // Width is horizontal/fixed (§3.2); height is vertical: max(88*s, 48) (§3.1).
-        assertNear(Dec004v2.ALL_TILE_WIDTH_DP, all.width, "All tile width")
-        assertNear(scaled.allTileHeightDp, all.height, "All tile height (DEC-004v2 scaled)")
+        assertNear(88f, all.width, "All tile width")
+        assertNear(88f, all.height, "All tile height")
         assertNear(16f, all.left, "chips left padding")
         assertTrue(exists("All"))
         compose.onNodeWithContentDescription("All categories").assertExists()
@@ -292,15 +268,8 @@ class HomeParityTest {
         assertTrue(exists("Featured Tournaments"))
         assertTrue("See All action missing", cdExists("See All"))
 
-        val scaled = scaledForMeasuredViewport()
         val card = rect("home_featured_card")
-        // DEC-004v2: 152*s target with heightIn/wrap (§3.1) — realized height
-        // may grow past the target so inner content never clips (floors test
-        // in HomeResponsiveMatrixTest asserts the no-clip side).
-        assertTrue(
-            "featured card height: expected >= ${scaled.featuredDp}dp -2dp but was ${card.height}dp",
-            card.height >= scaled.featuredDp - TOLERANCE_DP,
-        )
+        assertNear(152f, card.height, "featured card height")
         assertNear(16f, card.left, "featured card left padding")
 
         assertTrue(exists("SEF eFootball Championship 2026"))
@@ -380,7 +349,6 @@ class HomeParityTest {
     @Test
     fun `quick actions is a 2x2 grid with the four approved labels`() {
         renderPopulated()
-        val scaled = scaledForMeasuredViewport()
 
         assertTrue(exists("Quick Actions"))
 
@@ -392,8 +360,7 @@ class HomeParityTest {
         )
         labels.forEach { (tag, label) ->
             assertTrue("quick action tile $tag missing", cdExists(label))
-            // DEC-004v2: max(72*s, 48) (§3.1) — was fixed 72dp @ARC-53.
-            assertNear(scaled.quickTileDp, rect(tag).height, "$label tile height (DEC-004v2 scaled)")
+            assertNear(72f, rect(tag).height, "$label tile height")
         }
 
         val friendlies = rect("home_action_friendlies")
@@ -408,9 +375,8 @@ class HomeParityTest {
         assertSameTop(chat.top, me.top, "quick action row 2 tops")
         assertTrue(chat.top > friendlies.top)
         assertNear(friendlies.left, chat.left, "row 2 starts at the same left edge")
-        // Vertical row gap scales (12*s, §3.1); horizontal tile gap stays fixed 12dp (§3.2).
-        assertNear(scaled.itemGapVerticalDp, chat.top - friendlies.bottom, "row gap (DEC-004v2 scaled)")
-        assertNear(Dec004v2.HORIZONTAL_ITEM_GAP_DP, tournaments.left - friendlies.right, "tile gap (horizontal, fixed)")
+        assertNear(12f, chat.top - friendlies.bottom, "row gap")
+        assertNear(12f, tournaments.left - friendlies.right, "tile gap")
         assertNear(friendlies.width, tournaments.width, "equal tile widths")
     }
 
@@ -481,29 +447,24 @@ class HomeParityTest {
     @Test
     fun `section and item spacing match the frozen tokens`() {
         renderPopulated()
-        val scaled = scaledForMeasuredViewport()
 
-        // 16dp horizontal rhythm (fixed, §3.2).
+        // 16dp horizontal rhythm.
         listOf("home_hero_carousel", "home_featured_card", "home_action_friendlies").forEach { tag ->
             assertNear(16f, rect(tag).left, "$tag left padding")
         }
         assertNear(16f, textBoxes("Good evening, Alex 👋").first().left, "greeting left padding")
 
-        // Section gap is vertical: 24*s (DEC-004v2 §3.1, was fixed 24dp @ARC-53).
+        // 24dp section gap: chips -> featured header block.
         val seeAllFeatured = cdBoxes("See All").first()
-        assertNear(scaled.sectionGapDp, seeAllFeatured.top - rect("home_categories").bottom, "section gap before Featured (DEC-004v2 scaled)")
+        assertNear(24f, seeAllFeatured.top - rect("home_categories").bottom, "section gap before Featured")
 
-        // Item gap header -> card is vertical: 12*s (§3.1).
-        assertNear(scaled.itemGapVerticalDp, rect("home_featured_card").top - seeAllFeatured.bottom, "item gap before featured card (DEC-004v2 scaled)")
+        // 12dp item gap: header block -> featured card.
+        assertNear(12f, rect("home_featured_card").top - seeAllFeatured.bottom, "item gap before featured card")
 
-        // Fixed top bar (56dp) + scaled section gap puts the greeting at y=56+24*s.
-        assertNear(Dec004v2.TOP_BAR_HEIGHT_DP + scaled.sectionGapDp, topOfText("Good evening, Alex 👋"), "top bar height")
-        assertNear(scaled.heroDp, rect("home_hero_carousel").height, "hero height (DEC-004v2 elastic)")
-        // Featured is a wrap-grown floor (§3.1), not an exact height.
-        assertTrue(
-            "featured card height: expected >= ${scaled.featuredDp}dp -2dp but was ${rect("home_featured_card").height}dp",
-            rect("home_featured_card").height >= scaled.featuredDp - TOLERANCE_DP,
-        )
+        // Fixed component heights: 56dp top bar + 24dp gap puts the greeting at y=80.
+        assertNear(80f, topOfText("Good evening, Alex 👋"), "top bar height")
+        assertNear(300f, rect("home_hero_carousel").height, "hero height")
+        assertNear(152f, rect("home_featured_card").height, "featured card height")
         assertNear(80f, rect("home_tab_home").height, "bottom bar height")
     }
 

@@ -237,19 +237,12 @@ internal object HomeScreenshotEvidence {
     }
 
     /** Writes [bitmap] as a PNG to every evidence target and returns the files. */
-    fun write(bitmap: Bitmap): List<File> = writeNamed(bitmap, FILE_NAME)
-
-    /**
-     * ARC-62: writes [bitmap] under [fileName] to the same evidence targets as
-     * [write] (the Gradle `home.screenshotDir` build copy plus the committed
-     * repo-relative `app/reports/home-screenshots/` artifact), and returns them.
-     */
-    fun writeNamed(bitmap: Bitmap, fileName: String): List<File> {
+    fun write(bitmap: Bitmap): List<File> {
         val targets = buildList {
             System.getProperty("home.screenshotDir")
                 ?.takeIf { it.isNotBlank() }
-                ?.let { add(File(it, fileName)) }
-            add(File(repoRoot(), "app/reports/home-screenshots/$fileName"))
+                ?.let { add(File(it, FILE_NAME)) }
+            add(File(repoRoot(), REPO_RELATIVE_PATH))
         }
         return targets.map { target ->
             target.parentFile?.mkdirs()
@@ -263,122 +256,4 @@ internal object HomeScreenshotEvidence {
     }
 
     private const val PNG_QUALITY = 100
-}
-
-/**
- * DEC-004v2 responsive oracle (ARC-62) — the test-side mirror of the frozen
- * contract in `docs/contracts/home-ui.md` (ARC-59), §2/§3/§6.
- *
- * This object deliberately does NOT call any production `HomeMetrics` type:
- * ARC-60/61 own the production metrics API, and this oracle must stay valid
- * whichever shape they ship. Instead it recomputes the contract formulas
- * from the *measured* available height/width (§7: "assert formulas against
- * measured `availableHeight` and `WindowSizeClass` (±2dp)"), so the same
- * expectations hold against any DEC-004v2-faithful implementation.
- *
- * In Robolectric the `safeDrawing` insets are 0dp, so the measured available
- * height is the full window height. On device the same formulas run on the
- * inset-adjusted height (DEC §6 tabulates that world with illustrative
- * 48dp status + 28dp gesture insets); [HomeResponsiveContractTest] pins that
- * table against these formulas.
- */
-internal object Dec004v2 {
-
-    /** DEC-004v2 design baseline: safeDrawing-adjusted height of 412x915 (§1). */
-    const val DESIGN_BASELINE_HEIGHT_DP = 840f
-
-    /** Elastic-hero factor (§2). */
-    const val HERO_FACTOR = 0.35f
-
-    const val SCALE_MIN = 0.85f
-    const val SCALE_MAX = 1.0f
-
-    /** Compact-width hero band (§2). */
-    const val HERO_MIN_COMPACT_DP = 160f
-
-    /** Medium/expanded-width hero band floor (§2/§5); ceiling shared. */
-    const val HERO_MIN_TABLET_DP = 280f
-    const val HERO_MAX_DP = 320f
-
-    /** Width at/above which the centered <=600dp tablet column applies (§5). */
-    const val TABLET_MIN_WIDTH_DP = 600f
-    const val TABLET_MAX_CONTENT_WIDTH_DP = 600f
-
-    /** Frozen baselines at s = 1.0 (§3.1) and fixed horizontal metrics (§3.2). */
-    const val SECTION_GAP_BASE_DP = 24f
-    const val ITEM_GAP_BASE_DP = 12f
-    const val FEATURED_BASE_DP = 152f
-    const val RAIL_TARGET_BASE_DP = 136f
-
-    /** Realized rail height never drops below this intrinsic floor (§3.1/§6). */
-    const val RAIL_REALIZED_MIN_DP = 130f
-    const val QUICK_TILE_BASE_DP = 72f
-    const val ALL_TILE_BASE_DP = 88f
-    const val ALL_TILE_WIDTH_DP = 88f
-    const val RAIL_CARD_WIDTH_DP = 268f
-
-    /** Fixed horizontal metrics — never scaled by s (§3.2, zero tolerance). */
-    const val HORIZONTAL_PADDING_DP = 16f
-    const val HORIZONTAL_ITEM_GAP_DP = 12f
-
-    /** Fixed chrome heights (§3.1). */
-    const val TOP_BAR_HEIGHT_DP = 56f
-    const val BOTTOM_BAR_HEIGHT_DP = 80f
-
-    /** Hard accessibility floors (§4) — absolute, no tolerance below. */
-    const val TOUCH_TARGET_MIN_DP = 48f
-    const val BODY_TEXT_MIN_SP = 13f
-    const val LABEL_TEXT_MIN_SP = 12f
-
-    /** DEC §7 spacing tolerance for formula asserts. */
-    const val TOLERANCE_DP = 2f
-
-    /** One matrix row's scaled metrics, computed from measured available size. */
-    data class Scaled(
-        val availableHeightDp: Float,
-        val widthDp: Float,
-        val isTabletWidth: Boolean,
-        val scale: Float,
-        val heroDp: Float,
-        val sectionGapDp: Float,
-        val itemGapVerticalDp: Float,
-        val featuredDp: Float,
-        val railTargetDp: Float,
-        val quickTileDp: Float,
-        val allTileHeightDp: Float,
-        val contentLeftDp: Float,
-        val contentWidthDp: Float,
-    )
-
-    private fun clamp(value: Float, min: Float, max: Float): Float =
-        if (value < min) min else if (value > max) max else value
-
-    /**
-     * DEC-004v2 §1–§3 formulas for a measured available size. Tablet width
-     * (>=600dp) pins s = 1.0 and the max hero band, and centers a <=600dp
-     * content column (§5); compact width derives s/hero from available
-     * height only.
-     */
-    fun scale(availableHeightDp: Float, widthDp: Float): Scaled {
-        val tablet = widthDp >= TABLET_MIN_WIDTH_DP
-        val s = if (tablet) SCALE_MAX else clamp(availableHeightDp / DESIGN_BASELINE_HEIGHT_DP, SCALE_MIN, SCALE_MAX)
-        val heroMin = if (tablet) HERO_MIN_TABLET_DP else HERO_MIN_COMPACT_DP
-        val hero = clamp(availableHeightDp * HERO_FACTOR, heroMin, HERO_MAX_DP)
-        val contentWidth = if (tablet) TABLET_MAX_CONTENT_WIDTH_DP else widthDp
-        return Scaled(
-            availableHeightDp = availableHeightDp,
-            widthDp = widthDp,
-            isTabletWidth = tablet,
-            scale = s,
-            heroDp = hero,
-            sectionGapDp = SECTION_GAP_BASE_DP * s,
-            itemGapVerticalDp = ITEM_GAP_BASE_DP * s,
-            featuredDp = FEATURED_BASE_DP * s,
-            railTargetDp = RAIL_TARGET_BASE_DP * s,
-            quickTileDp = maxOf(QUICK_TILE_BASE_DP * s, TOUCH_TARGET_MIN_DP),
-            allTileHeightDp = maxOf(ALL_TILE_BASE_DP * s, TOUCH_TARGET_MIN_DP),
-            contentLeftDp = (widthDp - contentWidth) / 2f,
-            contentWidthDp = contentWidth,
-        )
-    }
 }
