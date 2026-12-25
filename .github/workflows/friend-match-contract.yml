@@ -216,9 +216,16 @@ jobs:
               if body:
                   c = body[:1500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
                   print(f"::error title=DIAG {name}::{c}")
+          for xf in sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml') + glob.glob('**/test-results/testDebugUnitTest/*.xml', recursive=True)):
+              x = open(xf, errors='replace').read()
+              if '<failure' in x:
+                  import re
+                  fails = re.findall(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<(?:failure|error)[^>]*>(.{0,800})', x, re.S)
+                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:2])
+                  print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
           import base64
           shot_chunks = []
-          for name in ('home_360x640.jpg', 'home_412x915.jpg', 'home_800x1280.jpg'):
+          for name in ('home_412x915.jpg', 'home_360x640.jpg'):
               candidates = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name) + glob.glob('**/' + name, recursive=True)
               path = candidates[0] if candidates else ''
               try:
@@ -231,13 +238,6 @@ jobs:
                   shot_chunks.append((f"DIAGSHOT {name} {len(shot_chunks)}", b64[j:j+3900]))
           for title, chunk in shot_chunks[:30]:
               print(f"::error title={title}::{chunk}")
-          for xf in sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml') + glob.glob('**/test-results/testDebugUnitTest/*.xml', recursive=True)):
-              x = open(xf, errors='replace').read()
-              if '<failure' in x:
-                  import re
-                  fails = re.findall(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<(?:failure|error)[^>]*>(.{0,800})', x, re.S)
-                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:2])
-                  print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
           PYDIAG
 
       - name: Enforce Android check outcomes
