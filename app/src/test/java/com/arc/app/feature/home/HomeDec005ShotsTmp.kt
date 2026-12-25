@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -31,7 +31,7 @@ private fun ShootBody() {
     }
 }
 
-private fun shoot(rule: ComposeTestRule, name: String, quality: Int) {
+private fun <R : androidx.activity.ComponentActivity> shoot(rule: AndroidComposeTestRule<R>, name: String, quality: Int) {
     rule.setContent { ShootBody() }
     rule.waitForIdle()
     val dir = System.getProperty("home.screenshotDir") ?: return
