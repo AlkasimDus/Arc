@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 
-private fun captureHome(name: String, root: ComposeTestRule) {
+private fun captureHome(name: String, root: ComposeTestRule, quality: Int = 22) {
     val dir = System.getProperty("home.screenshotDir")
     if (!dir.isNullOrBlank()) {
         val screenshotDir = File(dir)
@@ -31,7 +31,7 @@ private fun captureHome(name: String, root: ComposeTestRule) {
         val screenshot = screenshotDir.resolve(name)
         val bitmap = root.onRoot().captureToImage().asAndroidBitmap()
         FileOutputStream(screenshot).use { output ->
-            assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 22, output))
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output))
         }
         println("DIAGSHOT $name ${screenshot.length()} ${bitmap.width}x${bitmap.height}")
     }
@@ -81,6 +81,6 @@ class Home800x1280Shot {
             }
         }
         compose.waitForIdle()
-        captureHome("home_800x1280.jpg", compose)
+        captureHome("home_800x1280.jpg", compose, quality = 10)
     }
 }

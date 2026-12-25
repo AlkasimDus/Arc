@@ -229,7 +229,7 @@ jobs:
               print(f"::notice title=DIAGSHOTSIZE {name}::{len(raw)}")
               for j in range(0, len(b64), 3900):
                   shot_chunks.append((f"DIAGSHOT {name} {len(shot_chunks)}", b64[j:j+3900]))
-          for title, chunk in shot_chunks[:9]:
+          for title, chunk in shot_chunks[:30]:
               print(f"::error title={title}::{chunk}")
           for xf in sorted(glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml') + glob.glob('**/test-results/testDebugUnitTest/*.xml', recursive=True)):
               x = open(xf, errors='replace').read()
