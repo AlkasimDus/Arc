@@ -199,6 +199,32 @@ jobs:
           fi
           exit "$rc"
 
+      - name: DIAG emit failures
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PYDIAG'
+          import glob
+          for name in ('gradle-lint.txt', 'gradle-compile-tests.txt', 'gradle-test.txt'):
+              path = 'arc-build-evidence/' + name
+              try:
+                  lines = open(path, errors='replace').read().splitlines()
+              except FileNotFoundError:
+                  continue
+              hits = [f"[{i}] {l}" for i, l in enumerate(lines) if any(k in l for k in ('e: file:', 'FAILED', 'Assertion', 'Expected', 'What went wrong'))]
+              body = "\n".join(hits[:40])
+              if body:
+                  c = body[:1500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                  print(f"::error title=DIAG {name}::{c}")
+          for xf in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              x = open(xf, errors='replace').read()
+              if '<failure' in x:
+                  import re
+                  fails = re.findall(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<(?:failure|error)[^>]*>(.{0,800})', x, re.S)
+                  msg = "\n".join(f"{n}: {m}" for n, m in fails[:4])
+                  print("::error title=DIAGXML " + xf.split('/')[-1] + "::" + msg.replace('%','%25').replace('\r','').replace('\n','%0A'))
+          PYDIAG
+
       - name: Enforce Android check outcomes
         if: always()
         env:
