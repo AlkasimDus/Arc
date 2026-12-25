@@ -231,7 +231,7 @@ private fun HomeContent(
             }
             // (4) Hero carousel — elastic heroHeight, frozen CTA/copy
             HomeHeroCarousel(hero = state.hero, onHeroAction = callbacks.onHeroAction)
-            // (5) Category chips — fixed 88dp width, scaled height with 48dp floor
+            // (5) Category chips — DEC-005: grey 48dp pills starting with Tournaments, no All tile
             HomeCategoryChips(onCategory = callbacks.onCategory)
             // (6) Featured Tournaments
             state.featured?.let { featured ->
