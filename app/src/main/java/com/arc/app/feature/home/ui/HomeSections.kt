@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,7 @@ import com.arc.app.feature.home.ui.theme.HomeColors
 import com.arc.app.feature.home.ui.theme.HomeShape
 import com.arc.app.feature.home.ui.theme.HomeSpacing
 import com.arc.app.feature.home.ui.theme.HomeType
+import com.arc.app.feature.home.ui.theme.LocalHomeMetrics
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -187,6 +189,8 @@ fun HomeSearchBar(
 /** (4) Hero carousel — navy card, stadium #10 placeholder with L92%->R35% gradient. */
 @Composable
 fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
+    // DEC-004v2 §2: elastic hero height from the measured available height.
+    val heroHeight = LocalHomeMetrics.current.heroHeight
     val pageCount = hero.pageCount.coerceAtLeast(1)
     val activePage = hero.activePage.coerceIn(0, pageCount - 1)
 
@@ -195,7 +199,7 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HomeSpacing.Horizontal)
-                .height(300.dp)
+                .height(heroHeight)
                 .clip(HomeShape.Hero)
                 .background(HomeColors.Navy)
                 .testTag("home_hero_carousel"),
@@ -298,9 +302,12 @@ private val CategoryItems = listOf(
     CategoryItem("Favorites", R.drawable.ic_home_star),
 )
 
-/** (5) "All" orange 88x88 tile + grey category pills. */
+/** (5) "All" orange 88dp-wide tile + grey category pills. */
 @Composable
 fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Unit) {
+    // DEC-004v2 §3.1/§3.2: All-tile height scales with s (>=48dp floor);
+    // its 88dp width and the horizontal gaps stay fixed.
+    val metrics = LocalHomeMetrics.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
         horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
@@ -309,7 +316,8 @@ fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Uni
         item {
             Box(
                 modifier = Modifier
-                    .size(88.dp)
+                    .width(88.dp)
+                    .height(maxOf(metrics.vs(88.dp), HomeSpacing.TouchTarget))
                     .background(HomeColors.Orange, HomeShape.AllTile)
                     .clickable { onCategory("All") }
                     .semantics {
@@ -352,6 +360,9 @@ fun HomeCategoryChips(selectedLabel: String = "All", onCategory: (String) -> Uni
 /** (6) Featured Tournaments card driven by the domain [FeaturedTournament]. */
 @Composable
 fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
+    // DEC-004v2 §3.1: 152dp baseline scaled by s as a height floor; the card
+    // wraps taller when its intrinsic content needs it, never clipping.
+    val featuredMinHeight = LocalHomeMetrics.current.vs(152.dp)
     val organizer = featured.organizer?.takeIf { it.isNotBlank() }
     val initials = organizer?.split(Regex("\\s+"))
         ?.mapNotNull { it.firstOrNull()?.uppercaseChar()?.toString() }
@@ -365,7 +376,7 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HomeSpacing.Horizontal)
-            .height(152.dp)
+            .heightIn(min = featuredMinHeight)
             .clip(HomeShape.Card)
             .background(HomeColors.Card)
             .border(1.dp, HomeColors.Line, HomeShape.Card)
@@ -462,6 +473,9 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
 /** (7) Live Now horizontal rail — third card clips at right edge, no wrap. */
 @Composable
 fun HomeLiveRail(matches: List<LiveMatch>, onLiveMatch: (String) -> Unit) {
+    // DEC-004v2 §3.1: 136dp rail target scaled by s as a height floor; the
+    // 268dp card width (§3.2) is horizontal and never scaled.
+    val railMinHeight = LocalHomeMetrics.current.vs(136.dp)
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeSpacing.Horizontal),
         horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
@@ -480,6 +494,7 @@ fun HomeLiveRail(matches: List<LiveMatch>, onLiveMatch: (String) -> Unit) {
             Column(
                 modifier = Modifier
                     .width(268.dp)
+                    .heightIn(min = railMinHeight)
                     .clip(HomeShape.Card)
                     .background(HomeColors.Card)
                     .border(1.dp, HomeColors.Line, HomeShape.Card)
@@ -563,12 +578,15 @@ private fun quickTileStyle(tintKey: String): QuickTileStyle = when (tintKey) {
     else -> QuickTileStyle(HomeColors.Track, HomeColors.Navy, R.drawable.ic_home_arrow)
 }
 
-/** (8) Quick Actions 2x2 tiles h72 r16 gap12, driven by domain [QuickAction]. */
+/** (8) Quick Actions 2x2 tiles r16, driven by domain [QuickAction]. */
 @Composable
 fun HomeQuickActions(actions: List<QuickAction>, onAction: (QuickAction) -> Unit) {
+    // DEC-004v2 §3.1: tile height 72dp scales with s (>=48dp floor) and the
+    // vertical row gap scales; the horizontal tile gap stays fixed (§3.2).
+    val metrics = LocalHomeMetrics.current
     Column(
         modifier = Modifier.padding(horizontal = HomeSpacing.Horizontal),
-        verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
+        verticalArrangement = Arrangement.spacedBy(metrics.vs(HomeSpacing.ItemGap)),
     ) {
         actions.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
@@ -578,7 +596,7 @@ fun HomeQuickActions(actions: List<QuickAction>, onAction: (QuickAction) -> Unit
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(72.dp)
+                            .height(maxOf(metrics.vs(72.dp), HomeSpacing.TouchTarget))
                             .clip(HomeShape.Tile)
                             .background(style.bg)
                             .clickable { onAction(action) }
@@ -653,7 +671,9 @@ fun OfflineRetryBanner(onRetry: () -> Unit) {
 /** Recent Activity section — hidden by HomeContent when all activity buckets are empty. */
 @Composable
 fun HomeRecentActivitySection(activity: HomeRecentActivity) {
-    Column(verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
+    // Vertical section gap scales with s (DEC-004v2 §3.1); rail gaps below are horizontal/fixed.
+    val itemGap = LocalHomeMetrics.current.vs(HomeSpacing.ItemGap)
+    Column(verticalArrangement = Arrangement.spacedBy(itemGap)) {
         Text(
             HomePreviewSeed.RECENT_ACTIVITY_TITLE,
             style = HomeType.SectionTitle,
