@@ -234,8 +234,19 @@ jobs:
             done
             return 0
           }
-          firstlines "lint-head" arc-build-evidence/gradle-lint.txt 6
-          firstlines "test-head" arc-build-evidence/gradle-test.txt 3
+          lastlines() {
+            local title="$1" file="$2" max="${3:-6}"
+            [ -s "$file" ] || { echo "::error title=${title}-0::missing or empty $file"; return 0; }
+            tr -d '\r' < "$file" | sed 's/::/-/g' | cut -c1-380 | grep -v '^[[:space:]]*$' | tail -n "$max" > /tmp/tail.txt || true
+            local n=1 line
+            while read -r line; do
+              echo "::error title=${title}-${n}::${line}"
+              n=$((n + 1))
+            done < /tmp/tail.txt
+            return 0
+          }
+          firstlines "lint-head" arc-build-evidence/gradle-lint.txt 3
+          lastlines "test-tail" arc-build-evidence/gradle-test.txt 7
 
       # TEMPORARY ARC-53 debug: publish the parity screenshot back onto the branch so it
       # can be attached to the PR and the Linear issue. Removed before merge.
