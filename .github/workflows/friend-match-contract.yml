@@ -199,6 +199,20 @@ jobs:
           fi
           exit "$rc"
 
+      - name: DIAG unit failures
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PYDIAG'
+          import glob
+          for p in glob.glob('/var/tmp/earena-build/app/test-results/**/*.xml', recursive=True):
+              s = open(p, errors='replace').read()
+              if '<failure' in s:
+                  import re
+                  for m in re.finditer(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<failure[^>]*message="([^"]{0,200})', s):
+                      print("::error title=DIAGTEST::" + m.group(1) + " :: " + m.group(2).replace('%','%25').replace('\n','%0A'))
+          PYDIAG
+
       - name: Enforce Android check outcomes
         if: always()
         env:
