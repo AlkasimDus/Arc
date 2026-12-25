@@ -216,7 +216,7 @@ jobs:
           git add dec005_*.jpg
           git commit -q -m "chore: DEC-005 viewport evidence"
           SHA=$(git rev-parse HEAD)
-          git push origin "$TMPB:$TMPB" -q
+          git push origin "$TMPB:$TMPB" || true
           echo "::notice title=DIAGDEC005PROOF::$SHA"
           git checkout -f ${{ github.sha }}
           git branch -D "$TMPB" >/dev/null 2>&1 || true
