@@ -205,7 +205,7 @@ jobs:
         run: |
           python3 - <<'PYDIAG'
           import base64, glob
-          paths = [p for name in ('dec005_412x915.jpg',)  for p in glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name)]
+          paths = [p for name in ('dec005_800x1280.jpg',)  for p in glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name)]
           for p in paths:
               raw = open(p, 'rb').read()
               print("::error title=DIAGSHOTBEGIN %s %d::START" % (p.split('/')[-1], len(raw)), flush=True)
