@@ -30,7 +30,7 @@ on:
       - '.github/workflows/friend-match-contract.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: friend-match-checks-${{ github.ref }}
@@ -212,29 +212,6 @@ jobs:
             echo "::error title=Android checks failed::lint=$LINT_OUTCOME; test_compile=$COMPILE_OUTCOME; unit_tests=$TEST_OUTCOME"
             exit 1
           fi
-
-      # TEMPORARY ARC-53 step: publish the parity screenshot back onto the branch so it
-      # can be attached to the PR and the Linear issue. Removed before merge.
-      - name: TEMP commit parity screenshot to the branch
-        if: always() && github.head_ref != ''
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        shell: bash
-        run: |
-          set -uo pipefail
-          f=app/reports/home-screenshots/home_412dp.png
-          [ -f "$f" ] || { echo "screenshot not produced"; exit 0; }
-          cp "$f" /tmp/home_412dp.png
-          git config user.name "arc-ci"
-          git config user.email "arc-ci@users.noreply.github.com"
-          git fetch --depth=1 origin "+refs/heads/$HEAD_REF:refs/remotes/origin/$HEAD_REF"
-          git checkout -B "$HEAD_REF" "refs/remotes/origin/$HEAD_REF"
-          mkdir -p app/reports/home-screenshots
-          cp /tmp/home_412dp.png "$f"
-          git add -f "$f"
-          if git diff --cached --quiet; then echo "screenshot unchanged"; exit 0; fi
-          git commit -m "test(home): parity screenshot evidence [ARC-53] [skip ci]"
-          git push origin "HEAD:$HEAD_REF"
 
       - name: Upload Android reports and Gradle diagnostics
         if: always()
