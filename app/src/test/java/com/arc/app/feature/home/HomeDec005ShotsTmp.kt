@@ -25,8 +25,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 @Composable
-private fun ShootBody() { name: String, quality: Int) {
-    rule.setContent {
+private fun ShootBody() {
     Box(Modifier.windowInsetsPadding(WindowInsets(top = 48.dp, bottom = 28.dp))) {
         HomeScreen(state = HomePreviewSeed.populated())
     }
