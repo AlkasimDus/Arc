@@ -1,6 +1,4 @@
 # TEMPORARY diagnostic workflow (ARC-61 verification only — reverted before merge).
-# Compile errors are invisible from the sandbox (log/artifact hosts blocked);
-# this surfaces the compiler tail via step annotations + a PR comment.
 name: DIAG compile (temporary)
 
 on:
@@ -42,54 +40,61 @@ jobs:
         run: |
           set -euo pipefail
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          echo "::error::DIAG-MARKER-SDK-OK"
 
-      - name: Compile main + post diagnostics
+      - name: Compile main sources
         shell: bash
         run: |
           set -uo pipefail
+          echo "::error::DIAG-MARKER-START sha=$(git rev-parse --short HEAD)"
           chmod +x ./gradlew
-          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin \
+          ./gradlew :app:compileDebugKotlin \
+            --no-daemon --no-watch-fs --console=plain --stacktrace \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            2>&1 | tee diag-main.txt
+          rc=${PIPESTATUS[0]}
+          echo "::error::DIAG-MAIN-EXIT-$rc"
+          tail -n 45 diag-main.txt | while IFS= read -r line; do
+            safe=$(printf '%s' "$line" | sed 's/%/%25/g' | cut -c1-400)
+            echo "::error::DIAGMAIN $safe"
+          done
+          exit "$rc"
+
+      - name: Compile test sources + post comment
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          ./gradlew :app:compileDebugUnitTestKotlin \
             --no-daemon --no-watch-fs --console=plain \
             --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
             --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
             -Dorg.gradle.workers.max=2 \
             -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
-            2>&1 | tee diag-compile.txt
+            2>&1 | tee diag-test.txt
           rc=${PIPESTATUS[0]}
-          echo "DIAG compile exit=$rc sha=$(git rev-parse --short HEAD)"
-          # Surface every compiler error line as a step annotation (readable via API).
-          grep -E "^e: " diag-compile.txt | head -n 60 | while IFS= read -r line; do
-            safe=$(printf '%s' "$line" | sed 's/%/%25/g')
-            echo "::error::DIAG $safe"
+          echo "::error::DIAG-TEST-EXIT-$rc"
+          grep -E "^e: |What went wrong" diag-test.txt | head -n 40 | while IFS= read -r line; do
+            safe=$(printf '%s' "$line" | sed 's/%/%25/g' | cut -c1-400)
+            echo "::error::DIAGTEST $safe"
           done
-          grep -E "What went wrong|FAILED|error:" diag-compile.txt | head -n 20 | while IFS= read -r line; do
-            safe=$(printf '%s' "$line" | sed 's/%/%25/g')
-            echo "::error::DIAG2 $safe"
+          tail -n 30 diag-test.txt | while IFS= read -r line; do
+            safe=$(printf '%s' "$line" | sed 's/%/%25/g' | cut -c1-400)
+            echo "::error::DIAGTESTTAIL $safe"
           done
-          # Also post a PR comment via the REST API directly.
-          PRNUM="${{ github.event.pull_request.number }}"
-          if [ -z "$PRNUM" ]; then
-            PRNUM=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls?head=$(echo "$GITHUB_REPOSITORY" | cut -d/ -f1):$GITHUB_REF_NAME&state=open" \
-              | python3 -c "import sys,json; d=json.load(sys.stdin); print(d[0]['number'] if d else '')" 2>/dev/null || true)
-          fi
           python3 - <<'PY'
-          import json, re
-          txt = open("diag-compile.txt", errors="replace").read()
-          errs = [l for l in txt.splitlines() if l.startswith("e: ")][:60]
-          tail = txt[-2500:]
-          body = "### DIAG compile (temporary)\nCompiler `e:` lines:\n```\n" + "\n".join(errs) + "\n--- tail ---\n" + tail + "\n```"
+          import json
+          main = open("diag-main.txt", errors="replace").read() if __import__("pathlib").Path("diag-main.txt").exists() else ""
+          test = open("diag-test.txt", errors="replace").read()
+          body = "### DIAG (temporary)\nmain tail:\n```\n" + main[-1800:] + "\ntest tail:\n```\n" + test[-1800:] + "\n```"
           json.dump({"body": body}, open("diag-payload.json", "w"))
           PY
+          PRNUM="${{ github.event.pull_request.number }}"
+          echo "::error::DIAG-PRNUM-$PRNUM"
           if [ -n "$PRNUM" ]; then
-            echo "Posting diag comment to PR $PRNUM via REST..."
-            curl -s -o diag-resp.json -w "http=%{http_code}\n" -X POST \
-              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/$PRNUM/comments" \
-              -d @diag-payload.json || echo "curl failed rc=$?"
-            head -c 500 diag-resp.json 2>/dev/null || true
-            echo ""
-          else
-            echo "DIAG-NO-PRNUM"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PRNUM/comments" -F body=@diag-payload.json --jq '.html_url' || echo "::error::DIAG-COMMENT-POST-FAILED"
           fi
           exit "$rc"
