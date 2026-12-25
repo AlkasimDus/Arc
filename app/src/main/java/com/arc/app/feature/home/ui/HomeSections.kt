@@ -399,6 +399,10 @@ fun FeaturedTournamentCard(featured: FeaturedTournament, onOpen: () -> Unit) {
             Box(
                 modifier = Modifier
                     .width(18.dp)
+                    // Layout-capped to the scaled card floor so the decorative
+                    // diagonal stripe (drawn overflowing, clipped by the card)
+                    // never drives the wrap-grown card height (DEC-004v2 §3.1).
+                    .heightIn(max = featuredMinHeight)
                     .height(220.dp)
                     .graphicsLayer { rotationZ = 12f }
                     .clip(RoundedCornerShape(9.dp))
