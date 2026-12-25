@@ -222,6 +222,10 @@ jobs:
             arc-build-evidence/
             /var/tmp/earena-build/app/reports/lint-results-debug.html
             /var/tmp/earena-build/app/reports/friend-match-screenshots/**
+            # ARC-53: Home parity render (412x915 PNG) produced by HomeParityTest
+            # and committed to app/reports/home-screenshots/ as PR evidence.
+            /var/tmp/earena-build/app/reports/home-screenshots/**
+            app/reports/home-screenshots/**
             /var/tmp/earena-build/app/test-results/testDebugUnitTest/**/*.xml
           if-no-files-found: warn
           retention-days: 7

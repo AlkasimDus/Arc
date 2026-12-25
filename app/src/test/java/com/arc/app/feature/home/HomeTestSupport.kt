@@ -1,0 +1,258 @@
+package com.arc.app.feature.home
+
+import android.graphics.Bitmap
+import com.arc.app.feature.auth.data.AuthRepository
+import com.arc.app.feature.auth.domain.AuthResult
+import com.arc.app.feature.home.data.HomeRpcClient
+import com.arc.app.feature.home.data.HomeRpcError
+import com.arc.app.feature.home.data.HomeRpcResult
+import com.arc.app.feature.home.data.cache.HomeFeedCache
+import com.arc.app.feature.home.domain.model.HomeFeed
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.auth.user.UserSession
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Shared fixtures for the ARC-53 Home suite: the fake `home_*` wire client,
+ * an auth fake that can flip the session, an in-memory feed cache, and the
+ * screenshot evidence writer used by the 412dp parity render.
+ *
+ * The wire fixtures speak the real `{"ok": ...}` envelopes decoded by
+ * [com.arc.app.feature.home.data.decodeHomeEnvelope], so the repository tests
+ * exercise production decoding rather than hand-built domain objects.
+ */
+internal object HomeWire {
+
+    /** `home_user_summary` body with the caller's profile and badges. */
+    fun summary(
+        userId: String = "u1",
+        displayName: String = "Alex",
+        username: String = "alex",
+        unreadChat: Int = 3,
+    ): String = """
+        {"ok":true,"data":{
+          "profile":{"user_id":"$userId","display_name":"$displayName","username":"$username",
+                     "avatar_url":null,"platform":"ps5","region":"eu"},
+          "unread_notifications":0,"unread_chat":$unreadChat,"active_session_count":0,
+          "series_played":4,"series_won":3}}
+    """.trimIndent()
+
+    /** `home_resume_card` body: `data: null` means nothing to resume. */
+    const val RESUME_NONE: String = """{"ok":true,"data":null}"""
+
+    /** `home_resume_card` body with an active session. */
+    const val RESUME_ACTIVE: String = """
+        {"ok":true,"data":{"session_id":"s1","status":"active","role":"host","platform":"ps5",
+          "series_format":"bo3","team_type":"1v1","current_game_no":2,"max_games":3,
+          "host_series_wins":1,"joiner_series_wins":0,"expires_at":null,
+          "opponent":{"user_id":"u2","display_name":"Ninja"}}}
+    """
+
+    /** `home_room_highlights`: one open room hosted by someone else. */
+    const val HIGHLIGHTS: String = """
+        {"ok":true,"data":[{"listing_id":"l1","host":{"user_id":"u2","display_name":"Ninja"},
+          "platform":"ps5","series_format":"bo3","team_type":"1v1","region":"eu",
+          "language":"en","match_length_minutes":6,"expires_at":null,"created_at":null}]}
+    """
+
+    /** `home_featured_tournaments`: the ARC-49 seed SEF card. */
+    const val FEATURED: String = """
+        {"ok":true,"data":[{"tournament_id":"sef-championship-2026",
+          "name":"SEF eFootball Championship 2026","description":"Play . Compete . Enjoy",
+          "organizer":"Sade Esport Federation","format":"1v1","max_participants":128,
+          "starts_at":"Dec 20 - 31, 2026","prize_pool":5000,"status":"open",
+          "registration_open":true,"participant_count":128,"created_at":null}]}
+    """
+
+    /** `home_live_now`: the three approved rail matches. */
+    const val LIVE: String = """
+        {"ok":true,"data":[
+          {"match_id":"rangers-united","player_a":{"user_id":"a","display_name":"Rangers"},
+           "player_b":{"user_id":"b","display_name":"United"},"score_a":1,"score_b":0,
+           "minute":32,"status":"ready"},
+          {"match_id":"ninja-shroud","player_a":{"user_id":"c","display_name":"Ninja"},
+           "player_b":{"user_id":"d","display_name":"Shroud"},"score_a":2,"score_b":1,
+           "minute":68,"status":"ready"},
+          {"match_id":"tenz-s1mple","player_a":{"user_id":"e","display_name":"TenZ"},
+           "player_b":{"user_id":"f","display_name":"s1mple"},"score_a":0,"score_b":0,
+           "minute":12,"status":"ready"}]}
+    """
+
+    /** `home_recent_activity` with every bucket empty. */
+    const val ACTIVITY_EMPTY: String =
+        """{"ok":true,"data":{"notifications":[],"friendlies":[],"sessions":[]}}"""
+
+    /** `home_recent_activity` with one friendly result. */
+    const val ACTIVITY_ONE: String = """
+        {"ok":true,"data":{"notifications":[],
+          "friendlies":[{"match_id":"f1","opponent":{"user_id":"u2","display_name":"Ninja"},
+             "status":"completed","result":"2-0","created_at":null}],
+          "sessions":[]}}
+    """
+
+    /** `{"ok":false}` error envelope carrying a stable server error code. */
+    fun serverError(code: String, retryable: Boolean = true): String =
+        """{"ok":false,"error":{"code":"$code","message":"nope","retryable":$retryable}}"""
+}
+
+/** Controllable [AuthRepository]: flip the session from a test. */
+internal class FakeAuthRepository(
+    initial: SessionStatus = SessionStatus.NotAuthenticated(),
+) : AuthRepository {
+
+    private val status = MutableStateFlow(initial)
+    override val sessionStatus: StateFlow<SessionStatus> = status
+
+    /** No-op auth calls: this fake only drives session transitions. */
+    override suspend fun signUp(email: String, password: String): AuthResult<Unit> =
+        AuthResult.Failure(com.arc.app.feature.auth.domain.AuthError.Network)
+
+    override suspend fun signIn(email: String, password: String): AuthResult<Unit> =
+        AuthResult.Failure(com.arc.app.feature.auth.domain.AuthError.Network)
+
+    override suspend fun resendConfirmation(email: String): AuthResult<Unit> =
+        AuthResult.Failure(com.arc.app.feature.auth.domain.AuthError.Network)
+
+    override suspend fun signOut(): AuthResult<Unit> = AuthResult.Success(Unit)
+
+    fun authenticate(userId: String) {
+        status.value = SessionStatus.Authenticated(HomeSessions.session(userId))
+    }
+
+    fun signOut() {
+        status.value = SessionStatus.NotAuthenticated()
+    }
+}
+
+/** Builds a real supabase-kt [UserSession] so `session.user?.id` resolves. */
+internal object HomeSessions {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+
+    fun session(userId: String): UserSession = json.decodeFromString(
+        UserSession.serializer(),
+        """{"access_token":"at","token_type":"bearer","expires_in":3600,"refresh_token":"rt",
+            "user":{"id":"$userId","aud":"authenticated","role":"authenticated",
+            "email":"a@b.c","phone":"","email_confirmed_at":"2026-01-01T00:00:00Z",
+            "phone_confirmed_at":null,"factors":[],"created_at":"2026-01-01T00:00:00Z",
+            "updated_at":"2026-01-01T00:00:00Z","app_metadata":{},"user_metadata":{},
+            "identities":[]}}""",
+    )
+}
+
+/**
+ * Fake `home_*` client. Serves the ARC-49 seed envelopes by default; a test
+ * overrides individual functions with [failWith] / [bodyFor], and [callCounts]
+ * proves single-flight dedupe.
+ */
+internal class FakeHomeRpcClient : HomeRpcClient {
+
+    val callCounts = ConcurrentHashMap<String, AtomicInteger>()
+    val overrides = ConcurrentHashMap<String, HomeRpcResult>()
+    var delayMs: Long = 0
+
+    override suspend fun rpc(function: String): HomeRpcResult {
+        callCounts.computeIfAbsent(function) { AtomicInteger(0) }.incrementAndGet()
+        if (delayMs > 0) delay(delayMs)
+        overrides[function]?.let { return it }
+        return HomeRpcResult.Success(seedBody(function))
+    }
+
+    private fun seedBody(function: String): String = when (function) {
+        "home_user_summary" -> HomeWire.summary()
+        "home_resume_card" -> HomeWire.RESUME_NONE
+        "home_room_highlights" -> HomeWire.HIGHLIGHTS
+        "home_featured_tournaments" -> HomeWire.FEATURED
+        "home_live_now" -> HomeWire.LIVE
+        "home_recent_activity" -> HomeWire.ACTIVITY_EMPTY
+        else -> error("unexpected home RPC: $function")
+    }
+
+    fun failWith(function: String, error: HomeRpcError) {
+        overrides[function] = HomeRpcResult.Failure(error)
+    }
+
+    fun bodyFor(function: String, body: String) {
+        overrides[function] = HomeRpcResult.Success(body)
+    }
+
+    fun calls(function: String): Int = callCounts[function]?.get() ?: 0
+}
+
+/** In-memory [HomeFeedCache] that records evictions. */
+internal class FakeHomeFeedCache : HomeFeedCache {
+
+    val store = mutableMapOf<String, HomeFeed>()
+    var evictAllCount = 0
+
+    override suspend fun read(userId: String): HomeFeed? = store[userId]
+
+    override suspend fun write(userId: String, feed: HomeFeed) {
+        store[userId] = feed
+    }
+
+    override suspend fun evict(userId: String) {
+        store.remove(userId)
+    }
+
+    override suspend fun evictAll() {
+        evictAllCount++
+        store.clear()
+    }
+}
+
+/**
+ * Writes the ARC-53 parity render to disk. The primary target is the
+ * repo-relative evidence path required by the ticket
+ * (`app/reports/home-screenshots/home_412dp.png`) so the Operator can paste
+ * the committed PNG inline; a build-dir copy is written too so the Gradle
+ * artifact always carries the same bytes.
+ */
+internal object HomeScreenshotEvidence {
+
+    const val FILE_NAME = "home_412dp.png"
+    const val REPO_RELATIVE_PATH = "app/reports/home-screenshots/$FILE_NAME"
+
+    /** Repo root: cwd is the `app` module during JVM tests, so walk up to settings.gradle.kts. */
+    fun repoRoot(): File {
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        while (dir != null) {
+            if (File(dir, "settings.gradle.kts").isFile) return dir
+            dir = dir.parentFile
+        }
+        // Fall back to the module's parent so the evidence path stays stable.
+        return File(System.getProperty("user.dir")).absoluteFile.parentFile
+            ?: File(System.getProperty("user.dir")).absoluteFile
+    }
+
+    /** Writes [bitmap] as a PNG to every evidence target and returns the files. */
+    fun write(bitmap: Bitmap): List<File> {
+        val targets = buildList {
+            System.getProperty("home.screenshotDir")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { add(File(it, FILE_NAME)) }
+            add(File(repoRoot(), REPO_RELATIVE_PATH))
+        }
+        return targets.map { target ->
+            target.parentFile?.mkdirs()
+            FileOutputStream(target).use { output ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)) {
+                    "failed to encode ${target.path}"
+                }
+            }
+            target
+        }
+    }
+
+    private const val PNG_QUALITY = 100
+}
