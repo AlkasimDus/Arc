@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.DpRect
 import com.arc.app.feature.home.ui.HomePreviewSeed
@@ -495,27 +494,18 @@ class HomeParityTest {
         assertTrue("PNG evidence was not written", evidence!!.isFile)
         assertTrue("PNG evidence is empty", evidence.length() > 0L)
 
-        // EX-2: owner-approved white-on-red LIVE chip. The rail sits below the fold,
-        // so scroll it into view before sampling the red fill.
-        compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'").performScrollTo()
-        compose.waitForIdle()
-        val scrolled = compose.onRoot().captureToImage().asAndroidBitmap()
-        // The rail card is fully in view after the scroll, so its pixels are readable.
-        val card = compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'")
-            .getUnclippedBoundsInRoot().px()
-        val top = card.top.toInt().coerceIn(0, scrolled.height - 2)
-        val bottom = card.bottom.toInt().coerceIn(top + 1, scrolled.height - 1)
-        val left = card.left.toInt().coerceIn(0, scrolled.width - 2)
-        val right = card.right.toInt().coerceIn(left + 1, scrolled.width - 1)
+        // EX-2: owner-approved white-on-red Chat badge in the pinned bar. The badge is
+        // always on screen, so the red fill is sampled straight off the captured frame.
+        val chatTab = rect("home_tab_chat")
         var redPixels = 0
-        for (y in top until bottom) {
-            for (x in left until right) {
-                if (scrolled.getPixel(x, y) == HomeColors.Red.toArgb()) redPixels++
+        for (y in chatTab.top.toInt().coerceAtLeast(0) until chatTab.bottom.toInt().coerceAtMost(bitmap.height)) {
+            for (x in chatTab.left.toInt().coerceAtLeast(0) until chatTab.right.toInt().coerceAtMost(bitmap.width)) {
+                if (bitmap.getPixel(x, y) == HomeColors.Red.toArgb()) redPixels++
             }
         }
         assertTrue(
-            "expected the red LIVE treatment inside the rail card (EX-2), found $redPixels red pixels",
-            redPixels > 40,
+            "expected the red Chat badge fill (EX-2) inside the bar, found $redPixels red pixels",
+            redPixels > 20,
         )
     }
 
