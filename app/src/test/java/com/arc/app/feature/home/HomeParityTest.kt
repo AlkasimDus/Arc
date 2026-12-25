@@ -89,6 +89,11 @@ class HomeParityTest {
         )
     }
 
+    /** Two nodes must share a row within the spacing tolerance. */
+    private fun assertSameTop(first: Float, second: Float, label: String) {
+        assertNear(first, second, label)
+    }
+
     private fun assertRowOrder(labels: List<String>, values: List<Float>, axis: String = "left") {
         assertEquals("$axis order probe count", labels.size, values.size)
         values.zipWithNext().forEachIndexed { index, (first, second) ->
@@ -142,7 +147,7 @@ class HomeParityTest {
 
         val search = rect("home_search")
         val filter = rect("home_filter")
-        assertEquals("search and filter share a row", search.top, filter.top, TOLERANCE_DP)
+        assertSameTop(search.top, filter.top, "search and filter share a row")
         assertTrue("filter must sit right of the search pill", filter.left > search.right)
         assertNear(48f, search.height, "search height")
         assertNear(48f, filter.width, "filter width")
@@ -339,10 +344,10 @@ class HomeParityTest {
         val me = rect("home_action_me")
 
         // Row 1
-        assertEquals(friendlies.top, tournaments.top, TOLERANCE_DP)
+        assertSameTop(friendlies.top, tournaments.top, "quick action row 1 tops")
         assertTrue(friendlies.left < tournaments.left)
         // Row 2 directly under row 1
-        assertEquals(chat.top, me.top, TOLERANCE_DP)
+        assertSameTop(chat.top, me.top, "quick action row 2 tops")
         assertTrue(chat.top > friendlies.top)
         assertNear(12f, chat.left - friendlies.left, "column gap")
         assertNear(12f, chat.top - friendlies.bottom, "row gap")
@@ -401,7 +406,7 @@ class HomeParityTest {
         assertRowOrder(anchors.map { it.first }, anchors.map { it.second }, axis = "vertical section order")
 
         // Search and filter share the row that follows the greeting.
-        assertEquals(rect("home_search").top, rect("home_filter").top, TOLERANCE_DP)
+        assertSameTop(rect("home_search").top, rect("home_filter").top, "search row tops")
     }
 
     // ── spacing tokens (±2dp) ───────────────────────────────────────────────

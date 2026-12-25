@@ -177,6 +177,24 @@ jobs:
           fi
           exit "$rc"
 
+      # TEMPORARY ARC-53 debug: surface compiler/test errors as annotations so the
+      # failing lines are readable from the run page. Removed before merge.
+      - name: TEMP surface compile and test errors as annotations
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          emit() {
+            local title="$1" file="$2" pattern="$3"
+            [ -f "$file" ] || return 0
+            grep -E "$pattern" "$file" | head -8 | while IFS= read -r line; do
+              msg="$(printf '%s' "$line" | tr -d '\r' | sed 's/::/-/g' | cut -c1-320)"
+              echo "::error title=${title}::${msg}"
+            done
+          }
+          emit "compile-e" arc-build-evidence/gradle-compile-tests.txt "^e: "
+          emit "test-fail" arc-build-evidence/gradle-test.txt "FAILED|AssertionError|expected:|Caused by"
+
       - name: Run JVM unit tests
         id: unit_tests
         if: always()
