@@ -62,5 +62,5 @@ class HomeDec005_412 {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeDec005_800 {
     @get:Rule val compose = createComposeRule()
-    @Test fun capture() = shoot(compose, "dec005_800x1280.jpg", 10)
+    @Test fun capture() = shoot(compose, "dec005_800x1280.jpg", 5)
 }
