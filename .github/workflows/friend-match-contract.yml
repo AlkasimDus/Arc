@@ -199,18 +199,21 @@ jobs:
           fi
           exit "$rc"
 
-      - name: DIAG unit failures
+      - name: DIAG DEC-005 shot upload
         if: always()
         shell: bash
         run: |
           python3 - <<'PYDIAG'
-          import glob
-          for p in glob.glob('/var/tmp/earena-build/app/test-results/**/*.xml', recursive=True):
-              s = open(p, errors='replace').read()
-              if '<failure' in s:
-                  import re
-                  for m in re.finditer(r'<testcase[^>]*name="([^"]+)"[^>]*>\s*<failure[^>]*message="([^"]{0,200})', s):
-                      print("::error title=DIAGTEST::" + m.group(1) + " :: " + m.group(2).replace('%','%25').replace('\n','%0A'))
+          import base64, glob
+          for name in ('dec005_360x640.jpg', 'dec005_412x915.jpg', 'dec005_800x1280.jpg'):
+              paths = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name)
+              if not paths:
+                  continue
+              raw = open(paths[0], 'rb').read()
+              print("::notice title=DIAGDEC005SIZE %s::%d" % (name, len(raw)), flush=True)
+              b64 = base64.b64encode(raw).decode('ascii')
+              for k in range(0, len(b64), 1000):
+                  print("::error title=DIAGDEC005 %s %d::%s" % (name, k // 1000, b64[k:k+1000]), flush=True)
           PYDIAG
 
       - name: Enforce Android check outcomes
