@@ -205,6 +205,13 @@ jobs:
         run: |
           python3 - <<'PYDIAG'
           import base64, glob
+          try:
+              lines = open('arc-build-evidence/gradle-compile-tests.txt', errors='replace').read().splitlines()
+              errs = "\n".join(l for l in lines if 'e: file:' in l)[:1500]
+              if errs:
+                  print("::error title=DIAGCOMPILE::" + errs.replace('%','%25').replace('\r','').replace('\n','%0A'))
+          except FileNotFoundError:
+              pass
           idx = 0
           for name in ('dec005_360x640.jpg', 'dec005_412x915.jpg', 'dec005_800x1280.jpg'):
               paths = glob.glob('/var/tmp/earena-build/app/reports/home-screenshots/' + name)
