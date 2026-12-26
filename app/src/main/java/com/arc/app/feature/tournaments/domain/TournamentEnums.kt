@@ -19,11 +19,11 @@ enum class TournamentFormat(val wireValue: String) {
 /** S1 list selector; distinct from the format-driven tournament tabs. */
 enum class TournamentTab { OPEN, MINE }
 
-/** The three tabs explicitly named for the Arc Champion League (S4). */
-enum class LeagueTab { STANDINGS, FIXTURES, KNOCKOUT }
+/** Format-driven tabs, named exactly as in the visual spec. */
+enum class Tab { TABLE, FIXTURES, BRACKET }
 
-/** Format-driven tabs. The bracket is a separate S3 surface for elimination formats. */
-enum class Tab { STANDINGS, FIXTURES, KNOCKOUT, BRACKET }
+/** Compatibility name for the same visual-spec tab values. */
+typealias LeagueTab = Tab
 
 /** S4 placement bands, inclusive at both ends. */
 enum class Zone { TOP_8, MID_9_24, BOTTOM_25_36 }

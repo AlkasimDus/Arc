@@ -8,26 +8,43 @@ import org.junit.Test
 
 class TournamentTabsTest {
     @Test
-    fun `league knockout shows the S4 tabs in order and defaults to standings`() {
+    fun `league knockout shows table fixtures bracket in order and defaults to table`() {
         assertEquals(
-            listOf(Tab.STANDINGS, Tab.FIXTURES, Tab.KNOCKOUT),
+            listOf(Tab.TABLE, Tab.FIXTURES, Tab.BRACKET),
             tabsFor(TournamentFormat.LEAGUE_KNOCKOUT),
         )
-        assertEquals(Tab.STANDINGS, defaultTab(TournamentFormat.LEAGUE_KNOCKOUT))
+        assertEquals(Tab.TABLE, defaultTab(TournamentFormat.LEAGUE_KNOCKOUT))
     }
 
     @Test
-    fun `elimination formats expose only the bracket and default to it`() {
-        listOf(TournamentFormat.SINGLE_ELIM, TournamentFormat.DOUBLE_ELIM).forEach { format ->
-            assertEquals(listOf(Tab.BRACKET), tabsFor(format))
-            assertEquals(Tab.BRACKET, defaultTab(format))
-        }
+    fun `single elimination shows bracket and fixtures but never a table`() {
+        val tabs = tabsFor(TournamentFormat.SINGLE_ELIM)
+        assertEquals(listOf(Tab.BRACKET, Tab.FIXTURES), tabs)
+        assertTrue(Tab.FIXTURES in tabs)
+        assertFalse(Tab.TABLE in tabs)
+        assertEquals(Tab.BRACKET, defaultTab(TournamentFormat.SINGLE_ELIM))
     }
 
     @Test
-    fun `round robin exposes standings and fixtures without a knockout tab`() {
-        assertEquals(listOf(Tab.STANDINGS, Tab.FIXTURES), tabsFor(TournamentFormat.ROUND_ROBIN))
-        assertEquals(Tab.STANDINGS, defaultTab(TournamentFormat.ROUND_ROBIN))
+    fun `double elimination retains its bracket only tab`() {
+        assertEquals(listOf(Tab.BRACKET), tabsFor(TournamentFormat.DOUBLE_ELIM))
+        assertEquals(Tab.BRACKET, defaultTab(TournamentFormat.DOUBLE_ELIM))
+    }
+
+    @Test
+    fun `round robin exposes table and fixtures without a bracket tab`() {
+        assertEquals(listOf(Tab.TABLE, Tab.FIXTURES), tabsFor(TournamentFormat.ROUND_ROBIN))
+        assertEquals(Tab.TABLE, defaultTab(TournamentFormat.ROUND_ROBIN))
+    }
+
+    @Test
+    fun `visual spec enum names and league alias match exactly`() {
+        assertEquals(listOf("TABLE", "FIXTURES", "BRACKET"), Tab.entries.map { it.name })
+        assertEquals("LEAGUE_KNOCKOUT", TournamentFormat.LEAGUE_KNOCKOUT.name)
+        assertEquals("SINGLE_ELIM", TournamentFormat.SINGLE_ELIM.name)
+        assertEquals(Tab.TABLE, LeagueTab.TABLE)
+        assertEquals(Tab.FIXTURES, LeagueTab.FIXTURES)
+        assertEquals(Tab.BRACKET, LeagueTab.BRACKET)
     }
 
     @Test
