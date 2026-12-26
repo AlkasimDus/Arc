@@ -448,15 +448,15 @@ internal object Dec004v2 {
 
     /**
      * Primary-fold budget for one matrix size (ARC-64), measured on the real
-     * layout. Only the **D1** finding is pinned now.
+     * layout. Only the **D1** finding is pinned.
      *
-     * History: the ARC-64 first pass also pinned a hero-CTA clip (D2) and an
-     * unreachable feed tail (D3) because the shipped `ui/` layer had them. Both
-     * are fixed in production (`#63`: the elastic hero grows with `heightIn(min)`
-     * so its frozen copy always fits, and the §4 scroll fallback is attached
-     * unconditionally), so those two deltas are now asserted as **zero** for
-     * every size instead of pinned — a regression fails immediately rather than
-     * matching a pin.
+     * History: the ARC-64 first pass pinned a hero-CTA clip (D2), an unreachable
+     * feed tail (D3) and a hero-height overshoot (D4). All three are fixed in
+     * production — `#63` grows the hero with `heightIn(min)` so its frozen copy
+     * always fits and attaches the §4 scroll fallback unconditionally, and `#64`
+     * caps that growth at 320dp (`heightIn(min = heroHeight, max = 320.dp)`).
+     * They are therefore asserted directly (no clip, no stranded tail, hero
+     * inside `[heroHeight, 320]`) instead of pinned: a regression fails at once.
      *
      * What remains is D1: on compact heights DEC §4's "zero-swipe on the primary
      * fold" is unsatisfiable, because the fold's mandated floors (top bar,
@@ -469,11 +469,6 @@ internal object Dec004v2 {
     data class FoldBudget(
         /** dp of the primary fold (featured card bottom) below the fold viewport; ≤0 = fits. */
         val overflowDp: Float,
-        /**
-         * dp the elastic hero grows past DEC-004v2 §2's `clamp(35% available, 224, 320)`
-         * budget (D4), 0 = the shipped hero respects the band.
-         */
-        val heroOvershootDp: Float = 0f,
     )
 
     /**
@@ -483,15 +478,14 @@ internal object Dec004v2 {
      * asserting it.
      */
     var PINNED: Map<String, FoldBudget> = mapOf(
-        "360x640" to FoldBudget(overflowDp = 299f, heroOvershootDp = 76f),
-        "360x800" to FoldBudget(overflowDp = 157f, heroOvershootDp = 20f),
-        "393x873" to FoldBudget(overflowDp = 98f, heroOvershootDp = 0f),
-        "412x915" to FoldBudget(overflowDp = 70f, heroOvershootDp = 0f),
-        "412x960" to FoldBudget(overflowDp = 25f, heroOvershootDp = 0f),
-        "673x841" to FoldBudget(overflowDp = 286f, heroOvershootDp = 179f),
-        // Tablet row: the fold still fits (zero-swipe holds); the hero is 153dp
-        // over §2's 320dp cap for the same reason as the 673x841 row.
-        "800x1280" to FoldBudget(overflowDp = -153f, heroOvershootDp = 153f),
+        "360x640" to FoldBudget(overflowDp = 299f),
+        "360x800" to FoldBudget(overflowDp = 157f),
+        "393x873" to FoldBudget(overflowDp = 98f),
+        "412x915" to FoldBudget(overflowDp = 70f),
+        "412x960" to FoldBudget(overflowDp = 25f),
+        "673x841" to FoldBudget(overflowDp = 133f),
+        // Tablet row: the fold fits with 306dp to spare, i.e. zero-swipe holds.
+        "800x1280" to FoldBudget(overflowDp = -306f),
     )
 
     fun pinnedFor(widthDp: Float, heightDp: Float): FoldBudget? = PINNED[rowLabel(widthDp, heightDp)]

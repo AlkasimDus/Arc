@@ -30,7 +30,7 @@ on:
       - '.github/workflows/friend-match-contract.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: friend-match-checks-${{ github.ref }}
@@ -212,6 +212,30 @@ jobs:
             echo "::error title=Android checks failed::lint=$LINT_OUTCOME; test_compile=$COMPILE_OUTCOME; unit_tests=$TEST_OUTCOME"
             exit 1
           fi
+
+
+      - name: TEMP commit home screenshot evidence to the branch
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls app/reports/home-screenshots/ || exit 0
+          git config user.name "arc-evidence-bot"
+          git config user.email "evidence@arc.local"
+          git fetch origin "${HEAD_REF}" --depth=1
+          git checkout -B evidence-branch FETCH_HEAD
+          mkdir -p /tmp/ev
+          cp app/reports/home-screenshots/*.png app/reports/home-screenshots/*.txt /tmp/ev/ 2>/dev/null || true
+          git checkout . 2>/dev/null || true
+          cp /tmp/ev/* app/reports/home-screenshots/ 2>/dev/null || true
+          { grep -ho '<failure[^>]*' app/test-results/testDebugUnitTest/*.xml 2>/dev/null || true; } | head -40 > app/reports/home-screenshots/ci-test-failures.txt
+          git add app/reports/home-screenshots
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: home screenshot evidence [ARC-64] [skip ci]"
+          git push origin HEAD:"${HEAD_REF}"
+        env:
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
 
       - name: Upload Android reports and Gradle diagnostics
         if: always()

@@ -275,21 +275,21 @@ abstract class HomeResponsiveMatrixBase {
         val where = "@${v.width}x${v.height} avail=${scaled.availableHeightDp}dp s=${scaled.scale}"
 
         // Elastic hero (§2) — was fixed 300dp @ARC-53. DEC-004v2 mandates
-        // clamp(35% of available, 224, 320); #63 made it `heightIn(min = heroDp)`
-        // to stop the CTA clip (D2), so the budget is now a FLOOR: assert the
-        // floor holds, then pin the measured overshoot (D4) per size.
+        // clamp(35% of available, 224, 320); #63 made it `heightIn(min)` to stop
+        // the CTA clip (D2) and #64 capped the growth (D4), so the live band is
+        // [heroHeight, 320]: assert the floor here and the cap below.
         val heroMeasured = rect("home_hero_carousel").height
         assertTrue(
             "hero below the §2 floor $where: measured $heroMeasured dp, floor ${scaled.heroDp} dp",
             heroMeasured >= scaled.heroDp - Dec004v2.TOLERANCE_DP,
         )
-        val heroOvershoot = maxOf(0f, heroMeasured - scaled.heroDp)
-        val heroPin = Dec004v2.pinnedFor(v.width, v.height)
-        if (heroPin != null) {
-            assertNear(heroPin.heroOvershootDp, heroOvershoot, "hero overshoot past §2 (D4) $where")
-        } else {
-            assertNear(0f, heroOvershoot, "hero overshoot past §2 (D4) $where")
-        }
+        // D4 (fixed in #64): the hero is `heightIn(min = heroHeight, max = 320.dp)`,
+        // so it may grow past the §2 budget to fit its copy but must never exceed
+        // the 320dp cap — and never fall below its own floor.
+        assertTrue(
+            "hero exceeds the §2 320dp cap $where: measured $heroMeasured dp",
+            heroMeasured <= Dec004v2.HERO_MAX_DP + Dec004v2.TOLERANCE_DP,
+        )
         // DEC-005: the chips row is a fixed 48dp pill rail (no scaled All tile).
         assertNear(Dec004v2.CHIP_ROW_HEIGHT_DP, cdBoxes("Tournaments category").first().height, "chip pill height $where")
         // Quick tiles: max(72*s, 48) (§3.1) — was fixed 72dp @ARC-53.
@@ -634,7 +634,8 @@ abstract class HomeResponsiveMatrixBase {
                 "| foldOverflow=${"%.1f".format(foldOverflow)}dp | contractFold=${"%.1f".format(contractFold)}dp " +
                 "| zeroSwipeFold=${if (measuredFits) "YES" else "NO"} " +
                 "| heroCtaClip=${"%.1f".format(ctaClip)}dp " +
-                "| heroOvershoot=${"%.1f".format(maxOf(0f, rect("home_hero_carousel").height - metrics.heroDp))}dp " +
+                "| heroMeasured=${"%.1f".format(rect("home_hero_carousel").height)}dp " +
+                "| heroBand=${"%.1f".format(metrics.heroDp)}..${"%.0f".format(Dec004v2.HERO_MAX_DP)}dp " +
                 "| scrollMoves=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
         )
 
