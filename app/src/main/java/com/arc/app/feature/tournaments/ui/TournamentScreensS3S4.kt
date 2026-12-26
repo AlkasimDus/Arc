@@ -153,7 +153,7 @@ fun S4Screen(s: S4State, onBack: () -> Unit, onRetry: () -> Unit, onTab: (S4Tab)
                                 Row(Modifier.fillMaxWidth().background(TC.N900).padding(TS.Sm, TS.Md), verticalAlignment = Alignment.CenterVertically) {
                                     Text("#", style = TT.TabCap, color = TC.O300, modifier = Modifier.width(26.dp))
                                     Text("Player", style = TT.Cap, color = TC.White, modifier = Modifier.weight(1f))
-                                    S4Cols.forEach { Text(it, style = TT.TabCap, color = TC.White, textAlign = TextAlign.End, modifier = Modifier.width(s4Cell(it))) }
+                                    S4Cols.forEach { Text(it, style = TT.TabCap, color = TC.White, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(s4Cell(it))) }
                                 }
                                 LazyColumn { items(tOrder(season.standings), key = { it.seed }) { S4Row(it, it.seed == s.yourSeed) } }
                             }
@@ -189,11 +189,11 @@ fun S4Screen(s: S4State, onBack: () -> Unit, onRetry: () -> Unit, onTab: (S4Tab)
             color = TC.G900, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         listOf(r.played, r.won, r.drawn, r.lost, r.gd, r.points).forEachIndexed { i, v ->
             Text(if (i == 4 && v > 0) "+$v" else "$v", style = TT.TabCap, color = if (i == 5) TC.G900 else TC.G600,
-                textAlign = TextAlign.End, modifier = Modifier.width(s4Cell(S4Cols[i])))
+                textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(s4Cell(S4Cols[i])))
         }
     }
 }
-private fun s4Cell(c: String) = if (c.length >= 3) 28.dp else 22.dp
+private fun s4Cell(c: String) = if (c.length >= 3) 34.dp else 24.dp
 @Composable private fun S4Fixture(f: Fixture, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(TS.Touch).clip(RoundedCornerShape(12.dp)).background(TC.White)
         .clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "MD${f.matchday} vs ${f.opponent?.name ?: "TBD"}" }
