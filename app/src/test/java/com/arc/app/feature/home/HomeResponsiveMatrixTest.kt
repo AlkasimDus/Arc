@@ -606,26 +606,11 @@ abstract class HomeResponsiveMatrixBase {
         val foldOverflow = foldBottom - viewportBottom
         val measuredFits = foldOverflow <= Dec004v2.TOLERANCE_DP
         val sizePinned = Dec004v2.pinnedFor(v.width, v.height)
-
-        if (sizePinned != null) {
-            // D1: zero-swipe on the fold is unsatisfiable at compact heights, so the
-            // measured overflow is pinned; a ui/ reflow that changes it is caught here.
-            assertNear(sizePinned.overflowDp, foldOverflow, "primary fold overflow (D1) $where")
-        } else {
-            assertEquals(
-                "unpinned primary fold $where: fold=$foldBottom viewportBottom=$viewportBottom " +
-                    "overflow=$foldOverflow contractFold=$contractFold " +
-                    "contractFits=${Dec004v2.foldFits(metrics)} heroCtaClip=${maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)} " +
-                    "unreachableTail=$unreachableTail",
-                0f,
-                foldOverflow,
-            )
-        }
+        val ctaClip = maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)
 
         // (c) Per-size evidence row so the Operator gets the measured budget with
         // the PNGs instead of a URL to trust.
         val label = Dec004v2.rowLabel(v.width, v.height)
-        val ctaClip = maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)
         HomeScreenshotEvidence.writeMatrixRow(
             "home_fold_$label.txt",
             "| $label | ${v.width.toInt()}x${v.height.toInt()} | availableHeight=${v.height}dp " +
@@ -637,6 +622,21 @@ abstract class HomeResponsiveMatrixBase {
                 "| heroCtaClip=${"%.1f".format(ctaClip)}dp " +
                 "| scrollMoves=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
         )
+
+        if (sizePinned != null) {
+            // D1: zero-swipe on the fold is unsatisfiable at compact heights, so the
+            // measured overflow is pinned; a ui/ reflow that changes it is caught here.
+            assertNear(sizePinned.overflowDp, foldOverflow, "primary fold overflow (D1) $where")
+        } else {
+            assertEquals(
+                "unpinned primary fold $where: fold=$foldBottom viewportBottom=$viewportBottom " +
+                    "overflow=$foldOverflow contractFold=$contractFold " +
+                    "contractFits=${Dec004v2.foldFits(metrics)} heroCtaClip=$ctaClip " +
+                    "unreachableTail=$unreachableTail",
+                0f,
+                foldOverflow,
+            )
+        }
 
         // 360x640 is an explicit PASS as long as it scrolls with floors intact.
         if (isSmallPhoneScrollSize(v)) {

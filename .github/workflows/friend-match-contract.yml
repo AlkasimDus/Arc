@@ -246,6 +246,7 @@ jobs:
           cp app/reports/home-screenshots/*.png app/reports/home-screenshots/*.txt /tmp/ 2>/dev/null || true
           git checkout . 2>/dev/null || true
           cp /tmp/*.png /tmp/*.txt app/reports/home-screenshots/ 2>/dev/null || true
+          grep -ho 'message="[^"]*"' app/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -40 > app/reports/home-screenshots/ci-test-failures.txt || true
           git add app/reports/home-screenshots
           git diff --cached --quiet && exit 0
           git commit -m "chore: home screenshot evidence [ARC-64] [skip ci]"
