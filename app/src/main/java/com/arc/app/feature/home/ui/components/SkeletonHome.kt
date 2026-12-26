@@ -16,10 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -33,7 +34,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.home.ui.theme.HomeColors
 import com.arc.app.feature.home.ui.theme.HomeShape
+import com.arc.app.feature.home.ui.theme.HomeSizeClass
 import com.arc.app.feature.home.ui.theme.HomeSpacing
+import com.arc.app.feature.home.ui.theme.LocalHomeMetrics
 
 /** Shimmer band shared by every skeleton block; allocated once per process, never per frame. */
 private val ShimmerBand = Brush.horizontalGradient(
@@ -87,10 +90,15 @@ private fun ShimmerBlock(
 }
 
 /**
- * Loading skeleton for the Home feed area with the HOMEPAGE-SPEC v1 render geometry:
- * hero block (300dp, r24), chip row (88dp tile + 48dp pills), featured card (152dp, r20),
- * the three-card live rail (268dp cards clipped at the right edge, never wrapped) and the
- * quick 2x2 tiles (72dp, r16) — all on [HomeColors.Canvas] with [HomeColors.Track] blocks.
+ * Loading skeleton for the Home feed area with DEC-004v2 scale-aware vertical geometry and
+ * DEC-005 chips row (no All tile): hero block ([LocalHomeMetrics.heroHeight], r24), chip row
+ * starting with the Tournaments pill (48dp touch floor, fixed), featured card (152dp scaled,
+ * min 128dp, r20), three-card live rail (container 134dp scaled, min 130dp; fixed 268dp card
+ * width with 3rd clipped at the right edge) and quick 2x2 tiles (72dp scaled, min 48dp, r16)
+ * — all on [HomeColors.Canvas] with [HomeColors.Track] blocks.
+ *
+ * Horizontal spacing/padding and touch-target floors stay fixed; content is centered and capped
+ * at 600dp on [HomeSizeClass.Medium]/[HomeSizeClass.Expanded].
  *
  * TalkBack gets exactly one node, "Loading home": the whole block subtree is collapsed with
  * [clearAndSetSemantics]. The shimmer runs from one infinite transition and each block sweeps a
@@ -101,31 +109,44 @@ private fun ShimmerBlock(
  */
 @Composable
 fun SkeletonHome(modifier: Modifier = Modifier) {
+    val metrics = LocalHomeMetrics.current
+    val sectionGap = metrics.vs(HomeSpacing.SectionGap)
+    val itemGap = metrics.vs(HomeSpacing.ItemGap)
+    val heroHeight = metrics.heroHeight
+    val featuredHeight = maxOf(metrics.vs(152.dp), 128.dp)
+    val railHeight = maxOf(metrics.vs(134.dp), 130.dp)
+    val quickTileHeight = maxOf(metrics.vs(72.dp), HomeSpacing.TouchTarget)
     val progress = rememberHomeShimmerProgress()
-    Column(
+    val columnModifier = if (metrics.sizeClass != HomeSizeClass.Compact) {
+        Modifier
+            .widthIn(max = metrics.contentMaxWidth ?: 600.dp)
+            .fillMaxWidth()
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(HomeColors.Canvas)
             .testTag(HomeComponentTags.Skeleton),
-        verticalArrangement = Arrangement.spacedBy(HomeSpacing.SectionGap),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = columnModifier
                 .clearAndSetSemantics { contentDescription = "Loading home" },
-            verticalArrangement = Arrangement.spacedBy(HomeSpacing.SectionGap),
+            verticalArrangement = Arrangement.spacedBy(sectionGap),
         ) {
-            // (4) Hero block
+            // (4) Hero block — elastic heroHeight (DEC-004v2 §2)
             ShimmerBlock(
                 progress = progress,
                 shape = HomeShape.Hero,
                 modifier = Modifier
                     .padding(horizontal = HomeSpacing.Horizontal)
                     .fillMaxWidth()
-                    .height(300.dp)
+                    .height(heroHeight)
                     .testTag(HomeComponentTags.SkeletonHero),
             )
-            // (5) Chip row: tile + pills clip at the screen edge, exactly like the render
+            // (5) Chip row (DEC-005): Tournaments pill first, 48dp touch floor; no All tile.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -137,46 +158,41 @@ fun SkeletonHome(modifier: Modifier = Modifier) {
                 ) {
                     ShimmerBlock(
                         progress = progress,
-                        shape = HomeShape.AllTile,
-                        modifier = Modifier.size(88.dp),
-                    )
-                    ShimmerBlock(
-                        progress = progress,
                         shape = HomeShape.Pill,
                         modifier = Modifier
                             .width(110.dp)
-                            .height(48.dp),
+                            .height(HomeSpacing.TouchTarget),
                     )
                     ShimmerBlock(
                         progress = progress,
                         shape = HomeShape.Pill,
                         modifier = Modifier
                             .width(96.dp)
-                            .height(48.dp),
+                            .height(HomeSpacing.TouchTarget),
                     )
                     ShimmerBlock(
                         progress = progress,
                         shape = HomeShape.Pill,
                         modifier = Modifier
                             .width(88.dp)
-                            .height(48.dp),
+                            .height(HomeSpacing.TouchTarget),
                     )
                 }
             }
-            // (6) Featured card
+            // (6) Featured card — scaled vertical height, min 128dp floor
             ShimmerBlock(
                 progress = progress,
                 shape = HomeShape.Card,
                 modifier = Modifier
                     .padding(horizontal = HomeSpacing.Horizontal)
                     .fillMaxWidth()
-                    .height(152.dp),
+                    .height(featuredHeight),
             )
-            // (7) Live rail: exactly three cards, third clips at the right edge (no wrap)
+            // (7) Live rail: scaled container height (>=130dp), fixed 268dp card width with 3rd clip
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(134.dp)
+                    .height(railHeight)
                     .clipToBounds(),
             ) {
                 Row(
@@ -194,10 +210,10 @@ fun SkeletonHome(modifier: Modifier = Modifier) {
                     }
                 }
             }
-            // (8) Quick actions 2x2, h72 r16 gap12
+            // (8) Quick actions 2x2: scaled height (>=48dp touch floor), fixed h-gap/h-pad
             Column(
                 modifier = Modifier.padding(horizontal = HomeSpacing.Horizontal),
-                verticalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
+                verticalArrangement = Arrangement.spacedBy(itemGap),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
                     ShimmerBlock(
@@ -205,14 +221,14 @@ fun SkeletonHome(modifier: Modifier = Modifier) {
                         shape = HomeShape.Tile,
                         modifier = Modifier
                             .weight(1f)
-                            .height(72.dp),
+                            .height(quickTileHeight),
                     )
                     ShimmerBlock(
                         progress = progress,
                         shape = HomeShape.Tile,
                         modifier = Modifier
                             .weight(1f)
-                            .height(72.dp),
+                            .height(quickTileHeight),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap)) {
@@ -221,14 +237,14 @@ fun SkeletonHome(modifier: Modifier = Modifier) {
                         shape = HomeShape.Tile,
                         modifier = Modifier
                             .weight(1f)
-                            .height(72.dp),
+                            .height(quickTileHeight),
                     )
                     ShimmerBlock(
                         progress = progress,
                         shape = HomeShape.Tile,
                         modifier = Modifier
                             .weight(1f)
-                            .height(72.dp),
+                            .height(quickTileHeight),
                     )
                 }
             }

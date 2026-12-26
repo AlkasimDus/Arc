@@ -3,10 +3,12 @@ package com.arc.app.feature.home.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,12 +23,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.home.ui.theme.HomeColors
 import com.arc.app.feature.home.ui.theme.HomeShape
+import com.arc.app.feature.home.ui.theme.HomeSizeClass
 import com.arc.app.feature.home.ui.theme.HomeSpacing
 import com.arc.app.feature.home.ui.theme.HomeType
+import com.arc.app.feature.home.ui.theme.LocalHomeMetrics
 
 /**
  * Line-art pitch empty state: white card, ink pitch drawn with vector strokes, muted copy and
  * an orange [HomeRetryCta] (white label, >=48dp). Use when the feed is empty but healthy.
+ *
+ * Vertical spacing, padding and pitch height scale with [LocalHomeMetrics.vs]; horizontal
+ * padding and the 48dp [HomeRetryCta] floor stay fixed. Centered and capped at 600dp on
+ * [HomeSizeClass.Medium]/[HomeSizeClass.Expanded].
  */
 @Composable
 fun EmptyPitch(
@@ -36,36 +44,51 @@ fun EmptyPitch(
     body: String = "Tournaments and friendlies you join will show up here.",
     ctaLabel: String = "Retry",
 ) {
-    Column(
-        modifier = modifier
+    val metrics = LocalHomeMetrics.current
+    val columnModifier = if (metrics.sizeClass != HomeSizeClass.Compact) {
+        Modifier
+            .widthIn(max = metrics.contentMaxWidth ?: 600.dp)
             .fillMaxWidth()
-            .clip(HomeShape.Card)
-            .background(HomeColors.Card)
-            .padding(HomeSpacing.SectionGap)
-            .testTag(HomeComponentTags.EmptyPitch),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(HomeSpacing.Horizontal),
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        LineArtPitch(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp),
-        )
-        Text(
-            text = title,
-            style = HomeType.SectionTitle.copy(color = HomeColors.Muted),
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = body,
-            style = HomeType.Body.copy(color = HomeColors.Muted),
-            textAlign = TextAlign.Center,
-        )
-        HomeRetryCta(
-            label = ctaLabel,
-            onClick = onRetry,
-            testTag = HomeComponentTags.EmptyRetry,
-        )
+        Column(
+            modifier = columnModifier
+                .clip(HomeShape.Card)
+                .background(HomeColors.Card)
+                .padding(
+                    horizontal = HomeSpacing.SectionGap,
+                    vertical = metrics.vs(HomeSpacing.SectionGap),
+                )
+                .testTag(HomeComponentTags.EmptyPitch),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(metrics.vs(HomeSpacing.Horizontal)),
+        ) {
+            LineArtPitch(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(metrics.vs(160.dp)),
+            )
+            Text(
+                text = title,
+                style = HomeType.SectionTitle.copy(color = HomeColors.Muted),
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = body,
+                style = HomeType.Body.copy(color = HomeColors.Muted),
+                textAlign = TextAlign.Center,
+            )
+            HomeRetryCta(
+                label = ctaLabel,
+                onClick = onRetry,
+                testTag = HomeComponentTags.EmptyRetry,
+            )
+        }
     }
 }
 
