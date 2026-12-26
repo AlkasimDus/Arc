@@ -1,7 +1,10 @@
 package com.arc.app.feature.home.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -15,7 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.arc.app.feature.home.ui.theme.HomeMetrics
+import com.arc.app.feature.home.ui.theme.HomeSizeClass
 import com.arc.app.feature.home.ui.theme.HomeSpacing
+import com.arc.app.feature.home.ui.theme.LocalHomeMetrics
 
 /**
  * Cache-window presets — the current Compose replacement for `beyondBoundsItemCount`.
@@ -23,13 +29,13 @@ import com.arc.app.feature.home.ui.theme.HomeSpacing
  * ready before the user scrolls to it.
  */
 object StableListDefaults {
-    /** Live rail: one 268dp card plus the 12dp gap ahead of the viewport. */
+    /** Live rail: one 268dp card plus the 12dp gap ahead of the viewport (horizontal, fixed). */
     val RailAhead: Dp = 280.dp
 
     /** Nothing retained behind the rail viewport. */
     val RailBehind: Dp = 0.dp
 
-    /** Feed card height the column tuning is derived from. */
+    /** Baseline feed card height the column tuning is derived from (scale=1f). */
     val FeedCardHeight: Dp = 176.dp
 
     /** Two feed cards plus the 12dp gap ahead of the viewport. */
@@ -37,6 +43,12 @@ object StableListDefaults {
 
     /** One feed card behind the viewport for cheap back-scroll. */
     val FeedBehind: Dp = FeedCardHeight
+
+    /**
+     * Vertical-scale-aware feed card height hint for prefetch tuning, clamped to >=120dp so
+     * cache windows track denser cards on compact phones without collapsing.
+     */
+    fun scaledFeedCardHeight(metrics: HomeMetrics): Dp = maxOf(metrics.vs(FeedCardHeight), 120.dp)
 
     /** Live rail cache window: [RailAhead]/[RailBehind], refilled while the layout is idle. */
     fun RailCacheWindow(): LazyLayoutCacheWindow =
@@ -85,28 +97,47 @@ fun StableLazyRow(
 }
 
 /**
- * Vertical feed list with HOMEPAGE-SPEC defaults: 16dp side padding, 24dp section gap,
- * feed-tuned cache window. Emit items with [stableItems].
+ * Vertical feed list with HOMEPAGE-SPEC defaults: 16dp side padding, vertical section gap scaled
+ * via [LocalHomeMetrics.vs], and feed-tuned cache window scaled and clamped to >=120dp so
+ * prefetch tracks denser cards. Centered and capped at 600dp on
+ * [HomeSizeClass.Medium]/[HomeSizeClass.Expanded]. Emit items with [stableItems].
  */
 @Composable
 fun StableLazyColumn(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(horizontal = HomeSpacing.Horizontal),
-    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(HomeSpacing.SectionGap),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(
+        LocalHomeMetrics.current.vs(HomeSpacing.SectionGap),
+    ),
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    cacheWindow: LazyLayoutCacheWindow = StableListDefaults.FeedCacheWindow(),
+    cacheWindow: LazyLayoutCacheWindow = StableListDefaults.FeedCacheWindow(
+        cardHeight = StableListDefaults.scaledFeedCardHeight(LocalHomeMetrics.current),
+    ),
     content: LazyListScope.() -> Unit,
 ) {
-    LazyColumn(
+    val metrics = LocalHomeMetrics.current
+    val columnModifier = if (metrics.sizeClass != HomeSizeClass.Compact) {
+        Modifier
+            .widthIn(max = metrics.contentMaxWidth ?: 600.dp)
+            .fillMaxWidth()
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Box(
         modifier = modifier,
-        state = state,
-        contentPadding = contentPadding,
-        verticalArrangement = verticalArrangement,
-        horizontalAlignment = horizontalAlignment,
-        cacheWindow = cacheWindow,
-        content = content,
-    )
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            modifier = columnModifier,
+            state = state,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+            cacheWindow = cacheWindow,
+            content = content,
+        )
+    }
 }
 
 /**
