@@ -220,7 +220,8 @@ jobs:
         shell: bash
         run: |
           set +e
-          python3 - <<'PY' > /tmp/fails.txt || true
+          grep -aE "^e: |^w: .*(home/)" arc-build-evidence/gradle-compile-tests.txt 2>/dev/null | head -6 > /tmp/fails.txt || true
+          python3 - <<'PY' >> /tmp/fails.txt || true
           import glob, xml.etree.ElementTree as ET
           paths = (glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')
                    + glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
