@@ -584,7 +584,10 @@ abstract class HomeResponsiveMatrixBase {
         // descendant to the feed's ScrollBy container — the same precedented
         // API ChatThreadContentTest uses (touch-swipe helpers are not used:
         // they are absent from the BOM 2026.12 ui-test surface).
-        compose.onRoot().performScrollToNode(hasText("Quick Actions"))
+        // Target the LAST feed item, not the "Quick Actions" header: on the
+        // tablet row that header is already on screen, so scrolling to it moves
+        // nothing and the probe would report a false "no scroll".
+        compose.onRoot().performScrollToNode(hasTestTag("home_action_me"))
         compose.waitForIdle()
         val logoTopAfter = cdBoxes("Arc logo").first().top
         val swipeMoved = logoTopAfter < logoTopBefore - 5f
