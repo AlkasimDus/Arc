@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,11 +124,11 @@ class TournamentParityTest {
         // Actual seeded fields, rendered by the production S2 composable.
         compose.onNodeWithText(t.name).assertExists()
         compose.onNodeWithText("Participants (${t.participantCount}/${t.maxParticipants})").assertExists()
-        compose.onAllNodesWithText("Single elimination").assertCountAtLeast(1)
+        assertTrue(compose.onAllNodesWithText("Single elimination").fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithText(statusLabel(t.status)).assertExists()
         // SINGLE_ELIM tabs: Bracket + Fixtures only.
-        compose.onAllNodesWithText("Bracket").assertCountAtLeast(1)
-        compose.onAllNodesWithText("Fixtures").assertCountAtLeast(1)
+        assertTrue(compose.onAllNodesWithText("Bracket").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("Fixtures").fetchSemanticsNodes().isNotEmpty())
         // CRITICAL: no league Table/Standings tab for single elimination.
         compose.onNodeWithText("Table").assertDoesNotExist()
         compose.onNodeWithText("Standings").assertDoesNotExist()
@@ -203,8 +204,8 @@ class TournamentParityTest {
             )
         }
         compose.onNodeWithText("Arc Champion League").assertExists()
-        compose.onAllNodesWithText("Table").assertCountAtLeast(1)
-        compose.onAllNodesWithText("Bracket").assertCountAtLeast(1)
+        assertTrue(compose.onAllNodesWithText("Table").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("Bracket").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -228,6 +229,6 @@ class TournamentParityTest {
         compose.onNodeWithText("Arc Champion League").assertExists()
         compose.onNodeWithText(first.name).assertExists()
         compose.onNodeWithText("${first.participantCount}/${first.maxParticipants}").assertExists()
-        compose.onAllNodesWithText("Single elimination").assertCountAtLeast(1)
+        assertTrue(compose.onAllNodesWithText("Single elimination").fetchSemanticsNodes().isNotEmpty())
     }
 }
