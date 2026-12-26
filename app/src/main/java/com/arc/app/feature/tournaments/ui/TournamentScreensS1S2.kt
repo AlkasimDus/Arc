@@ -13,8 +13,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.tournaments.domain.*
-import java.text.DateFormat
-import java.util.Date
 
 enum class UIPhase { LOADING, EMPTY, ERROR, OFFLINE, POPULATED }
 enum class S1Sort { START, PARTICIPANTS, NAME }
@@ -93,7 +91,7 @@ fun S1Screen(s: S1State, onTab: (TournamentTab) -> Unit, onOpen: (String) -> Uni
 @Composable private fun TCardItem(t: Tournament, m: TMetrics, onClick: () -> Unit) = TCard(onClick) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(t.name, style = TT.T3, color = TC.G900, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(TS.Sm)); TChip(t.status)
+        Spacer(Modifier.width(TS.Sm)); TChip(t.status, t.participantCount >= t.maxParticipants)
     }
     Spacer(Modifier.height(m.v(6.dp, 4.dp)))
     Text(tFormat(t.format), style = TT.B2, color = TC.G600)
@@ -105,7 +103,7 @@ fun S1Screen(s: S1State, onTab: (TournamentTab) -> Unit, onOpen: (String) -> Uni
     }
     t.startsAt?.let {
         Spacer(Modifier.height(TS.Sm))
-        Text("Starts " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)), style = TT.TabCap, color = TC.G600)
+        Text(tStartsAt(it), style = TT.TabCap, color = TC.G600)
     }
 }
 @Composable internal fun TEmptyBox(title: String, body: String, cta: String, onCta: () -> Unit) = Column(
@@ -140,7 +138,7 @@ fun S2Screen(s: S2State, now: Long, onBack: () -> Unit, onRetry: () -> Unit, onT
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(TS.Lg), verticalArrangement = Arrangement.spacedBy(TS.Lg)) {
                             Text(t.name, style = TT.T1, color = TC.G900, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TS.Md)) {
-                                TChip(t.status)
+                                TChip(t.status, t.participantCount >= t.maxParticipants)
                                 tStartsIn(t.startsAt, now, t.status)?.let { TCountdown(it, tSeconds(t.startsAt, now)) }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(TS.Xs)) {
@@ -194,8 +192,9 @@ fun S2Screen(s: S2State, now: Long, onBack: () -> Unit, onRetry: () -> Unit, onT
                 t.isOrganizer -> { TPrimary("Start", { onDialog(S2Dlg.START) }, Modifier.weight(1f)); TSecondary("Cancel", { onDialog(S2Dlg.CANCEL) }, Modifier.weight(1f), TC.Error, TC.Error) }
                 t.isParticipant -> TSecondary("Leave", { onDialog(S2Dlg.LEAVE) }, Modifier.weight(1f))
                 else -> {
-                    TPrimary("Join", { onDialog(S2Dlg.JOIN) }, Modifier.weight(1f), t.participantCount < t.maxParticipants)
-                    if (t.participantCount >= t.maxParticipants) Text("Tournament full", style = TT.Cap, color = TC.Error)
+                    val full = t.participantCount >= t.maxParticipants
+                    TPrimary("Join", { onDialog(S2Dlg.JOIN) }, Modifier.weight(1f), !full)
+                    if (full) TPill("Full", TC.G400, TC.G100, TC.G600)
                 }
             }
             TournamentStatus.STARTED -> {

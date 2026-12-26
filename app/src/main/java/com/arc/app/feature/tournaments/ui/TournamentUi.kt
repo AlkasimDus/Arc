@@ -6,12 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
@@ -19,6 +20,9 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import com.arc.app.R
 import com.arc.app.feature.tournaments.domain.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.max
 
 /** Arc palette unified with Home (white-on-orange primary CTAs). */
@@ -78,12 +82,25 @@ fun TRoot(content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().height(TS.TopBar).background(TC.White).padding(horizontal = TS.Sm), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) TIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
         Text(title, style = TT.T2, color = TC.G900, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = TS.Sm))
-        if (actionLabel != null && onAction != null) TIconButton(Icons.Filled.MoreVert, actionLabel, onAction)
+        if (actionLabel != null && onAction != null) TSliderButton(actionLabel, onAction)
     }
 }
 @Composable private fun TIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Box(Modifier.size(TS.Touch).clip(CircleShape).clickable(onClick = onClick).semantics { role = Role.Button; contentDescription = label }, Alignment.Center) {
         Icon(icon, null, tint = TC.G900, modifier = Modifier.size(24.dp))
+    }
+}
+/** Sliders (tune) icon for filter/sort — drawn locally since material-icons-core omits Tune. */
+@Composable private fun TSliderButton(label: String, onClick: () -> Unit) {
+    Box(Modifier.size(TS.Touch).clip(CircleShape).clickable(onClick = onClick).semantics { role = Role.Button; contentDescription = label }, Alignment.Center) {
+        Canvas(Modifier.size(24.dp)) {
+            val s = size.width / 24f; val stroke = 2.dp.toPx(); val r = 3.2.dp.toPx()
+            listOf(6f, 12f, 18f).forEach { y -> drawLine(TC.G900, Offset(2f * s, y * s), Offset(22f * s, y * s), stroke) }
+            listOf(8f, 16f, 10f).forEachIndexed { i, x ->
+                val c = Offset(x * s, (6f + i * 6f) * s)
+                drawCircle(TC.White, r, c); drawCircle(TC.G900, r, c, style = Stroke(stroke))
+            }
+        }
     }
 }
 @Composable fun TOffline() = Box(Modifier.fillMaxWidth().height(TS.Offline).background(TC.Warning), Alignment.Center) {
@@ -105,17 +122,20 @@ fun TRoot(content: @Composable () -> Unit) {
         repeat(count) { Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).background(TC.G200.copy(alpha = a))) }
     }
 }
-@Composable fun TChip(status: TournamentStatus) {
-    val (label, dot, tint, ink) = when (status) {
-        TournamentStatus.OPEN -> Quad("Open", TC.O500, TC.OTint, TC.G900)
-        TournamentStatus.STARTED -> Quad("Started", TC.Success, TC.GreenTint, TC.G900)
-        TournamentStatus.FINISHED -> Quad("Finished", TC.G400, TC.G100, TC.G600)
-        TournamentStatus.CANCELLED -> Quad("Cancelled", TC.Error, TC.RedTint, TC.Error)
-    }
-    Row(Modifier.clip(CircleShape).background(tint).heightIn(28.dp).padding(horizontal = TS.Md, vertical = TS.Xs)
+@Composable fun TPill(label: String, dot: Color, tint: Color, ink: Color) = Row(
+    Modifier.clip(CircleShape).background(tint).heightIn(28.dp).padding(horizontal = TS.Md, vertical = TS.Xs)
         .semantics { contentDescription = "Status $label" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TS.Xs)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot)); Text(label, style = TT.Cap, color = ink)
+    Box(Modifier.size(8.dp).clip(CircleShape).background(dot)); Text(label, style = TT.Cap, color = ink)
+}
+@Composable fun TChip(status: TournamentStatus, full: Boolean = false) {
+    val (label, dot, tint, ink) = when {
+        full && status == TournamentStatus.OPEN -> Quad("Full", TC.G400, TC.G100, TC.G600)
+        status == TournamentStatus.OPEN -> Quad("Open", TC.White, TC.O500, TC.White)
+        status == TournamentStatus.STARTED -> Quad("Started", TC.Success, TC.GreenTint, TC.G900)
+        status == TournamentStatus.FINISHED -> Quad("Finished", TC.G400, TC.G100, TC.G600)
+        else -> Quad("Cancelled", TC.Error, TC.RedTint, TC.Error)
     }
+    TPill(label, dot, tint, ink)
 }
 @Composable fun TPrimary(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
     Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = if (enabled) TC.O500 else TC.G200,
@@ -199,6 +219,7 @@ fun tStartsIn(startsAt: Long?, now: Long, status: TournamentStatus): String? {
     val m = r % 3_600_000L / 60_000L; val s = r % 60_000L / 1_000L
     return when { d > 0 -> "Starts in ${d}d ${h}h"; h > 0 -> "Starts in ${h}h ${m}m"; m > 0 -> "Starts in ${m}m ${String.format("%02d", s)}s"; else -> "Starts in ${s}s" }
 }
+fun tStartsAt(ts: Long): String = "Starts " + SimpleDateFormat("dd MMM yyyy HH:mm", Locale.ENGLISH).format(Date(ts))
 fun tSeconds(at: Long?, now: Long) = max(0L, ((at ?: now) - now) / 1000L)
 fun tCrest(name: String) = name.filter { it.isLetter() || it.isDigit() }.take(3).uppercase().padEnd(3, '-')
 fun tDuration(sec: Long): String {

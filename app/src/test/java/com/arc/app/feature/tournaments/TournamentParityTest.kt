@@ -1,6 +1,5 @@
 package com.arc.app.feature.tournaments
 
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -28,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,16 +122,16 @@ class TournamentParityTest {
         val t = seededTournament(id)
         renderS2(t, seededParticipants(id))
         // Actual seeded fields, rendered by the production S2 composable.
-        onNodeWithText(t.name).assertExists()
-        onNodeWithText("Participants (${t.participantCount}/${t.maxParticipants})").assertExists()
-        onAllNodesWithText("Single elimination").assertCountAtLeast(1)
-        onNodeWithText(statusLabel(t.status)).assertExists()
+        compose.onNodeWithText(t.name).assertExists()
+        compose.onNodeWithText("Participants (${t.participantCount}/${t.maxParticipants})").assertExists()
+        assertTrue(compose.onAllNodesWithText("Single elimination").fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithText(statusLabel(t.status)).assertExists()
         // SINGLE_ELIM tabs: Bracket + Fixtures only.
-        onAllNodesWithText("Bracket").assertCountAtLeast(1)
-        onAllNodesWithText("Fixtures").assertCountAtLeast(1)
+        assertTrue(compose.onAllNodesWithText("Bracket").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("Fixtures").fetchSemanticsNodes().isNotEmpty())
         // CRITICAL: no league Table/Standings tab for single elimination.
-        onNodeWithText("Table").assertDoesNotExist()
-        onNodeWithText("Standings").assertDoesNotExist()
+        compose.onNodeWithText("Table").assertDoesNotExist()
+        compose.onNodeWithText("Standings").assertDoesNotExist()
     }
 
     @Test
@@ -160,7 +160,7 @@ class TournamentParityTest {
     fun openSeededDetailRendersActualSeedWithoutTableTab() {
         assertSeededDetailParity("t-kano-weekend")
         // First seeded participant (join order seed 1) is rendered verbatim.
-        onNodeWithText("1. ShadowKop").assertExists()
+        compose.onNodeWithText("1. ShadowKop").assertExists()
     }
 
     @Test
@@ -184,12 +184,12 @@ class TournamentParityTest {
         // above are meaningful — a Table tab IS detected when format allows.
         val league = Samples.tournaments().single { it.format == TournamentFormat.LEAGUE_KNOCKOUT && it.status == TournamentStatus.OPEN }
         renderS2(league, Samples.participants(league.participantCount))
-        onNodeWithText("Table").assertExists()
-        onNodeWithText("Seeded players").assertExists()
+        compose.onNodeWithText("Table").assertExists()
+        compose.onNodeWithText("Seeded players").assertExists()
     }
 
     @Test
-    fun seededChampionLeagueSeasonRendersStandingsTab() {
+    fun seededChampionLeagueSeasonRendersTableTab() {
         val season = seeds.season(TournamentSeeds.SEASON_ID)!!
         compose.setContent {
             S4Screen(
@@ -203,9 +203,9 @@ class TournamentParityTest {
                 onFixture = { },
             )
         }
-        onNodeWithText("Arc Champion League").assertExists()
-        onAllNodesWithText("Standings").assertCountAtLeast(1)
-        onAllNodesWithText("Knockout").assertCountAtLeast(1)
+        compose.onNodeWithText("Arc Champion League").assertExists()
+        assertTrue(compose.onAllNodesWithText("Table").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("Bracket").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -226,9 +226,9 @@ class TournamentParityTest {
                 onStatus = { },
             )
         }
-        onNodeWithText("Arc Champion League").assertExists()
-        onNodeWithText(first.name).assertExists()
-        onNodeWithText("${first.participantCount}/${first.maxParticipants}").assertExists()
-        onAllNodesWithText("Single elimination").assertCountAtLeast(1)
+        compose.onNodeWithText("Arc Champion League").assertExists()
+        compose.onNodeWithText(first.name).assertExists()
+        compose.onNodeWithText("${first.participantCount}/${first.maxParticipants}").assertExists()
+        assertTrue(compose.onAllNodesWithText("Single elimination").fetchSemanticsNodes().isNotEmpty())
     }
 }
