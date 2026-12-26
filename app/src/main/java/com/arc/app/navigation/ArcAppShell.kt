@@ -45,10 +45,10 @@ import com.arc.app.feature.friendmatch.ui.common.rememberFriendMatchUiController
 import com.arc.app.feature.home.ui.HomeCallbacks
 import com.arc.app.feature.home.ui.HomeScreen
 import com.arc.app.feature.profile.ProfileScreen
-import com.arc.app.feature.tournaments.ui.S1TournamentListRoute
-import com.arc.app.feature.tournaments.ui.S2TournamentDetailRoute
-import com.arc.app.feature.tournaments.ui.S3BracketRoute
-import com.arc.app.feature.tournaments.ui.S4ChampionLeagueRoute
+import com.arc.app.feature.tournaments.ui.S1Host
+import com.arc.app.feature.tournaments.ui.S2Host
+import com.arc.app.feature.tournaments.ui.S3Host
+import com.arc.app.feature.tournaments.ui.S4Host
 import com.arc.app.feature.tournaments.ui.TournamentUiRoutes
 import com.arc.app.ui.theme.ArcColors
 import com.arc.app.ui.theme.ArcSpacing
@@ -69,7 +69,7 @@ fun ArcAppShell(
         HomeScreen(callbacks = HomeCallbacks(onNavigate = onNavigate))
     },
     tournamentsContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
-        S1TournamentListRoute(onNavigate = onNavigate)
+        S1Host(onNavigate = onNavigate)
     },
     chatContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
         ChatScreen(onNavigate = onNavigate)
@@ -207,17 +207,17 @@ fun ArcAppShell(
             // destinations (docs/04 §1). SCR-09: creation is superseded by the
             // Arc Champion League screen.
             composable(TournamentUiRoutes.CHAMPION_LEAGUE) {
-                S4ChampionLeagueRoute(onBack = { navController.popBackStack() })
+                S4Host(onBack = { navController.popBackStack() })
             }
             composable(TournamentUiRoutes.DETAIL_PATTERN) { entry ->
-                S2TournamentDetailRoute(
+                S2Host(
                     tournamentId = entry.arguments?.getString("id").orEmpty(),
                     onBack = { navController.popBackStack() },
                     onNavigate = { route -> navController.navigate(route) },
                 )
             }
             composable(TournamentUiRoutes.BRACKET_PATTERN) { entry ->
-                S3BracketRoute(
+                S3Host(
                     tournamentId = entry.arguments?.getString("id").orEmpty(),
                     onBack = { navController.popBackStack() },
                     onNavigate = { route -> navController.navigate(route) },
