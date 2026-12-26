@@ -484,10 +484,11 @@ internal object Dec004v2 {
         "412x915" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 70f, unreachableTailDp = 0f),
         "412x960" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 25f, unreachableTailDp = 0f),
         "673x841" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 107f, unreachableTailDp = 0f),
-        // Tablet row: the fold DOES fit (zero-swipe holds), but production's
+        // Tablet row: the fold fits with 306dp to spare (zero-swipe holds), but
+        // production's
         // floored-height estimate skips the §4 scroll fallback although the feed
         // overflows by 132dp, so the tail is unreachable by gesture.
-        "800x1280" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 0f, unreachableTailDp = 132f),
+        "800x1280" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = -306f, unreachableTailDp = 132f),
     )
 
     fun pinnedFor(widthDp: Float, heightDp: Float): MeasuredDelta? = PINNED[rowLabel(widthDp, heightDp)]
