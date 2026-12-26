@@ -447,49 +447,46 @@ internal object Dec004v2 {
         "${widthDp.toInt()}x${heightDp.toInt()}"
 
     /**
-     * Measured production deltas against DEC §4 for one matrix size (ARC-64).
+     * Primary-fold budget for one matrix size (ARC-64), measured on the real
+     * layout. Only the **D1** finding is pinned now.
      *
-     * The contract's §4/§6 "zero-swipe on the primary fold", "no clipping" and
-     * "scroll iff content overflows" rules are NOT all satisfiable by the
-     * shipped `ui/` layer: the fold is taller than the fold viewport at every
-     * compact height, the elastic hero clips its CTA at the short end of the
-     * band, and the production content-height estimate misses the scroll
-     * fallback on the tablet row. `app/src/test` cannot change layout, so the
-     * suite pins the measured delta per size: green means "production still
-     * behaves exactly like this"; the moment `ui/` fixes a case the pin breaks
-     * and must be updated, which keeps the suite honest instead of silently
-     * relaxing a floor.
+     * History: the ARC-64 first pass also pinned a hero-CTA clip (D2) and an
+     * unreachable feed tail (D3) because the shipped `ui/` layer had them. Both
+     * are fixed in production (`#63`: the elastic hero grows with `heightIn(min)`
+     * so its frozen copy always fits, and the §4 scroll fallback is attached
+     * unconditionally), so those two deltas are now asserted as **zero** for
+     * every size instead of pinned — a regression fails immediately rather than
+     * matching a pin.
+     *
+     * What remains is D1: on compact heights DEC §4's "zero-swipe on the primary
+     * fold" is unsatisfiable, because the fold's mandated floors (top bar,
+     * greeting, search, hero, pager dots, chips row, section header + featured
+     * card) already exceed the space above the pinned bar. Scroll there is the
+     * expected, contract-permitted outcome; the fold overflow is pinned per size
+     * so any `ui/` reflow that changes it is caught and re-baselined
+     * deliberately.
      */
-    data class MeasuredDelta(
-        /** dp the elastic hero's CTA protrudes past the hero box (0 = no clip). */
-        val heroCtaClipDp: Float,
-        /** dp of the primary fold (featured card bottom) below the fold viewport. */
-        val foldOverflowDp: Float,
-        /** dp of feed tail unreachable because §4's scroll fallback is missing. */
-        val unreachableTailDp: Float,
+    data class FoldBudget(
+        /** dp of the primary fold (featured card bottom) below the fold viewport; ≤0 = fits. */
+        val overflowDp: Float,
     )
 
     /**
-     * Pinned per-size production deltas (ARC-64 measurement run, Robolectric
-     * 0dp-inset windows). `null` disables the pin for a size, which makes the
-     * suite REPORT the measurement instead of asserting it.
+     * Pinned per-size fold overflow (ARC-64 re-baseline on top of `#63`,
+     * Robolectric 0dp-inset windows, ±[TOLERANCE_DP]). `null` disables the pin
+     * for a size, which makes the suite REPORT the measurement instead of
+     * asserting it.
      */
-    var PINNED: Map<String, MeasuredDelta> = mapOf(
-        // ARC-64 measurement run (Robolectric, safeDrawing insets = 0dp).
-        // 360x640 is the explicit "scroll is ACCEPTABLE" pass: the fold cannot
-        // fit and the elastic hero clips its CTA by 22dp (contract §4 tension).
-        "360x640" to MeasuredDelta(heroCtaClipDp = 22f, foldOverflowDp = 223f, unreachableTailDp = 0f),
-        "360x800" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 137f, unreachableTailDp = 0f),
-        "393x873" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 98f, unreachableTailDp = 0f),
-        "412x915" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 70f, unreachableTailDp = 0f),
-        "412x960" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 25f, unreachableTailDp = 0f),
-        "673x841" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 107f, unreachableTailDp = 0f),
-        // Tablet row: the fold fits with 306dp to spare (zero-swipe holds), but
-        // production's
-        // floored-height estimate skips the §4 scroll fallback although the feed
-        // overflows by 132dp, so the tail is unreachable by gesture.
-        "800x1280" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = -306f, unreachableTailDp = 132f),
+    var PINNED: Map<String, FoldBudget> = mapOf(
+        "360x640" to FoldBudget(overflowDp = 245f),
+        "360x800" to FoldBudget(overflowDp = 137f),
+        "393x873" to FoldBudget(overflowDp = 98f),
+        "412x915" to FoldBudget(overflowDp = 70f),
+        "412x960" to FoldBudget(overflowDp = 25f),
+        "673x841" to FoldBudget(overflowDp = 107f),
+        // Tablet row: the fold fits with 306dp to spare, i.e. zero-swipe holds.
+        "800x1280" to FoldBudget(overflowDp = -306f),
     )
 
-    fun pinnedFor(widthDp: Float, heightDp: Float): MeasuredDelta? = PINNED[rowLabel(widthDp, heightDp)]
+    fun pinnedFor(widthDp: Float, heightDp: Float): FoldBudget? = PINNED[rowLabel(widthDp, heightDp)]
 }

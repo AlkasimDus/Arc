@@ -455,15 +455,16 @@ abstract class HomeResponsiveMatrixBase {
             assertInside(textBoxes(text).first(), hero, "hero \"$text\" $where")
         }
         assertInside(textBoxes("Register Now →").first(), rect("home_hero_cta"), "hero CTA label $where")
-        // §4.5 no-clip: at the short end of the elastic band the frozen hero copy
-        // does not fit, so the CTA protrudes past the hero box. Pinned per size.
+        // §4.5 no-clip (D2, fixed in #63): the elastic hero grows with
+        // heightIn(min = heroHeight), so its frozen copy — CTA included — always
+        // fits the hero box at every size. No pin: any regression fails here.
         val ctaClip = maxOf(0f, rect("home_hero_cta").bottom - hero.bottom)
-        val pinned = Dec004v2.pinnedFor(v.width, v.height)
-        if (pinned != null) {
-            assertNear(pinned.heroCtaClipDp, ctaClip, "hero CTA clip $where")
-        } else {
-            assertEquals("unpinned hero CTA clip $where: measured $ctaClip dp", 0f, ctaClip)
-        }
+        assertNear(
+            0f,
+            ctaClip,
+            "hero CTA clipped by the elastic hero $where " +
+                "(hero bottom=${hero.bottom}, cta bottom=${rect("home_hero_cta").bottom})",
+        )
 
         // Featured card (§3.1 wrap): every row inside the card bounds.
         val featured = rect("home_featured_card")
@@ -572,11 +573,23 @@ abstract class HomeResponsiveMatrixBase {
         val logoTopAfter = cdBoxes("Arc logo").first().top
         val swipeMoved = logoTopAfter < logoTopBefore - 5f
         val unreachableTail = if (overflow && !swipeMoved) contentBottom - viewportBottom else 0f
+        // §4 behavioral rule: the feed moves iff its floored content overflows the
+        // viewport. Production attaches the scroll fallback unconditionally (#63
+        // D3 fix), so the meaningful invariant is that it *moves* exactly when
+        // there is something to reach — never that the modifier is absent.
         assertTrue(
             "scroll iff contentHeight>viewport violated $where: contentBottom=$contentBottom " +
                 "viewportBottom=$viewportBottom overflow=$overflow swipeMoved=$swipeMoved " +
                 "logoTop $logoTopBefore -> $logoTopAfter",
-            overflow == swipeMoved || (overflow && unreachableTail > 0f && Dec004v2.pinnedFor(v.width, v.height) != null),
+            overflow == swipeMoved,
+        )
+        // D3 (fixed in #63): every dp of the feed is reachable — no tail is left
+        // stranded below the last scrollable pixel at any size, tablet included.
+        assertNear(
+            0f,
+            unreachableTail,
+            "feed tail unreachable by gesture $where (contentBottom=$contentBottom " +
+                "viewportBottom=$viewportBottom swipeMoved=$swipeMoved)",
         )
 
         // The bottom bar is never scrolled under (§4.4): identical after swipe.
@@ -595,9 +608,9 @@ abstract class HomeResponsiveMatrixBase {
         val sizePinned = Dec004v2.pinnedFor(v.width, v.height)
 
         if (sizePinned != null) {
-            // Green means "production still behaves like the ARC-64 measurement";
-            // a ui/ fix that makes the fold fit flips this and must be re-pinned.
-            assertNear(sizePinned.foldOverflowDp, foldOverflow, "primary fold overflow $where")
+            // D1: zero-swipe on the fold is unsatisfiable at compact heights, so the
+            // measured overflow is pinned; a ui/ reflow that changes it is caught here.
+            assertNear(sizePinned.overflowDp, foldOverflow, "primary fold overflow (D1) $where")
         } else {
             assertEquals(
                 "unpinned primary fold $where: fold=$foldBottom viewportBottom=$viewportBottom " +
@@ -622,7 +635,7 @@ abstract class HomeResponsiveMatrixBase {
                 "| foldOverflow=${"%.1f".format(foldOverflow)}dp | contractFold=${"%.1f".format(contractFold)}dp " +
                 "| zeroSwipeFold=${if (measuredFits) "YES" else "NO"} " +
                 "| heroCtaClip=${"%.1f".format(ctaClip)}dp " +
-                "| scrollAttached=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
+                "| scrollMoves=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
         )
 
         // 360x640 is an explicit PASS as long as it scrolls with floors intact.
