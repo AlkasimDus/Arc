@@ -34,6 +34,8 @@ interface TournamentRpc {
 
     /** S2 — participant and organizer actions. */
     suspend fun joinTournament(id: String): TournamentResult<Unit>
+    /** Registration is the optimistic join action; kept as an alias for P2 callers. */
+    suspend fun register(id: String): TournamentResult<Unit> = joinTournament(id)
     suspend fun leaveTournament(id: String): TournamentResult<Unit>
     suspend fun startTournament(id: String): TournamentResult<Unit>
     suspend fun cancelTournament(id: String): TournamentResult<Unit>
