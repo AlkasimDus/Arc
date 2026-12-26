@@ -1,1 +1,0 @@
-| 412x960 | 412x960 | availableHeight=960.0dp | s=1.000 | hero=320.0dp | SectionGap=24.0dp | fold=905.0dp | foldViewport=880.0dp | foldOverflow=25.0dp | contractFold=894.0dp | zeroSwipeFold=NO | heroCtaClip=0.0dp | heroMeasured=320.0dp | heroBand=320.0..320dp | scrollMoves=true | unreachableTail=0.0dp |
