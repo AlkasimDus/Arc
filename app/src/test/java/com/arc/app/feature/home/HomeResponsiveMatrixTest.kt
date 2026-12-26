@@ -613,7 +613,7 @@ abstract class HomeResponsiveMatrixBase {
         // the PNGs instead of a URL to trust.
         val label = Dec004v2.rowLabel(v.width, v.height)
         val ctaClip = maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)
-        HomeScreenshotEvidence.appendMatrixRow(
+        HomeScreenshotEvidence.writeMatrixRow(
             "home_fold_$label.txt",
             "| $label | ${v.width.toInt()}x${v.height.toInt()} | availableHeight=${v.height}dp " +
                 "| s=${"%.3f".format(metrics.scale)} | hero=${"%.1f".format(metrics.heroDp)}dp " +

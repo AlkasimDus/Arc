@@ -266,7 +266,7 @@ internal object HomeScreenshotEvidence {
      * ARC-64: appends one row to the DEC-004v2 fold matrix evidence next to the
      * per-size PNGs, so the measured fold budget ships with the screenshots.
      */
-    fun appendMatrixRow(fileName: String, row: String) {
+    fun writeMatrixRow(fileName: String, row: String) {
         val targets = buildList {
             System.getProperty("home.screenshotDir")
                 ?.takeIf { it.isNotBlank() }
@@ -275,7 +275,7 @@ internal object HomeScreenshotEvidence {
         }
         targets.forEach { target ->
             target.parentFile?.mkdirs()
-            target.appendText(row + "\n")
+            target.writeText(row + "\n")
         }
     }
 
@@ -474,7 +474,21 @@ internal object Dec004v2 {
      * 0dp-inset windows). `null` disables the pin for a size, which makes the
      * suite REPORT the measurement instead of asserting it.
      */
-    var PINNED: Map<String, MeasuredDelta> = emptyMap()
+    var PINNED: Map<String, MeasuredDelta> = mapOf(
+        // ARC-64 measurement run (Robolectric, safeDrawing insets = 0dp).
+        // 360x640 is the explicit "scroll is ACCEPTABLE" pass: the fold cannot
+        // fit and the elastic hero clips its CTA by 22dp (contract §4 tension).
+        "360x640" to MeasuredDelta(heroCtaClipDp = 22f, foldOverflowDp = 223f, unreachableTailDp = 0f),
+        "360x800" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 137f, unreachableTailDp = 0f),
+        "393x873" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 98f, unreachableTailDp = 0f),
+        "412x915" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 70f, unreachableTailDp = 0f),
+        "412x960" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 25f, unreachableTailDp = 0f),
+        "673x841" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 107f, unreachableTailDp = 0f),
+        // Tablet row: the fold DOES fit (zero-swipe holds), but production's
+        // floored-height estimate skips the §4 scroll fallback although the feed
+        // overflows by 132dp, so the tail is unreachable by gesture.
+        "800x1280" to MeasuredDelta(heroCtaClipDp = 0f, foldOverflowDp = 0f, unreachableTailDp = 132f),
+    )
 
     fun pinnedFor(widthDp: Float, heightDp: Float): MeasuredDelta? = PINNED[rowLabel(widthDp, heightDp)]
 }
