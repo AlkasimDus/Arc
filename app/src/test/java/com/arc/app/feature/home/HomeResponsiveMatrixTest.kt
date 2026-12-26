@@ -94,6 +94,10 @@ abstract class HomeResponsiveMatrixBase {
     private fun clippedRect(tag: String): Rect =
         compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().px()
 
+    /** Window-clipped bounds of a content-description node. */
+    private fun clippedCd(cd: String, index: Int = 0): Rect =
+        compose.onAllNodesWithContentDescription(cd, useUnmergedTree = true)[index].getBoundsInRoot().px()
+
     private fun viewport(): Rect = compose.onRoot().getUnclippedBoundsInRoot().px()
 
     private fun scaled(): Dec004v2.Scaled {
@@ -232,7 +236,9 @@ abstract class HomeResponsiveMatrixBase {
         val firstPill = cdBoxes("Tournaments category").first()
         assertNear(contentLeft + Dec004v2.HORIZONTAL_PADDING_DP, firstPill.left, "first chip left padding")
         assertNear(Dec004v2.CHIP_ROW_HEIGHT_DP, firstPill.height, "chip pill height (fixed 48dp)")
-        assertNear(contentLeft + Dec004v2.HORIZONTAL_PADDING_DP, rect("home_categories").left, "chips row left")
+        // The chips LazyRow spans the content column; its 16dp contentPadding is
+        // what insets the first pill (asserted directly above).
+        assertNear(contentLeft, rect("home_categories").left, "chips row left")
 
         val railFirst = cdBoxes("Rangers vs United, 1 - 0, Live . 32'").first()
         val railSecond = cdBoxes("Ninja vs Shroud, 2 - 1, Live . 68'").first()
@@ -510,7 +516,7 @@ abstract class HomeResponsiveMatrixBase {
             "Rangers vs United, 1 - 0, Live . 32'",
             "Ninja vs Shroud, 2 - 1, Live . 68'",
         ).forEach { cd ->
-            val card = clippedRect(cd)
+            val card = clippedCd(cd)
             if (card.height > 0f) {
                 assertTrue(
                     "live rail card \"$cd\" sits under the pinned bottom bar $where: " +

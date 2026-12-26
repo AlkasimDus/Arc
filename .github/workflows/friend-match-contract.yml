@@ -220,7 +220,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          grep -aE "^e: |^w: .*(home/)" arc-build-evidence/gradle-compile-tests.txt 2>/dev/null | head -6 > /tmp/fails.txt || true
+          grep -aE "^e: " arc-build-evidence/gradle-compile-tests.txt 2>/dev/null | head -4 > /tmp/fails.txt || true
           python3 - <<'PY' >> /tmp/fails.txt || true
           import glob, xml.etree.ElementTree as ET
           paths = (glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')
@@ -241,7 +241,7 @@ jobs:
             [ -n "$line" ] || continue
             echo "::error title=arc64-$i::$(printf '%s' "$line" | tr -d '\r' | sed 's/::/-/g' | cut -c1-380)"
             i=$((i+1))
-            [ "$i" -gt 9 ] && break
+            [ "$i" -gt 10 ] && break
           done < /tmp/fails.txt
           exit 0
 
