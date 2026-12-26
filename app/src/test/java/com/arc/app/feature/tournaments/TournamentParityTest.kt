@@ -1,6 +1,5 @@
 package com.arc.app.feature.tournaments
 
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -189,7 +188,7 @@ class TournamentParityTest {
     }
 
     @Test
-    fun seededChampionLeagueSeasonRendersStandingsTab() {
+    fun seededChampionLeagueSeasonRendersTableTab() {
         val season = seeds.season(TournamentSeeds.SEASON_ID)!!
         compose.setContent {
             S4Screen(
@@ -204,8 +203,8 @@ class TournamentParityTest {
             )
         }
         onNodeWithText("Arc Champion League").assertExists()
-        onAllNodesWithText("Standings").assertCountAtLeast(1)
-        onAllNodesWithText("Knockout").assertCountAtLeast(1)
+        onAllNodesWithText("Table").assertCountAtLeast(1)
+        onAllNodesWithText("Bracket").assertCountAtLeast(1)
     }
 
     @Test
