@@ -30,7 +30,7 @@ on:
       - '.github/workflows/friend-match-contract.yml'
 
 permissions:
-  contents: write  # TEMP ARC-64: publish evidence, reverted before merge
+  contents: read
 
 concurrency:
   group: friend-match-checks-${{ github.ref }}
@@ -212,60 +212,6 @@ jobs:
             echo "::error title=Android checks failed::lint=$LINT_OUTCOME; test_compile=$COMPILE_OUTCOME; unit_tests=$TEST_OUTCOME"
             exit 1
           fi
-
-      # TEMPORARY ARC-64: surface failing tests as annotations (logs are unreadable in
-      # this sandbox) and publish the per-size evidence back onto the branch.
-      - name: TEMP surface test failures as annotations
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          grep -aE "^e: " arc-build-evidence/gradle-compile-tests.txt 2>/dev/null | head -4 > /tmp/fails.txt || true
-          python3 - <<'PY' >> /tmp/fails.txt || true
-          import glob, xml.etree.ElementTree as ET
-          paths = (glob.glob('/var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml')
-                   + glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
-          print(f"xml files: {len(paths)}")
-          for path in paths:
-              try:
-                  root = ET.parse(path).getroot()
-              except Exception:
-                  continue
-              for case in root.iter('testcase'):
-                  for fail in list(case.findall('failure')) + list(case.findall('error')):
-                      msg = (fail.get('message') or fail.text or '').strip().replace('\n', ' ')
-                      print(f"{root.get('name','?').split('.')[-1]}#{case.get('name','?')} :: {msg[:220]}")
-          PY
-          i=1
-          while read -r line; do
-            [ -n "$line" ] || continue
-            echo "::error title=arc64-$i::$(printf '%s' "$line" | tr -d '\r' | sed 's/::/-/g' | cut -c1-380)"
-            i=$((i+1))
-            [ "$i" -gt 10 ] && break
-          done < /tmp/fails.txt
-          exit 0
-
-      - name: TEMP commit home screenshot evidence to the branch
-        if: always() && github.head_ref != ''
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        shell: bash
-        run: |
-          set -uo pipefail
-          mkdir -p /tmp/shots
-          cp -f app/reports/home-screenshots/*.png app/reports/home-screenshots/*.txt /tmp/shots/ 2>/dev/null || true
-          ls -la /tmp/shots | head -20 || true
-          [ -n "$(ls -A /tmp/shots 2>/dev/null)" ] || { echo "no evidence produced"; exit 0; }
-          git config user.name "arc-ci"
-          git config user.email "arc-ci@users.noreply.github.com"
-          git fetch --depth=1 origin "+refs/heads/$HEAD_REF:refs/remotes/origin/$HEAD_REF"
-          git checkout -B "$HEAD_REF" "refs/remotes/origin/$HEAD_REF"
-          mkdir -p app/reports/home-screenshots
-          cp -f /tmp/shots/* app/reports/home-screenshots/
-          git add -f app/reports/home-screenshots
-          if git diff --cached --quiet; then echo "evidence unchanged"; exit 0; fi
-          git commit -m "chore: home screenshot evidence [ARC-64] [skip ci]"
-          git push origin "HEAD:$HEAD_REF" || echo "push failed"
 
       - name: Upload Android reports and Gradle diagnostics
         if: always()
