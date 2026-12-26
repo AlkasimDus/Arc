@@ -33,10 +33,20 @@ class TournamentScreenshotCaptureTest {
     private fun capture(name: String, widthDp: Int, heightDp: Int, content: @Composable () -> Unit) {
         compose.setContent { Box(Modifier.width(widthDp.dp).height(heightDp.dp)) { content() } }
         compose.onRoot().captureToImage().asAndroidBitmap().let { bitmap ->
-            val dir = File("arc-build-evidence/screenshots").apply { mkdirs() }
-            val file = File(dir, "$name.png")
-            FileOutputStream(file).use { out -> check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) }
-            check(file.length() > 0)
+            val cwd = File(System.getProperty("user.dir"))
+            val candidates = listOfNotNull(
+                File("arc-build-evidence/screenshots"),
+                cwd.parentFile?.resolve("arc-build-evidence/screenshots"),
+                File("/home/runner/work/Arc/Arc/arc-build-evidence/screenshots"),
+                File("reports/tournaments-screenshots"),
+                cwd.parentFile?.resolve("app/reports/tournaments-screenshots"),
+            ).distinct()
+            candidates.forEach { dir ->
+                dir.mkdirs()
+                val file = File(dir, "$name.png")
+                FileOutputStream(file).use { out -> check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+                check(file.length() > 0)
+            }
         }
     }
 
