@@ -35,7 +35,7 @@ on:
       - 'arena/7c78580b-first-repo'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: phase6-head-gate
@@ -435,17 +435,3 @@ jobs:
           path: arc-build-evidence/
           if-no-files-found: warn
           retention-days: 30
-
-      - name: DIAG publish ARC-73 screenshots
-        if: success()
-        run: |
-          mkdir -p app/reports/tournaments-screenshots
-          find . -path '*/tournaments-screenshots/*.png' -exec cp {} app/reports/tournaments-screenshots/ \;
-          ls -lh app/reports/tournaments-screenshots/
-          if git status --porcelain app/reports/tournaments-screenshots | grep -q .; then
-            git config user.name "arena-ai-coding-agent[bot]"
-            git config user.email "298482267+arena-ai-coding-agent[bot]@users.noreply.github.com"
-            git add app/reports/tournaments-screenshots
-            git commit -m "evidence(tournaments): capture corrected 412x915 and 360x640 screenshots [ARC-73]"
-            git push origin HEAD:arena/e12109c2-arc
-          fi
