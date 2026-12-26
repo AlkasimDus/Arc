@@ -68,7 +68,7 @@ fun TRoot(content: @Composable () -> Unit) {
 }
 @Composable fun TColumn(bg: Color = TC.White, content: @Composable ColumnScope.() -> Unit) {
     val m = LocalTMetrics.current
-    Column(Modifier.fillMaxSize().then(m.maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier).background(bg), content = content)
+    Column(Modifier.fillMaxHeight().then(m.maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier.fillMaxWidth()).background(bg), content = content)
 }
 @Composable fun TTopBar(title: String, onBack: (() -> Unit)? = null, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(TS.TopBar).background(TC.White).padding(horizontal = TS.Sm), verticalAlignment = Alignment.CenterVertically) {
