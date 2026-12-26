@@ -87,10 +87,10 @@ object Samples {
         { s = s.copy(result = TournamentResult.Success(Samples.tournaments())) },
         { s = s.copy(sheet = it) }, { s = s.copy(sort = it) }, { s = s.copy(status = it) })
 }
-@Composable fun S2Host(id: String, onBack: () -> Unit, onNavigate: (String) -> Unit) {
-    var t by remember(id) { mutableStateOf(Samples.tournament(id)) }
-    var people by remember(id) { mutableStateOf(Samples.participants(t.participantCount)) }
-    var s by remember(id) { mutableStateOf(S2State(now = System.currentTimeMillis())) }
+@Composable fun S2Host(tournamentId: String, onBack: () -> Unit, onNavigate: (String) -> Unit) {
+    var t by remember(tournamentId) { mutableStateOf(Samples.tournament(tournamentId)) }
+    var people by remember(tournamentId) { mutableStateOf(Samples.participants(t.participantCount)) }
+    var s by remember(tournamentId) { mutableStateOf(S2State(now = System.currentTimeMillis())) }
     fun commit(u: Tournament) { t = u; s = s.copy(result = TournamentResult.Success(u), participants = people, dialog = null) }
     S2Screen(s.copy(result = TournamentResult.Success(t), participants = people), System.currentTimeMillis(), onBack,
         { s = s.copy(result = TournamentResult.Success(t)) }, { s = s.copy(tab = it) }, { s = s.copy(dialog = it) },
@@ -104,8 +104,8 @@ object Samples {
             S2Dlg.CANCEL -> commit(t.copy(status = TournamentStatus.CANCELLED))
         } }, { onNavigate(TournamentUiRoutes.bracket(t.id)) }, { onNavigate(TournamentUiRoutes.CHAMPION_LEAGUE) })
 }
-@Composable fun S3Host(id: String, onBack: () -> Unit, onNavigate: (String) -> Unit) {
-    val t = remember(id) { Samples.tournament(id) }; val players = remember { Samples.clubs().associateBy { it.id } }
+@Composable fun S3Host(tournamentId: String, onBack: () -> Unit, onNavigate: (String) -> Unit) {
+    val t = remember(tournamentId) { Samples.tournament(tournamentId) }; val players = remember { Samples.clubs().associateBy { it.id } }
     var rounds by remember { mutableStateOf(Samples.bracket()) }; var champion by remember { mutableStateOf<String?>(null) }
     var s by remember { mutableStateOf(S3State(t.id, t.name, t.status, null, players, t.isOrganizer && t.status == TournamentStatus.STARTED, t.championId)) }
     S3Screen(s.copy(result = TournamentResult.Success(rounds), championId = champion ?: t.championId,
