@@ -201,7 +201,7 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HomeSpacing.Horizontal)
-                .heightIn(min = metrics.heroHeight)
+                .heightIn(min = metrics.heroHeight, max = 320.dp)
                 .clip(HomeShape.Hero)
                 .background(HomeColors.Navy)
                 .testTag("home_hero_carousel"),
