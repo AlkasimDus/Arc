@@ -587,6 +587,25 @@ abstract class HomeResponsiveMatrixBase {
         val logoTopAfter = cdBoxes("Arc logo").first().top
         val swipeMoved = logoTopAfter < logoTopBefore - 5f
         val unreachableTail = if (overflow && !swipeMoved) contentBottom - viewportBottom else 0f
+        val metricsRow = scaled()
+        val contractFoldRow = Dec004v2.foldContentDp(metricsRow)
+        val foldOverflowRow = foldBottom - viewportBottom
+        val measuredFitsRow = foldOverflowRow <= Dec004v2.TOLERANCE_DP
+        val ctaClipRow = maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)
+        val labelRow = Dec004v2.rowLabel(v.width, v.height)
+        HomeScreenshotEvidence.writeMatrixRow(
+            "home_fold_$labelRow.txt",
+            "| $labelRow | ${v.width.toInt()}x${v.height.toInt()} | availableHeight=${v.height}dp " +
+                "| s=${"%.3f".format(metricsRow.scale)} | hero=${"%.1f".format(metricsRow.heroDp)}dp " +
+                "| SectionGap=${"%.1f".format(metricsRow.sectionGapDp)}dp " +
+                "| fold=${"%.1f".format(foldBottom)}dp | foldViewport=${"%.1f".format(viewportBottom)}dp " +
+                "| foldOverflow=${"%.1f".format(foldOverflowRow)}dp | contractFold=${"%.1f".format(contractFoldRow)}dp " +
+                "| zeroSwipeFold=${if (measuredFitsRow) "YES" else "NO"} " +
+                "| heroCtaClip=${"%.1f".format(ctaClipRow)}dp " +
+                "| heroMeasured=${"%.1f".format(rect("home_hero_carousel").height)}dp " +
+                "| heroBand=${"%.1f".format(metricsRow.heroDp)}..${"%.0f".format(Dec004v2.HERO_MAX_DP)}dp " +
+                "| scrollMoves=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
+        )
         // §4 behavioral rule: the feed moves iff its floored content overflows the
         // viewport. Production attaches the scroll fallback unconditionally (#63
         // D3 fix), so the meaningful invariant is that it *moves* exactly when
@@ -621,23 +640,6 @@ abstract class HomeResponsiveMatrixBase {
         val measuredFits = foldOverflow <= Dec004v2.TOLERANCE_DP
         val sizePinned = Dec004v2.pinnedFor(v.width, v.height)
         val ctaClip = maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)
-
-        // (c) Per-size evidence row so the Operator gets the measured budget with
-        // the PNGs instead of a URL to trust.
-        val label = Dec004v2.rowLabel(v.width, v.height)
-        HomeScreenshotEvidence.writeMatrixRow(
-            "home_fold_$label.txt",
-            "| $label | ${v.width.toInt()}x${v.height.toInt()} | availableHeight=${v.height}dp " +
-                "| s=${"%.3f".format(metrics.scale)} | hero=${"%.1f".format(metrics.heroDp)}dp " +
-                "| SectionGap=${"%.1f".format(metrics.sectionGapDp)}dp " +
-                "| fold=${"%.1f".format(foldBottom)}dp | foldViewport=${"%.1f".format(viewportBottom)}dp " +
-                "| foldOverflow=${"%.1f".format(foldOverflow)}dp | contractFold=${"%.1f".format(contractFold)}dp " +
-                "| zeroSwipeFold=${if (measuredFits) "YES" else "NO"} " +
-                "| heroCtaClip=${"%.1f".format(ctaClip)}dp " +
-                "| heroMeasured=${"%.1f".format(rect("home_hero_carousel").height)}dp " +
-                "| heroBand=${"%.1f".format(metrics.heroDp)}..${"%.0f".format(Dec004v2.HERO_MAX_DP)}dp " +
-                "| scrollMoves=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
-        )
 
         if (sizePinned != null) {
             // D1: zero-swipe on the fold is unsatisfiable at compact heights, so the

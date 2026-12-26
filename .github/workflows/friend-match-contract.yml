@@ -229,7 +229,14 @@ jobs:
           cp app/reports/home-screenshots/*.png app/reports/home-screenshots/*.txt /tmp/ev/ 2>/dev/null || true
           git checkout . 2>/dev/null || true
           cp /tmp/ev/* app/reports/home-screenshots/ 2>/dev/null || true
-          { grep -ho '<failure[^>]*' app/test-results/testDebugUnitTest/*.xml 2>/dev/null || true; } | head -40 > app/reports/home-screenshots/ci-test-failures.txt
+          {
+            echo "== xml locations =="
+            ls -d app/test-results/testDebugUnitTest /var/tmp/earena-build/app/test-results/testDebugUnitTest 2>/dev/null || true
+            echo "== failures =="
+            grep -ho '<failure[^>]*' app/test-results/testDebugUnitTest/*.xml /var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml 2>/dev/null || true
+            echo "== failing cases =="
+            grep -l '<failure' app/test-results/testDebugUnitTest/*.xml /var/tmp/earena-build/app/test-results/testDebugUnitTest/*.xml 2>/dev/null || true
+          } | head -60 > app/reports/home-screenshots/ci-test-failures.txt
           git add app/reports/home-screenshots
           git diff --cached --quiet && exit 0
           git commit -m "chore: home screenshot evidence [ARC-64] [skip ci]"

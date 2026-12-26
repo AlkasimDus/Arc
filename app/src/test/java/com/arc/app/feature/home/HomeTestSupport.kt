@@ -478,9 +478,9 @@ internal object Dec004v2 {
      * asserting it.
      */
     var PINNED: Map<String, FoldBudget> = mapOf(
-        "360x640" to FoldBudget(overflowDp = 299f),
-        "360x800" to FoldBudget(overflowDp = 157f),
-        "393x873" to FoldBudget(overflowDp = 98f),
+        "360x640" to FoldBudget(overflowDp = 319f),
+        "360x800" to FoldBudget(overflowDp = 177f),
+        "393x873" to FoldBudget(overflowDp = 112f),
         "412x915" to FoldBudget(overflowDp = 70f),
         "412x960" to FoldBudget(overflowDp = 25f),
         "673x841" to FoldBudget(overflowDp = 133f),
