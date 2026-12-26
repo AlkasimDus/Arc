@@ -60,13 +60,15 @@ fun TRoot(content: @Composable () -> Unit) {
             val w = when { maxWidth >= 840.dp -> TSize.Expanded; maxWidth >= 600.dp -> TSize.Medium; else -> TSize.Compact }
             val tablet = w != TSize.Compact
             val m = TMetrics(w, if (tablet) 1f else (maxHeight / 840.dp).coerceIn(0.85f, 1f), tablet, if (tablet) TS.Tablet else null, maxHeight < 380.dp)
-            CompositionLocalProvider(LocalTMetrics provides m) { content() }
+            CompositionLocalProvider(LocalTMetrics provides m) {
+                Box(Modifier.fillMaxSize(), Alignment.TopCenter) { content() }
+            }
         }
     }
 }
 @Composable fun TColumn(bg: Color = TC.White, content: @Composable ColumnScope.() -> Unit) {
     val m = LocalTMetrics.current
-    Column(Modifier.fillMaxSize().then(m.maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier).align(Alignment.CenterHorizontally).background(bg), content = content)
+    Column(Modifier.fillMaxSize().then(m.maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier).background(bg), content = content)
 }
 @Composable fun TTopBar(title: String, onBack: (() -> Unit)? = null, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(TS.TopBar).background(TC.White).padding(horizontal = TS.Sm), verticalAlignment = Alignment.CenterVertically) {
