@@ -1,0 +1,1 @@
+| 393x873 | 393x873 | availableHeight=873.0dp | s=1.000 | hero=305.5dp | SectionGap=24.0dp | fold=891.0dp | foldViewport=793.0dp | foldOverflow=98.0dp | contractFold=879.5dp | zeroSwipeFold=NO | heroCtaClip=0.0dp | scrollMoves=true | unreachableTail=0.0dp |
