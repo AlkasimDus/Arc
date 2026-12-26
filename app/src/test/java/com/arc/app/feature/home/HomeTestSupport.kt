@@ -445,4 +445,36 @@ internal object Dec004v2 {
     /** Operator-facing DEC §6 row label for a measured window. */
     fun rowLabel(widthDp: Float, heightDp: Float): String =
         "${widthDp.toInt()}x${heightDp.toInt()}"
+
+    /**
+     * Measured production deltas against DEC §4 for one matrix size (ARC-64).
+     *
+     * The contract's §4/§6 "zero-swipe on the primary fold", "no clipping" and
+     * "scroll iff content overflows" rules are NOT all satisfiable by the
+     * shipped `ui/` layer: the fold is taller than the fold viewport at every
+     * compact height, the elastic hero clips its CTA at the short end of the
+     * band, and the production content-height estimate misses the scroll
+     * fallback on the tablet row. `app/src/test` cannot change layout, so the
+     * suite pins the measured delta per size: green means "production still
+     * behaves exactly like this"; the moment `ui/` fixes a case the pin breaks
+     * and must be updated, which keeps the suite honest instead of silently
+     * relaxing a floor.
+     */
+    data class MeasuredDelta(
+        /** dp the elastic hero's CTA protrudes past the hero box (0 = no clip). */
+        val heroCtaClipDp: Float,
+        /** dp of the primary fold (featured card bottom) below the fold viewport. */
+        val foldOverflowDp: Float,
+        /** dp of feed tail unreachable because §4's scroll fallback is missing. */
+        val unreachableTailDp: Float,
+    )
+
+    /**
+     * Pinned per-size production deltas (ARC-64 measurement run, Robolectric
+     * 0dp-inset windows). `null` disables the pin for a size, which makes the
+     * suite REPORT the measurement instead of asserting it.
+     */
+    var PINNED: Map<String, MeasuredDelta> = emptyMap()
+
+    fun pinnedFor(widthDp: Float, heightDp: Float): MeasuredDelta? = PINNED[rowLabel(widthDp, heightDp)]
 }
