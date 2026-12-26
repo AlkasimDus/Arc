@@ -274,8 +274,22 @@ abstract class HomeResponsiveMatrixBase {
         val scaled = scaled()
         val where = "@${v.width}x${v.height} avail=${scaled.availableHeightDp}dp s=${scaled.scale}"
 
-        // Elastic hero (§2) — was fixed 300dp @ARC-53.
-        assertNear(scaled.heroDp, rect("home_hero_carousel").height, "hero height $where")
+        // Elastic hero (§2) — was fixed 300dp @ARC-53. DEC-004v2 mandates
+        // clamp(35% of available, 224, 320); #63 made it `heightIn(min = heroDp)`
+        // to stop the CTA clip (D2), so the budget is now a FLOOR: assert the
+        // floor holds, then pin the measured overshoot (D4) per size.
+        val heroMeasured = rect("home_hero_carousel").height
+        assertTrue(
+            "hero below the §2 floor $where: measured $heroMeasured dp, floor ${scaled.heroDp} dp",
+            heroMeasured >= scaled.heroDp - Dec004v2.TOLERANCE_DP,
+        )
+        val heroOvershoot = maxOf(0f, heroMeasured - scaled.heroDp)
+        val heroPin = Dec004v2.pinnedFor(v.width, v.height)
+        if (heroPin != null) {
+            assertNear(heroPin.heroOvershootDp, heroOvershoot, "hero overshoot past §2 (D4) $where")
+        } else {
+            assertNear(0f, heroOvershoot, "hero overshoot past §2 (D4) $where")
+        }
         // DEC-005: the chips row is a fixed 48dp pill rail (no scaled All tile).
         assertNear(Dec004v2.CHIP_ROW_HEIGHT_DP, cdBoxes("Tournaments category").first().height, "chip pill height $where")
         // Quick tiles: max(72*s, 48) (§3.1) — was fixed 72dp @ARC-53.
@@ -620,6 +634,7 @@ abstract class HomeResponsiveMatrixBase {
                 "| foldOverflow=${"%.1f".format(foldOverflow)}dp | contractFold=${"%.1f".format(contractFold)}dp " +
                 "| zeroSwipeFold=${if (measuredFits) "YES" else "NO"} " +
                 "| heroCtaClip=${"%.1f".format(ctaClip)}dp " +
+                "| heroOvershoot=${"%.1f".format(maxOf(0f, rect("home_hero_carousel").height - metrics.heroDp))}dp " +
                 "| scrollMoves=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
         )
 

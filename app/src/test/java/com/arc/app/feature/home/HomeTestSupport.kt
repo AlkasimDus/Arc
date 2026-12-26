@@ -469,6 +469,11 @@ internal object Dec004v2 {
     data class FoldBudget(
         /** dp of the primary fold (featured card bottom) below the fold viewport; ≤0 = fits. */
         val overflowDp: Float,
+        /**
+         * dp the elastic hero grows past DEC-004v2 §2's `clamp(35% available, 224, 320)`
+         * budget (D4), 0 = the shipped hero respects the band.
+         */
+        val heroOvershootDp: Float = 0f,
     )
 
     /**
@@ -478,14 +483,15 @@ internal object Dec004v2 {
      * asserting it.
      */
     var PINNED: Map<String, FoldBudget> = mapOf(
-        "360x640" to FoldBudget(overflowDp = 245f),
-        "360x800" to FoldBudget(overflowDp = 137f),
-        "393x873" to FoldBudget(overflowDp = 98f),
-        "412x915" to FoldBudget(overflowDp = 70f),
-        "412x960" to FoldBudget(overflowDp = 25f),
-        "673x841" to FoldBudget(overflowDp = 107f),
-        // Tablet row: the fold fits with 306dp to spare, i.e. zero-swipe holds.
-        "800x1280" to FoldBudget(overflowDp = -306f),
+        "360x640" to FoldBudget(overflowDp = 299f, heroOvershootDp = 76f),
+        "360x800" to FoldBudget(overflowDp = 157f, heroOvershootDp = 20f),
+        "393x873" to FoldBudget(overflowDp = 98f, heroOvershootDp = 0f),
+        "412x915" to FoldBudget(overflowDp = 70f, heroOvershootDp = 0f),
+        "412x960" to FoldBudget(overflowDp = 25f, heroOvershootDp = 0f),
+        "673x841" to FoldBudget(overflowDp = 286f, heroOvershootDp = 179f),
+        // Tablet row: the fold still fits (zero-swipe holds); the hero is 153dp
+        // over §2's 320dp cap for the same reason as the 673x841 row.
+        "800x1280" to FoldBudget(overflowDp = -153f, heroOvershootDp = 153f),
     )
 
     fun pinnedFor(widthDp: Float, heightDp: Float): FoldBudget? = PINNED[rowLabel(widthDp, heightDp)]
