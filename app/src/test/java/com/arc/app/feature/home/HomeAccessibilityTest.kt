@@ -93,8 +93,10 @@ class HomeAccessibilityTest {
             .onChildren()
             .onFirst()
             .getUnclippedBoundsInRoot()
-        assertTrue("first chip must be Tournaments", firstPill.height.value >= 48f)
-        assertTrue("first chip must be at least 48dp wide", (firstPill.right - firstPill.left).value >= 48f)
+        val firstPillHeight = (firstPill.bottom - firstPill.top).value
+        val firstPillWidth = (firstPill.right - firstPill.left).value
+        assertTrue("first chip height was ${firstPillHeight}dp", firstPillHeight >= 48f)
+        assertTrue("first chip width was ${firstPillWidth}dp", firstPillWidth >= 48f)
         compose.onAllNodesWithContentDescription("Tournaments category").fetchSemanticsNodes()
             .forEach { assertTrue("chip pill shorter than 48dp", it.size.height >= 48) }
     }
