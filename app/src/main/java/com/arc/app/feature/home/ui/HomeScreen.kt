@@ -188,8 +188,6 @@ private fun HomeContent(
     }
     val sectionGap = metrics.vs(HomeSpacing.SectionGap)
     val itemGap = metrics.vs(HomeSpacing.ItemGap)
-    val needsScroll = estimateFlooredContentHeight(state, metrics, sectionGap, itemGap) >
-        (availableHeight - HomeSpacing.BottomBarHeight)
 
     Box(
         modifier = Modifier
@@ -206,7 +204,8 @@ private fun HomeContent(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .then(if (needsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .height(availableHeight - HomeSpacing.BottomBarHeight)
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = sectionGap)
                 .testTag("home_feed"),
             verticalArrangement = Arrangement.spacedBy(sectionGap),
@@ -296,38 +295,6 @@ private fun HomeContent(
         HomeBottomBar(unreadChat = state.unreadChat, onRoute = callbacks.onRoute)
     }
     }
-}
-
-/**
- * Upper-bound estimate of the floored feed height (DEC-004v2 §4 scroll fallback):
- * verticalScroll is attached iff this exceeds `availableHeight - BottomBarHeight`.
- */
-private fun estimateFlooredContentHeight(
-    state: HomeUiState.Populated,
-    metrics: HomeMetrics,
-    sectionGap: Dp,
-    itemGap: Dp,
-): Dp {
-    val groups = buildList<Dp> {
-        add(56.dp + sectionGap) // top bar
-        add(62.dp + sectionGap) // greeting + subtitle
-        add(48.dp + sectionGap) // search + filter
-        if (state.isStale) add(72.dp + sectionGap)
-        add(metrics.heroHeight + 28.dp + sectionGap) // hero + pager dots
-        add(maxOf(metrics.vs(88.dp), 48.dp) + sectionGap) // category row
-        if (state.featured != null) {
-            add(48.dp + itemGap + maxOf(metrics.vs(152.dp), 128.dp) + sectionGap)
-        }
-        if (state.live.isNotEmpty()) {
-            add(48.dp + itemGap + maxOf(metrics.vs(136.dp), 130.dp) + sectionGap)
-        }
-        if (state.recentActivity.hasContent()) {
-            add(26.dp + itemGap + 100.dp + sectionGap)
-        }
-        val rows = (state.quickActions.size + 1) / 2
-        add(26.dp + itemGap + maxOf(metrics.vs(72.dp), 48.dp) * rows + itemGap * (rows - 1).coerceAtLeast(0))
-    }
-    return groups.fold(0.dp) { acc, dp -> acc + dp }
 }
 
 private fun HomeRecentActivity.hasContent(): Boolean =
