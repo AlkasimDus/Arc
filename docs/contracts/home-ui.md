@@ -26,6 +26,18 @@ Owner directive **DEC-005** (below) removes the "All" tile from Home entirely fo
 
 ---
 
+## DEC-006 — Compact-height scroll is SPECIFIED; D1 accepted (`v1.2.4`)
+
+**Governing disposition (closes the last open contract item of the Home Responsive Fit cycle):**
+
+1. **Compact-height devices:** **scroll-with-all-floors-intact is the SPECIFIED behavior**, not a defect and not a failure. On compact-height windows the floored primary fold cannot fit above the pinned bottom bar, so the feed scrolls while every §4 floor, the pinned bar, and no-clip invariants remain intact. Never crush floors to force zero swipe.
+2. **Zero-swipe requirement applies ONLY to tablet / expanded-height windows** (e.g. `800 × 1280`, `<= 600.dp` centered column, `s = 1.0`, hero max band, where floored content fits the viewport). Assert zero swipe there; do not assert it on compact-height phones/foldables.
+3. **D1 (zero-swipe fold overflow on compact heights) is ACCEPTED, not a defect.** Measured with the §4 floors on the final integrated build: fold ≈ `712.dp` vs fold viewport `560.dp` @`360×640` (overflow `+319`), `720` @`360×800` (`+177`), `793` @`393×873` (`+112`), `835` @`412×915` (`+70`), `880` @`412×960` (`+25`), `761` @`673×841` (`+133`), and `1200` @`800×1280` (`−306`, fits → zero swipe). The D1 `FoldBudget.overflowDp` pin is retired as a failure condition and becomes an accepted-behavior record; a future `ui/` or contract change that alters these numbers requires a deliberate re-baseline, not a red gate.
+4. **Operator visual sign-off GIVEN** on the `412dp` capture: no All tile, Tournaments-first chips, hero capped `<= 320.dp` with CTA fully visible, bottom bar pinned, no overlap. D2 (hero CTA clip), D3 (unreachable tail), and D4 (hero overshoot) are fixed and asserted; D1 is accepted here.
+5. **Version boundary:** DEC-006 ships **`v1.2.4`** alongside DEC-004v2 and DEC-005; Home Parity stays closed at `v1.2.3`. It governs §4, §6, §7, and §8 below wherever zero-swipe is mentioned.
+
+---
+
 ## 1. Foundation — window classes and true available height
 
 1. **Branch layout on `androidx.window.core.layout.WindowSizeClass`** (width × height, each `compact` / `medium` / `expanded`), using the standard breakpoints:
@@ -107,9 +119,9 @@ These floors apply at **every** `WindowSizeClass` and every `availableHeight`; t
 **Scroll fallback rule:**
 
 - Attach `verticalScroll(rememberScrollState())` to the feed column **iff `contentHeight > availableHeight - BottomBarHeight` at floors**. Equivalently: scroll is present exactly when the content measured with all §4 floors intact exceeds the viewport. No unconditional scroll on screens where the fitted content is shorter, and no artificial "no-scroll" clamp that breaks a floor.
-- **Small-phone scroll is ACCEPTABLE and EXPECTED.** A `360 × 640` phone scrolls with all floors intact; this is a pass, not a defect. Do not crush floors to force zero scroll.
-- **Zero-swipe definition for the device matrix:** "zero swipe" means the **primary fit-to-viewport fold** (sections 1–6: Top bar, Greeting, Search + filter, Hero, Category chips, Featured Tournaments header + card) is completely visible above the pinned bottom bar with no scroll gesture. Overflow sections (Live Now, Recent Activity when non-empty, Quick Actions) remain below in the same `verticalScroll` flow and are reached by scroll.
-- **Why the fold is the zero-swipe unit:** with the frozen 9-section vertical structure, `>= 48.dp` targets, `>= 13/12.sp` text, and `hero ≈ 294.dp`, the minimum full-stack height is ~`1,296.dp` versus a `760.dp` content viewport at `412 × 915` (`839 - 80`). Full-feed zero-scroll is arithmetically impossible without violating structure or §4 floors. The two legal degrees of freedom are the elastic hero and `s`; §4 floors always win over zero-scroll. Agents 4/5/6 must assert zero-swipe on the primary fold and graceful scroll on overflow, never fake zero-scroll by shrinking a floor.
+- **Compact-height scroll is SPECIFIED (DEC-006).** A `360 × 640` phone — and every compact-height window whose floored fold exceeds the fold viewport — scrolls with all floors intact; **this is an explicit PASS, not a defect**. Do not crush floors to force zero scroll.
+- **Zero-swipe is required ONLY on tablet / expanded-height windows (DEC-006).** "Zero swipe" means the entire floored content fits within the viewport above the pinned bottom bar with no scroll gesture (achieved on `800 × 1280` with the `<= 600.dp` centered column). On compact-height windows the primary fold overflows (D1), so graceful scroll-with-floors-intact is the expected contract outcome; D1 is accepted, not a failure.
+- **Why compact-height zero-swipe is infeasible:** with the frozen 9-section vertical structure, `>= 48.dp` targets, `>= 13/12.sp` text, `hero <= 320.dp`, and no clipping, the minimum floored fold is ~`712.dp` versus `560..880.dp` compact fold viewports. §4 floors always win over zero-scroll; never fake zero-scroll by shrinking a floor.
 
 ---
 
@@ -129,13 +141,13 @@ Values are computed from the §2/§3 formulas. Illustrative `safeDrawing` insets
 
 | Size class / device | W × H | `availableHeight` | Width × Height class | Col width | `s` | `hero` | `SectionGap` | `ItemGap` | Featured | Rail target | Quick tile | Chip row height | Expected fit |
 | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 360×640 phone | 360×640 | 564 | Compact × Medium | full | 0.850 | 197.4 | 20.4 | 10.2 | 129.2 | 115.6 (≥130) | 61.2 | 48.0 | **Scroll OK**, floors intact |
-| 412×915 phone (baseline) | 412×915 | 839 | Compact × Medium | full | 0.999 | 293.6 | 24.0 | 12.0 | 151.8 | 135.8 | 71.9 | 48.0 | **Zero swipe** (fold) |
-| 412×960 phone (tall) | 412×960 | 884 | Compact × Medium | full | 1.000 | 309.4 | 24.0 | 12.0 | 152.0 | 136.0 | 72.0 | 48.0 | **Zero swipe**, hero grows |
-| 393×873 phone | 393×873 | 797 | Compact × Medium | full | 0.949 | 278.9 | 22.8 | 11.4 | 144.2 | 129.0 (≥130) | 68.3 | 48.0 | **Zero swipe** (fold) |
-| 360×800 foldable cover | 360×800 | 724 | Compact × Medium | full | 0.862 | 253.4 | 20.7 | 10.3 | 131.0 | 117.2 (≥130) | 62.1 | 48.0 | **Zero swipe or 1-tap scroll** |
-| 673×841 foldable open | 673×841 | 765 | Medium × Medium | 600 centered | 1.000 | 280.0 | 24.0 | 12.0 | 152.0 | 136.0 | 72.0 | 48.0 | Medium width, centered column |
-| 800×1280 tablet | 800×1280 | 1204 | Medium × Expanded | 600 centered | 1.000 | 320.0 | 24.0 | 12.0 | 152.0 | 136.0 | 72.0 | 48.0 | Max-width column, hero at max |
+| 360×640 phone | 360×640 | 564 | Compact × Medium | full | 0.850 | 197.4 | 20.4 | 10.2 | 129.2 | 115.6 (≥130) | 61.2 | 48.0 | **Scroll specified** (D1 accepted), floors intact |
+| 412×915 phone (baseline) | 412×915 | 839 | Compact × Medium | full | 0.999 | 293.6 | 24.0 | 12.0 | 151.8 | 135.8 | 71.9 | 48.0 | **Scroll specified** (D1 accepted), 412dp sign-off |
+| 412×960 phone (tall) | 412×960 | 884 | Compact × Medium | full | 1.000 | 309.4 | 24.0 | 12.0 | 152.0 | 136.0 | 72.0 | 48.0 | **Scroll specified** (D1 accepted), hero grows |
+| 393×873 phone | 393×873 | 797 | Compact × Medium | full | 0.949 | 278.9 | 22.8 | 11.4 | 144.2 | 129.0 (≥130) | 68.3 | 48.0 | **Scroll specified** (D1 accepted), floors intact |
+| 360×800 foldable cover | 360×800 | 724 | Compact × Medium | full | 0.862 | 253.4 | 20.7 | 10.3 | 131.0 | 117.2 (≥130) | 62.1 | 48.0 | **Scroll specified** (D1 accepted), floors intact |
+| 673×841 foldable open | 673×841 | 765 | Medium × Medium | 600 centered | 1.000 | 280.0 | 24.0 | 12.0 | 152.0 | 136.0 | 72.0 | 48.0 | Centered column; scroll specified (D1 accepted) |
+| 800×1280 tablet | 800×1280 | 1204 | Medium × Expanded | 600 centered | 1.000 | 320.0 | 24.0 | 12.0 | 152.0 | 136.0 | 72.0 | 48.0 | **Zero swipe required**, max-width col, hero max |
 
 Fixed across every row: h-pad `16.dp`, **no `88 × 88.dp` All tile (DEC-005)** — first chip is Tournaments and default filter is `NONE`, rail card width `268.dp` + 3rd-card clip, top bar `56.dp`, bottom bar `80.dp`, touch targets `>= 48.dp`, text `>= 13/12.sp`, Sora `tnum` scores/prize unchanged.
 
@@ -151,7 +163,7 @@ ARC-53 (`v1.2.3`) asserted fixed vertical heights; those vertical asserts are **
 | Section structure, exact copy, vertical section order | Zero tolerance | **UNCHANGED — zero tolerance**, except DEC-005 removes the orange `88 × 88.dp` "All" tile; chips row starts with Tournaments, default filter `NONE`; EX-3 retired for Home (`v1.2.3` historical) |
 | Vertical geometry (hero `300`, featured `152`, `SectionGap = 24`, `quick tile = 72`) | Fixed asserts (±2 dp) | **SUPERSEDED** by `hero`, `s`, and §3.1 formulas (±2 dp against computed value) |
 | Accessibility floors (`>= 48.dp` targets, `>= 13/12.sp` text, Sora `tnum` scores + prize, TalkBack roles/contentDescriptions, EX-1/EX-2 owner exceptions) | Asserted | **UNCHANGED — never breached at ANY size class** |
-| Scroll | Always-present `verticalScroll` under pinned bar | **Present iff `contentHeight > availableHeight - BottomBarHeight` at floors**; small-phone scroll expected/pass |
+| Scroll | Always-present `verticalScroll` under pinned bar | **Present iff `contentHeight > availableHeight - BottomBarHeight` at floors**; compact-height scroll-with-floors-intact is SPECIFIED (DEC-006, D1 accepted); zero swipe required only on tablet/expanded |
 | Bottom bar | Pinned to window bottom | **UNCHANGED — always visible, never scrolled under** |
 | Clipping | No clipping @412×915 | **No clipping at ANY size class** |
 | Tablet width | Not constrained | **Capped `600.dp` centered column, `s = 1.0`, hero max band** |
@@ -164,12 +176,12 @@ Test assertion rule for Agent 6: assert formulas against measured `availableHeig
 
 - **Agent 4 (layout, ARC-61 / ARC-66):** implement `WindowSizeClass` + `safeDrawing` + `BoxWithConstraints` measurement at the `HomeScreen` boundary; compute `availableHeight`, `s`, and `hero` once and pass them down; apply §3.1 vertical scaling only, keep §3.2 horizontal values fixed; enforce §4 floors and the conditional `verticalScroll`; center a `<= 600.dp` column at width `>= 600.dp`. Under DEC-005 remove the orange `88 × 88.dp` All tile from the populated chips row and default filter state to `NONE`.
 - **Agent 5 (components, ARC-63 / ARC-67):** accept scaled vertical heights as parameters; use `heightIn(min = ...)`/`wrapContent` so cards never clip; keep `>= 48.dp` clickable bounds, `>= 13/12.sp` text, full-size Sora `tnum` scores/prize, and `268.dp` rail cards with 3rd-card clip. Under DEC-005 remove the All-tile block from `SkeletonHome` so the skeleton row starts with the Tournaments pill.
-- **Agent 6 (tests, ARC-64 / ARC-68):** build the §6 matrix at runtime-injected `availableHeight` / size classes (Robolectric or Compose `setContent` with `WindowMetrics`/insets fakes), assert the §7 invariants, include `360 × 640` scroll-with-floors as an explicit **pass**, and verify no clipping and a visible pinned bottom bar at every row. Verify `412 × 915` zero-swipe on the primary fold and `412 × 960` hero growth over `412 × 915`. Under DEC-005 drop All-tile presence/size assertions, assert the chips row's FIRST element is Tournaments with no orange `88 × 88` tile, and assert default `NONE` (no active chip).
+- **Agent 6 (tests, ARC-64 / ARC-68):** build the §6 matrix at runtime-injected `availableHeight` / size classes (Robolectric or Compose `setContent` with `WindowMetrics`/insets fakes), assert the §7 invariants, include `360 × 640` scroll-with-floors as an explicit **pass**, and verify no clipping and a visible pinned bottom bar at every row. Under **DEC-006**, assert scroll-with-floors-intact (D1 accepted, not a defect) on compact-height rows and **zero swipe required only on tablet/expanded** (`800 × 1280`). Under DEC-005 drop All-tile presence/size assertions, assert the chips row's FIRST element is Tournaments with no orange `88 × 88` tile, and assert default `NONE` (no active chip).
 
 ---
 
 ## 9. Versioning and release boundary
 
-- DEC-004v2 (ARC-59, PR #55) and DEC-005 (ARC-65) both ship **`v1.2.4+`**. Neither merge creates a tag, release, APK, or migration.
+- DEC-004v2 (ARC-59, PR #55), DEC-005 (ARC-65, PR #59), and DEC-006 (last open contract item, D1 accepted) all ship **`v1.2.4`**. None of these docs merges creates a migration, release, or APK; the `v1.2.4` annotated tag is cut on the final green master head.
 - Home Parity remains **closed at annotated `v1.2.3`** (commit `dfb856c`, release `https://github.com/AlkasimDus/Arc/releases/tag/v1.2.3`); **`v1.2.3` EX-3 (All tile) stays historical**, never retroactively failed.
 - No production secrets, remote config, database, or live Supabase state change under ARC-59.
