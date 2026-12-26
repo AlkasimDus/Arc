@@ -1,0 +1,1 @@
+| 673x841 | 673x841 | availableHeight=841.0dp | s=1.000 | hero=294.4dp | SectionGap=24.0dp | fold=868.0dp | foldViewport=761.0dp | overflow=107.0dp | zeroSwipeFold=NO (contract arithmetic) |
