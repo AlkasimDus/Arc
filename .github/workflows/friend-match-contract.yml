@@ -30,7 +30,7 @@ on:
       - '.github/workflows/friend-match-contract.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: friend-match-checks-${{ github.ref }}
@@ -199,23 +199,6 @@ jobs:
           fi
           exit "$rc"
 
-      - name: TEMP surface test failures as annotations
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          echo "== compile errors =="
-          grep -aE "^e: " arc-build-evidence/gradle-compile-tests.txt 2>/dev/null | head -10 | while IFS= read -r line; do
-            clean=$(printf '%s' "$line" | tr -d '\r' | tr -d '\n' | sed 's/::/:/g' | cut -c1-900)
-            echo "::error title=arc64-compile::$clean"
-          done
-          echo "== test failures =="
-          grep -ho 'message="[^"]*"' app/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -12 | while IFS= read -r m; do
-            clean=$(printf '%s' "$m" | tr -d '\r' | tr -d '\n' | sed -e 's/^message="//' -e 's/"$//' -e 's/::/:/g' | cut -c1-900)
-            echo "::error title=arc64-test::$clean"
-          done
-          echo "xml files: $(ls app/test-results/testDebugUnitTest/*.xml 2>/dev/null | wc -l)"
-
       - name: Enforce Android check outcomes
         if: always()
         env:
@@ -229,31 +212,6 @@ jobs:
             echo "::error title=Android checks failed::lint=$LINT_OUTCOME; test_compile=$COMPILE_OUTCOME; unit_tests=$TEST_OUTCOME"
             exit 1
           fi
-
-
-      - name: TEMP commit home screenshot evidence to the branch
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          ls app/reports/home-screenshots/ || exit 0
-          git config user.name "arc-evidence-bot"
-          git config user.email "evidence@arc.local"
-          git fetch origin "${HEAD_REF}" --depth=1
-          git checkout -B evidence-branch FETCH_HEAD
-          mkdir -p app/reports/home-screenshots
-          cp app/reports/home-screenshots/*.png app/reports/home-screenshots/*.txt /tmp/ 2>/dev/null || true
-          git checkout . 2>/dev/null || true
-          cp /tmp/*.png /tmp/*.txt app/reports/home-screenshots/ 2>/dev/null || true
-          { grep -ho '<failure[^>]*' app/test-results/testDebugUnitTest/*.xml 2>/dev/null; grep -ho '<error[^>]*' app/test-results/testDebugUnitTest/*.xml 2>/dev/null; } | head -40 > app/reports/home-screenshots/ci-test-failures.txt || true
-          echo "failure-count: $(grep -c '<failure' app/reports/home-screenshots/ci-test-failures.txt 2>/dev/null || echo 0)" >> app/reports/home-screenshots/ci-test-failures.txt
-          git add app/reports/home-screenshots
-          git diff --cached --quiet && exit 0
-          git commit -m "chore: home screenshot evidence [ARC-64] [skip ci]"
-          git push origin HEAD:"${HEAD_REF}"
-        env:
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
 
       - name: Upload Android reports and Gradle diagnostics
         if: always()
