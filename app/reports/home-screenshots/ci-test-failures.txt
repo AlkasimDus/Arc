@@ -1,0 +1,4 @@
+== xml locations ==
+/var/tmp/earena-build/app/test-results/testDebugUnitTest
+== failures ==
+== failing files ==
