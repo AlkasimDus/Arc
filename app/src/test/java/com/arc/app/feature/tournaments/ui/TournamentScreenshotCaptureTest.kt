@@ -53,12 +53,12 @@ class TournamentScreenshotCaptureTest {
     @Test fun s1List() = capture("s1_list", 360, 800) {
         S1Screen(S1State(result = TournamentResult.Success(Samples.tournaments())), {}, {}, {}, {}, {}, {}, {})
     }
-    @Test fun s2League() = capture("s2_league", 360, 800) {
-        S2Screen(S2State(TournamentResult.Success(Samples.tournament("t-league")), Samples.participants(12), now),
+    @Test fun s2League() = capture("s2_league", 393, 873) {
+        S2Screen(S2State(TournamentResult.Success(Samples.tournament("t-league")), Samples.participants(5), now),
             now, {}, {}, {}, {}, {}, {}, {})
     }
-    @Test fun s2SingleElim() = capture("s2_single_elim", 360, 800) {
-        S2Screen(S2State(TournamentResult.Success(Samples.tournament("t-single")), Samples.participants(16), now),
+    @Test fun s2SingleElim() = capture("s2_single_elim", 393, 873) {
+        S2Screen(S2State(TournamentResult.Success(Samples.tournament("t-single")), Samples.participants(5), now),
             now, {}, {}, {}, {}, {}, {}, {})
     }
     @Test fun s3Bracket() = capture("s3_bracket", 360, 800) {
@@ -74,8 +74,5 @@ class TournamentScreenshotCaptureTest {
     }
     @Test fun s4Knockout() = capture("s4_knockout", 360, 800) {
         S4Screen(S4State(TournamentResult.Success(Samples.season()), S4Tab.KNOCKOUT, now = now), {}, {}, {}, {})
-    }
-    @Test fun s4Tablet() = capture("s4_tablet", 800, 1280) {
-        S4Screen(S4State(TournamentResult.Success(Samples.season()), S4Tab.STANDINGS, now = now), {}, {}, {}, {})
     }
 }

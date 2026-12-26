@@ -76,7 +76,7 @@ object Samples {
             (0 until 2).forEach { add(KnockoutTie("sf$it", Round.SEMI_FINAL, "Winner: QF${2 * it + 1} v QF${2 * it + 2}", true)) }
             add(KnockoutTie("f", Round.FINAL, "Winner: SF1 v SF2", true))
         }
-        return LeagueSeason("acl-2026", "Arc Champion League · 2026 Season", standings, fixtures, ko, base + 86_400_000L)
+        return LeagueSeason("acl-2026", "ACL · 2026 Season", standings, fixtures, ko, base + 86_400_000L)
     }
 }
 
