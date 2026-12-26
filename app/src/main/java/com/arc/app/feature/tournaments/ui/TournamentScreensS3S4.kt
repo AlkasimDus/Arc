@@ -19,8 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.arc.app.feature.tournaments.domain.*
 import com.arc.app.feature.tournaments.domain.bracket.BracketLabels
-import java.text.DateFormat
-import java.util.Date
 
 data class S3State(val id: String = "", val name: String = "Bracket", val status: TournamentStatus = TournamentStatus.STARTED,
     val result: TournamentResult<List<BracketRound>>? = null, val players: Map<String, TeamRef> = emptyMap(),
@@ -120,7 +118,7 @@ fun s4Phase(s: S4State): UIPhase = when (s.result) {
     null -> UIPhase.LOADING; is TournamentResult.Error -> UIPhase.ERROR
     is TournamentResult.OfflineCached -> UIPhase.OFFLINE; is TournamentResult.Success -> UIPhase.POPULATED
 }
-private val S4Cols = listOf("P", "W", "D", "L", "GF", "GA", "GD", "PTS")
+private val S4Cols = listOf("P", "W", "D", "L", "GD", "Pts")
 
 /** S4 — Arc Champion League season hub (SCR-09): Standings, Fixtures, Knockout. */
 @Composable
@@ -137,7 +135,7 @@ fun S4Screen(s: S4State, onBack: () -> Unit, onRetry: () -> Unit, onTab: (S4Tab)
                 UIPhase.EMPTY -> TEmptyBox("Season not loaded", "Standings, fixtures and the knockout ladder will appear here.", "Load season", onRetry)
                 UIPhase.OFFLINE, UIPhase.POPULATED -> {
                     if (season == null) TSkeleton(3) else {
-                        TTabs(listOf("Standings", "Fixtures", "Knockout"), s.tab.ordinal) { onTab(S4Tab.entries[it]) }
+                        TTabs(listOf("Table", "Fixtures", "Bracket"), s.tab.ordinal) { onTab(S4Tab.entries[it]) }
                         val next = season.fixtures.filter { (it.kickoffAt ?: 0L) >= s.now }.minByOrNull { it.kickoffAt ?: Long.MAX_VALUE }
                         if (next != null && s.tab != S4Tab.KNOCKOUT) {
                             val sec = tSeconds(next.kickoffAt, s.now)
@@ -154,7 +152,7 @@ fun S4Screen(s: S4State, onBack: () -> Unit, onRetry: () -> Unit, onTab: (S4Tab)
                             S4Tab.STANDINGS -> Column(Modifier.weight(1f)) {
                                 Row(Modifier.fillMaxWidth().background(TC.N900).padding(TS.Sm, TS.Md), verticalAlignment = Alignment.CenterVertically) {
                                     Text("#", style = TT.TabCap, color = TC.O300, modifier = Modifier.width(26.dp))
-                                    Text("Club", style = TT.Cap, color = TC.White, modifier = Modifier.weight(1f))
+                                    Text("Player", style = TT.Cap, color = TC.White, modifier = Modifier.weight(1f))
                                     S4Cols.forEach { Text(it, style = TT.TabCap, color = TC.White, textAlign = TextAlign.End, modifier = Modifier.width(s4Cell(it))) }
                                 }
                                 LazyColumn { items(tOrder(season.standings), key = { it.seed }) { S4Row(it, it.seed == s.yourSeed) } }
@@ -189,8 +187,8 @@ fun S4Screen(s: S4State, onBack: () -> Unit, onRetry: () -> Unit, onTab: (S4Tab)
         Text("${r.seed}", style = TT.TabCap, color = TC.G600, modifier = Modifier.width(22.dp))
         Text(r.club.name + if (you) " (You)" else "", style = TT.Cap.copy(fontWeight = if (you) FontWeight.Bold else FontWeight.Medium),
             color = TC.G900, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        listOf(r.played, r.won, r.drawn, r.lost, r.gf, r.ga, r.gd, r.points).forEachIndexed { i, v ->
-            Text(if (v > 0 && i >= 6) "+$v" else "$v", style = TT.TabCap, color = if (i == 7) TC.G900 else TC.G600,
+        listOf(r.played, r.won, r.drawn, r.lost, r.gd, r.points).forEachIndexed { i, v ->
+            Text(if (i == 4 && v > 0) "+$v" else "$v", style = TT.TabCap, color = if (i == 5) TC.G900 else TC.G600,
                 textAlign = TextAlign.End, modifier = Modifier.width(s4Cell(S4Cols[i])))
         }
     }
