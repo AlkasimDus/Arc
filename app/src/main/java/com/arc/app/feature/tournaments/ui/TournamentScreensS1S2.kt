@@ -79,14 +79,14 @@ fun S1Screen(s: S1State, onTab: (TournamentTab) -> Unit, onOpen: (String) -> Uni
     }
 }
 @Composable private fun TLeagueEntry(onOpen: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(96.dp).clip(RoundedCornerShape(16.dp)).background(TC.N900)
+    Box(Modifier.fillMaxWidth().heightIn(96.dp).clip(RoundedCornerShape(16.dp)).background(TC.O500)
         .clickable(onClick = onOpen).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Arc Champion League" }
         .padding(TS.Lg)) {
         Column(verticalArrangement = Arrangement.spacedBy(TS.Xs)) {
-            Box(Modifier.width(32.dp).height(3.dp).background(TC.O500))
+            Box(Modifier.width(32.dp).height(3.dp).background(TC.White))
             Text("Arc Champion League", style = TT.T3, color = TC.White)
-            Text("36 clubs · W3 / D1 / L0 · League + UCL-style knockout", style = TT.B2, color = TC.G400)
-            Text("Enter the season  →", style = TT.L, color = TC.O300, modifier = Modifier.padding(top = TS.Xs))
+            Text("36 clubs · W3 / D1 / L0 · League + UCL-style knockout", style = TT.B2, color = TC.White.copy(alpha = 0.9f))
+            Text("Enter the season  →", style = TT.L, color = TC.White, modifier = Modifier.padding(top = TS.Xs))
         }
     }
 }

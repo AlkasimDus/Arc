@@ -21,5 +21,5 @@ object ArcSpacing {
     val MinTouchTarget = 48.dp
     val ButtonMd = 50.dp
     val ButtonXl = 60.dp
-    val BottomNavHeight = 76.dp
+    val BottomNavHeight = 72.dp
 }
