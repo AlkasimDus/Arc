@@ -98,3 +98,24 @@ checks pass; the 3 failures are one finding (L1, strict both-directions
 block exclusion on `home_room_highlights` / `home_featured_tournaments` /
 `home_live_now`) detailed in the ARC-54 PR. The suite stays red until the
 home RPCs apply the bidirectional block filter.
+
+---
+
+## Tournaments RPC — cross-JWT checks (ARC-75)
+
+`tournament_rpcs_security.sql` (same house style: `pg_temp.act_as`
+JWT simulation, `ON_ERROR_STOP=1`, single rolled-back transaction; run
+against a DB with migrations 001–004 applied) asserts, per RPC:
+
+- `cancel_tournament(uuid)` — creator-only: outsider/participant JWTs get
+  `not_tournament_creator` and the row stays `open`; anon gets 42501.
+- `start_tournament(uuid, jsonb)` — creator-only; anon denied; seating a
+  non-participant is rejected (`invalid_bracket: slot_b is not a participant`).
+- `report_match_result(uuid, uuid, int, int)` — only the creator or a seated
+  slot player may report (`not_allowed_to_report` otherwise); winner must be
+  a slot player; scores must be non-negative; anon denied.
+- `advance_winner(uuid, int, int, uuid)` — internal helper revoked from
+  `anon` **and** `authenticated` (even the tournament creator): 42501.
+
+Fixtures use `session_replication_role = replica` to bypass the
+`profiles.id → auth.users.id` FK, so no GoTrue users are needed.
