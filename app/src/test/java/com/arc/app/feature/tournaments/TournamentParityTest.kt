@@ -121,16 +121,16 @@ class TournamentParityTest {
         val t = seededTournament(id)
         renderS2(t, seededParticipants(id))
         // Actual seeded fields, rendered by the production S2 composable.
-        onNodeWithText(t.name).assertExists()
-        onNodeWithText("Participants (${t.participantCount}/${t.maxParticipants})").assertExists()
-        onAllNodesWithText("Single elimination").assertCountAtLeast(1)
-        onNodeWithText(statusLabel(t.status)).assertExists()
+        compose.onNodeWithText(t.name).assertExists()
+        compose.onNodeWithText("Participants (${t.participantCount}/${t.maxParticipants})").assertExists()
+        compose.onAllNodesWithText("Single elimination").assertCountAtLeast(1)
+        compose.onNodeWithText(statusLabel(t.status)).assertExists()
         // SINGLE_ELIM tabs: Bracket + Fixtures only.
-        onAllNodesWithText("Bracket").assertCountAtLeast(1)
-        onAllNodesWithText("Fixtures").assertCountAtLeast(1)
+        compose.onAllNodesWithText("Bracket").assertCountAtLeast(1)
+        compose.onAllNodesWithText("Fixtures").assertCountAtLeast(1)
         // CRITICAL: no league Table/Standings tab for single elimination.
-        onNodeWithText("Table").assertDoesNotExist()
-        onNodeWithText("Standings").assertDoesNotExist()
+        compose.onNodeWithText("Table").assertDoesNotExist()
+        compose.onNodeWithText("Standings").assertDoesNotExist()
     }
 
     @Test
@@ -159,7 +159,7 @@ class TournamentParityTest {
     fun openSeededDetailRendersActualSeedWithoutTableTab() {
         assertSeededDetailParity("t-kano-weekend")
         // First seeded participant (join order seed 1) is rendered verbatim.
-        onNodeWithText("1. ShadowKop").assertExists()
+        compose.onNodeWithText("1. ShadowKop").assertExists()
     }
 
     @Test
@@ -183,8 +183,8 @@ class TournamentParityTest {
         // above are meaningful — a Table tab IS detected when format allows.
         val league = Samples.tournaments().single { it.format == TournamentFormat.LEAGUE_KNOCKOUT && it.status == TournamentStatus.OPEN }
         renderS2(league, Samples.participants(league.participantCount))
-        onNodeWithText("Table").assertExists()
-        onNodeWithText("Seeded players").assertExists()
+        compose.onNodeWithText("Table").assertExists()
+        compose.onNodeWithText("Seeded players").assertExists()
     }
 
     @Test
@@ -202,9 +202,9 @@ class TournamentParityTest {
                 onFixture = { },
             )
         }
-        onNodeWithText("Arc Champion League").assertExists()
-        onAllNodesWithText("Table").assertCountAtLeast(1)
-        onAllNodesWithText("Bracket").assertCountAtLeast(1)
+        compose.onNodeWithText("Arc Champion League").assertExists()
+        compose.onAllNodesWithText("Table").assertCountAtLeast(1)
+        compose.onAllNodesWithText("Bracket").assertCountAtLeast(1)
     }
 
     @Test
@@ -225,9 +225,9 @@ class TournamentParityTest {
                 onStatus = { },
             )
         }
-        onNodeWithText("Arc Champion League").assertExists()
-        onNodeWithText(first.name).assertExists()
-        onNodeWithText("${first.participantCount}/${first.maxParticipants}").assertExists()
-        onAllNodesWithText("Single elimination").assertCountAtLeast(1)
+        compose.onNodeWithText("Arc Champion League").assertExists()
+        compose.onNodeWithText(first.name).assertExists()
+        compose.onNodeWithText("${first.participantCount}/${first.maxParticipants}").assertExists()
+        compose.onAllNodesWithText("Single elimination").assertCountAtLeast(1)
     }
 }
