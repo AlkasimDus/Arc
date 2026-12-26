@@ -201,7 +201,7 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HomeSpacing.Horizontal)
-                .height(metrics.heroHeight)
+                .heightIn(min = metrics.heroHeight)
                 .clip(HomeShape.Hero)
                 .background(HomeColors.Navy)
                 .testTag("home_hero_carousel"),
@@ -227,9 +227,8 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
             )
             Column(
                 modifier = Modifier
-                    .fillMaxHeight()
+                    .fillMaxSize()
                     .width(250.dp)
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = metrics.vs(20.dp)),
             ) {
                 Text(hero.script, style = HomeType.HeroScript)
