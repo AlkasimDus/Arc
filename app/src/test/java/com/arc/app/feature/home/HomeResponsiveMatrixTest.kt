@@ -564,6 +564,8 @@ abstract class HomeResponsiveMatrixBase {
 
     @Test
     fun `scroll present iff content taller than viewport and fold budget matches DEC-004v2`() {
+        val probeLabel = Dec004v2.rowLabel(viewport().width, viewport().height)
+        try {
         renderPopulated()
         val v = viewport()
         val where = "@${v.width}x${v.height}"
@@ -662,6 +664,16 @@ abstract class HomeResponsiveMatrixBase {
                 "360x640 must overflow and scroll gracefully $where: contentBottom=$contentBottom viewportBottom=$viewportBottom",
                 overflow,
             )
+        }
+        } catch (t: Throwable) {
+            // Diagnostics: CI logs are unreadable from the Operator sandbox, so a
+            // crashing size publishes its own failure text with the evidence.
+            HomeScreenshotEvidence.writeMatrixRow(
+                "home_fold_$probeLabel.txt",
+                "| $probeLabel | FAILED | ${t::class.simpleName}: " +
+                    "${t.message?.replace("\n", " ")?.take(700)} |",
+            )
+            throw t
         }
     }
 
