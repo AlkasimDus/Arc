@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,7 +36,9 @@ import kotlin.math.abs
 
 /**
  * ARC-53 parity suite — HOMEPAGE-SPEC v1 / ARC-50 approved render,
- * re-baselined by ARC-62 to DEC-004v2 (ARC-59).
+ * re-baselined by ARC-62 to DEC-004v2 (ARC-59) and by ARC-64 to DEC-005
+ * (the orange 88x88 "All" tile is RETIRED for v1.2.4+; the chips row starts
+ * with the Tournaments pill and the default filter state is NONE).
  *
  * Renders the stateless [HomeScreen] with the ARC-49 seed at 412dp and asserts
  * the approved structure, copy and top→bottom order section by section. Text,
@@ -247,38 +250,36 @@ class HomeParityTest {
     // ── (5) category chips ──────────────────────────────────────────────────
 
     @Test
-    fun `chip rail starts with the All tile then the five pills in order`() {
+    fun `chip rail starts with Tournaments and carries no All tile`() {
         renderPopulated()
 
-        val scaled = scaledForMeasuredViewport()
-        val all = rect("home_category_all")
-        // Width is horizontal/fixed (§3.2); height is vertical: max(88*s, 48) (§3.1).
-        assertNear(Dec004v2.ALL_TILE_WIDTH_DP, all.width, "All tile width")
-        assertNear(scaled.allTileHeightDp, all.height, "All tile height (DEC-004v2 scaled)")
-        assertNear(16f, all.left, "chips left padding")
-        assertTrue(exists("All"))
-        compose.onNodeWithContentDescription("All categories").assertExists()
-        compose.onNodeWithTag("home_category_all")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-        compose.onNodeWithTag("home_category_all")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        // DEC-005 §1: the orange 88x88 "All" tile is retired -- tag, label and
+        // content description must all be gone at every size.
+        assertEquals(
+            "retired All tile tag still in the tree",
+            0,
+            compose.onAllNodesWithTag(Dec004v2.RETIRED_ALL_TILE_TAG, useUnmergedTree = true)
+                .fetchSemanticsNodes().size,
+        )
+        assertTrue("retired \"All categories\" node still in the tree", !cdExists(Dec004v2.RETIRED_ALL_TILE_CD))
+        assertTrue("retired \"All\" chip label still in the tree", !exists(Dec004v2.RETIRED_ALL_TILE_LABEL))
 
-        // LazyRow virtualizes: walk the five pills and prove their declared order.
-        val pills = listOf("Tournaments", "Friendlies", "Teams", "Rankings", "Favorites")
-        pills.forEachIndexed { offset, label ->
-            compose.onNodeWithTag("home_categories").performScrollToIndex(offset + 1)
+        // DEC-005 §2/§3.2: the row STARTS with the Tournaments pill at the 16dp
+        // gutter and the pill row height is the fixed 48dp touch floor.
+        val first = cdBoxes("Tournaments category").first()
+        assertNear(16f, first.left, "first chip left padding")
+        assertNear(Dec004v2.CHIP_ROW_HEIGHT_DP, first.height, "first chip height (fixed 48dp)")
+        compose.onAllNodesWithContentDescription("Tournaments category", useUnmergedTree = true)[0]
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+        // DEC-005 §2 + §3: the five frozen pills in order, none selected by
+        // default (filter state NONE -- equivalent to the retired All tile).
+        Dec004v2.CHIP_LABELS.forEachIndexed { index, label ->
+            compose.onNodeWithTag("home_categories").performScrollToIndex(index)
             compose.waitForIdle()
-            compose.onNodeWithContentDescription("$label category", useUnmergedTree = true).assertExists()
-            assertEquals(
-                "$label pill must not be selected",
-                0,
-                cdMatches("$label category")
-                    .fetchSemanticsNodes()
-                    .count { node ->
-                        node.config.contains(SemanticsProperties.Selected) &&
-                            node.config[SemanticsProperties.Selected]
-                    },
-            )
+            compose.onAllNodesWithContentDescription("$label category", useUnmergedTree = true)[0]
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
         }
     }
 
@@ -507,7 +508,19 @@ class HomeParityTest {
         // Canonical render facts straight off the captured pixels.
         assertEquals("light canvas", HomeColors.Canvas.toArgb(), bitmap.getPixel(2, 2))
         assertEquals("navy bottom bar", HomeColors.Navy.toArgb(), bitmap.getPixel(206, 912))
-        assertEquals("orange All tile", HomeColors.Orange.toArgb(), pixelInside(bitmap, "home_category_all"))
+        // DEC-005: the orange 88x88 All tile is gone; the first chip is the grey
+        // Tournaments pill (Track fill) and nothing orange survives in the row.
+        val firstChip = cdBoxes("Tournaments category").first()
+        assertEquals("grey Tournaments pill", HomeColors.Track.toArgb(), pixelInside(bitmap, firstChip))
+        var orangeInChipRow = 0
+        for (y in rect("home_categories").top.toInt().coerceAtLeast(0) until
+            rect("home_categories").bottom.toInt().coerceAtMost(bitmap.height)) {
+            for (x in rect("home_categories").left.toInt().coerceAtLeast(0) until
+                rect("home_categories").right.toInt().coerceAtMost(bitmap.width)) {
+                if (bitmap.getPixel(x, y) == HomeColors.Orange.toArgb()) orangeInChipRow++
+            }
+        }
+        assertEquals("retired orange All tile must not be painted (DEC-005)", 0, orangeInChipRow)
         // EX-1: owner-approved white-on-orange CTA — the orange fill is pinned here.
         assertEquals("orange hero CTA", HomeColors.Orange.toArgb(), pixelInside(bitmap, "home_hero_cta"))
         val files = HomeScreenshotEvidence.write(bitmap)
@@ -538,10 +551,12 @@ class HomeParityTest {
      * A flat-fill sample point inside a tagged box: horizontally centred and 4dp
      * down, which is clear of the 16-20dp rounded corners.
      */
-    private fun pixelInside(bitmap: android.graphics.Bitmap, tag: String): Int {
-        val bounds = rect(tag)
-        return bitmap.getPixel(bounds.center.x.toInt(), (bounds.top + 4f).toInt())
-    }
+    private fun pixelInside(bitmap: android.graphics.Bitmap, tag: String): Int =
+        pixelInside(bitmap, rect(tag))
+
+    /** Flat-fill sample inside an explicit box (centred, clear of rounded corners). */
+    private fun pixelInside(bitmap: android.graphics.Bitmap, bounds: Rect): Int =
+        bitmap.getPixel(bounds.center.x.toInt(), (bounds.top + 4f).toInt())
 
     private fun androidx.compose.ui.graphics.Color.toArgb(): Int = android.graphics.Color.argb(
         (alpha * 255f).toInt(),
