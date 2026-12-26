@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
@@ -13,8 +14,11 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import com.arc.app.feature.home.ui.HomePreviewSeed
 import com.arc.app.feature.home.ui.HomeScreen
@@ -70,7 +74,6 @@ class HomeAccessibilityTest {
 
         assertTarget("home_notifications", "notifications bell")
         assertTarget("home_filter", "filter button")
-        assertTarget("home_category_all", "All category tile")
         assertTarget("home_hero_cta", "hero CTA")
         compose.onNodeWithTag("home_search").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("home_featured_card").assertHeightIsAtLeast(48.dp)
@@ -84,7 +87,16 @@ class HomeAccessibilityTest {
             compose.onNodeWithTag("home_tab_$key").assertWidthIsAtLeast(48.dp)
         }
 
-        // Chip pills are 48dp tall by construction.
+        // DEC-005: the chips row STARTS with the Tournaments pill (the orange
+        // 88x88 All tile is retired) and every pill keeps a >=48dp target.
+        val firstPill = compose.onNodeWithTag("home_categories", useUnmergedTree = true)
+            .onChildren()
+            .onFirst()
+            .getUnclippedBoundsInRoot()
+        val firstPillHeight = (firstPill.bottom - firstPill.top).value
+        val firstPillWidth = (firstPill.right - firstPill.left).value
+        assertTrue("first chip height was ${firstPillHeight}dp", firstPillHeight >= 48f)
+        assertTrue("first chip width was ${firstPillWidth}dp", firstPillWidth >= 48f)
         compose.onAllNodesWithContentDescription("Tournaments category").fetchSemanticsNodes()
             .forEach { assertTrue("chip pill shorter than 48dp", it.size.height >= 48) }
     }
@@ -106,24 +118,35 @@ class HomeAccessibilityTest {
     }
 
     @Test
-    fun `chips expose tab role selection and descriptions`() {
+    fun `DEC-005 chips expose tab role and default NONE with no All tile`() {
         render()
 
-        compose.onNodeWithTag("home_category_all")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-        compose.onNodeWithTag("home_category_all")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        compose.onNodeWithContentDescription("All categories").assertExists()
+        // The retired orange 88x88 All tile is gone from the semantics tree.
+        compose.onAllNodesWithTag(Dec004v2.RETIRED_ALL_TILE_TAG, useUnmergedTree = true)
+            .assertCountEquals(0)
+        compose.onAllNodesWithContentDescription(Dec004v2.RETIRED_ALL_TILE_CD, useUnmergedTree = true)
+            .assertCountEquals(0)
 
-        compose.onAllNodesWithContentDescription("Tournaments category").fetchSemanticsNodes()
-            .forEach { node ->
-                assertEquals(Role.Tab, node.config[SemanticsProperties.Role])
-                assertEquals(
-                    false,
-                    node.config.contains(SemanticsProperties.Selected) &&
-                        node.config[SemanticsProperties.Selected],
-                )
-            }
+        // The row starts with the Tournaments pill: Role.Tab, cd "<Label> category",
+        // and filter state NONE means no chip renders selected.
+        compose.onAllNodesWithContentDescription("Tournaments category", useUnmergedTree = true)[0]
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+
+        Dec004v2.CHIP_LABELS.forEach { label ->
+            compose.onNodeWithTag("home_categories").performScrollToIndex(Dec004v2.CHIP_LABELS.indexOf(label))
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("$label category", useUnmergedTree = true).fetchSemanticsNodes()
+                .forEach { node ->
+                    assertEquals(Role.Tab, node.config[SemanticsProperties.Role])
+                    assertEquals(
+                        "$label pill must not be active by default (filter state NONE)",
+                        false,
+                        node.config.contains(SemanticsProperties.Selected) &&
+                            node.config[SemanticsProperties.Selected],
+                    )
+                }
+        }
     }
 
     @Test

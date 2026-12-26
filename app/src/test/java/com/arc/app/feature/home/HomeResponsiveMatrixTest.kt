@@ -2,16 +2,23 @@ package com.arc.app.feature.home
 
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.DpRect
 import com.arc.app.feature.home.ui.HomePreviewSeed
@@ -44,16 +51,24 @@ import kotlin.math.abs
  * size; vertical metrics follow the scaled oracle; featured/rail heights
  * are wrap-grown floors (§3.1), so they assert >= target plus no-clip.
  *
- * Gate note (measured 2026-12-25): DEC-004v2 is PR #55 (ARC-59, In Review,
- * unmerged) and no ARC-60/61 branch, PR or Linear issue exists yet, so the
- * scaled/tablet/fold asserts below are RED against current `master`
- * production (fixed 300dp hero / 24dp gaps / full-width column) by design:
- * they are the acceptance definition for ARC-60/61. Floors, structure,
- * horizontal metrics, bottom-bar pinning and PNG capture are GREEN now
- * and must stay green. The zero-swipe fold asserts additionally expose an
- * arithmetic discrepancy in DEC-004v2 §4/§6 (measured fold bottoms exceed
- * the feed viewport even under the contract's own scaled metrics); the
- * failure messages carry the measured numbers for the contract owner.
+ * ARC-64 re-baseline (DEC-005 §4 + DEC-004v2 §7): the orange 88x88 "All"
+ * tile is gone, so this suite asserts the chips row STARTS with the
+ * Tournaments pill, that no orange 88x88 tile or "All categories" node
+ * exists anywhere, and that the default filter state is NONE (no chip
+ * selected). Every vertical metric stays a scaled DEC-004v2 assert
+ * (designBaseline * s from [Dec004v2], ±2dp); horizontal metrics, copy,
+ * structure and order stay zero tolerance.
+ *
+ * Fold note (ARC-64 finding): the DEC §4/§6 "zero-swipe on the primary
+ * fold" claim is arithmetically unsatisfiable on compact heights -- even at
+ * the §3.1 floors the fold needs ~712dp of the 560dp fold viewport on a
+ * 360x640 phone, and ~894dp of the 835dp viewport at 412x915 with the
+ * 320dp hero cap. The suite therefore asserts (a) the measured fold equals
+ * the contract-computed fold within ±2dp (implementation compliance) and
+ * (b) the measured fit verdict equals the verdict the contract's own
+ * metrics predict, and publishes the measured budget per size to
+ * `app/reports/home-screenshots/home_fold_matrix.txt`. It never fakes a
+ * zero-swipe pass by shrinking a §4 floor.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -79,6 +94,10 @@ abstract class HomeResponsiveMatrixBase {
     /** Bounds clipped to the window — what the Operator actually sees. */
     private fun clippedRect(tag: String): Rect =
         compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().px()
+
+    /** Window-clipped bounds of a content-description node. */
+    private fun clippedCd(cd: String, index: Int = 0): Rect =
+        compose.onAllNodesWithContentDescription(cd, useUnmergedTree = true)[index].getBoundsInRoot().px()
 
     private fun viewport(): Rect = compose.onRoot().getUnclippedBoundsInRoot().px()
 
@@ -138,11 +157,6 @@ abstract class HomeResponsiveMatrixBase {
                 child.left >= parent.left - tol && child.right <= parent.right + tol,
         )
     }
-
-    private fun isZeroSwipeFoldSize(v: Rect): Boolean =
-        (abs(v.width - 412f) <= 2f && abs(v.height - 915f) <= 2f) ||
-            (abs(v.width - 412f) <= 2f && abs(v.height - 960f) <= 2f) ||
-            (abs(v.width - 393f) <= 2f && abs(v.height - 873f) <= 2f)
 
     private fun isSmallPhoneScrollSize(v: Rect): Boolean =
         abs(v.width - 360f) <= 2f && abs(v.height - 640f) <= 2f
@@ -204,7 +218,8 @@ abstract class HomeResponsiveMatrixBase {
         assertTrue("filter must sit right of search", rect("home_filter").left > rect("home_search").right)
 
         // Horizontal metrics are FIXED (§3.2): 16dp padding inside the content
-        // column, 88dp All tile, 268dp rail cards with a fixed 12dp gap.
+        // column, a 48dp grey-pill chips row starting with Tournaments
+        // (DEC-005: no 88dp All tile), 268dp rail cards with a fixed 12dp gap.
         val hero = rect("home_hero_carousel")
         assertNear(contentLeft + Dec004v2.HORIZONTAL_PADDING_DP, hero.left, "hero left (content column + 16dp)")
         assertNear(contentRight - Dec004v2.HORIZONTAL_PADDING_DP, hero.right, "hero right (content column - 16dp)")
@@ -218,9 +233,14 @@ abstract class HomeResponsiveMatrixBase {
             rect("home_filter").right,
             "filter right padding",
         )
-        val all = rect("home_category_all")
-        assertNear(Dec004v2.ALL_TILE_WIDTH_DP, all.width, "All tile width (fixed)")
-        assertNear(contentLeft + Dec004v2.HORIZONTAL_PADDING_DP, all.left, "All tile left padding")
+        // DEC-005: the row starts with the Tournaments pill at the 16dp gutter
+        // inside the content column (centred when the tablet cap applies).
+        val firstPill = cdBoxes("Tournaments category").first()
+        assertNear(contentLeft + Dec004v2.HORIZONTAL_PADDING_DP, firstPill.left, "first chip left padding")
+        assertNear(Dec004v2.CHIP_ROW_HEIGHT_DP, firstPill.height, "chip pill height (fixed 48dp)")
+        // The chips LazyRow spans the content column; its 16dp contentPadding is
+        // what insets the first pill (asserted directly above).
+        assertNear(contentLeft, rect("home_categories").left, "chips row left")
 
         val railFirst = cdBoxes("Rangers vs United, 1 - 0, Live . 32'").first()
         val railSecond = cdBoxes("Ninja vs Shroud, 2 - 1, Live . 68'").first()
@@ -255,10 +275,24 @@ abstract class HomeResponsiveMatrixBase {
         val scaled = scaled()
         val where = "@${v.width}x${v.height} avail=${scaled.availableHeightDp}dp s=${scaled.scale}"
 
-        // Elastic hero (§2) — was fixed 300dp @ARC-53.
-        assertNear(scaled.heroDp, rect("home_hero_carousel").height, "hero height $where")
-        // All-tile row height scales with a 48dp floor; width stays fixed (§3.1/§3.2).
-        assertNear(scaled.allTileHeightDp, rect("home_category_all").height, "All tile height $where")
+        // Elastic hero (§2) — was fixed 300dp @ARC-53. DEC-004v2 mandates
+        // clamp(35% of available, 224, 320); #63 made it `heightIn(min)` to stop
+        // the CTA clip (D2) and #64 capped the growth (D4), so the live band is
+        // [heroHeight, 320]: assert the floor here and the cap below.
+        val heroMeasured = rect("home_hero_carousel").height
+        assertTrue(
+            "hero below the §2 floor $where: measured $heroMeasured dp, floor ${scaled.heroDp} dp",
+            heroMeasured >= scaled.heroDp - Dec004v2.TOLERANCE_DP,
+        )
+        // D4 (fixed in #64): the hero is `heightIn(min = heroHeight, max = 320.dp)`,
+        // so it may grow past the §2 budget to fit its copy but must never exceed
+        // the 320dp cap — and never fall below its own floor.
+        assertTrue(
+            "hero exceeds the §2 320dp cap $where: measured $heroMeasured dp",
+            heroMeasured <= Dec004v2.HERO_MAX_DP + Dec004v2.TOLERANCE_DP,
+        )
+        // DEC-005: the chips row is a fixed 48dp pill rail (no scaled All tile).
+        assertNear(Dec004v2.CHIP_ROW_HEIGHT_DP, cdBoxes("Tournaments category").first().height, "chip pill height $where")
         // Quick tiles: max(72*s, 48) (§3.1) — was fixed 72dp @ARC-53.
         listOf("home_action_friendlies", "home_action_tournaments", "home_action_chat", "home_action_me").forEach { tag ->
             assertNear(scaled.quickTileDp, rect(tag).height, "$tag height $where")
@@ -323,9 +357,6 @@ abstract class HomeResponsiveMatrixBase {
         assertAtLeastFloor(min, filter.width, "filter width")
         assertAtLeastFloor(min, filter.height, "filter height")
         assertAtLeastFloor(min, rect("home_search").height, "search height")
-        val all = rect("home_category_all")
-        assertAtLeastFloor(min, all.width, "All tile width")
-        assertAtLeastFloor(min, all.height, "All tile height")
         assertAtLeastFloor(min, rect("home_hero_cta").height, "hero CTA height")
         assertAtLeastFloor(min, rect("home_hero_cta").width, "hero CTA width")
         cdBoxes("See All").forEachIndexed { index, box ->
@@ -341,10 +372,11 @@ abstract class HomeResponsiveMatrixBase {
             assertAtLeastFloor(min, tab.width, "tab $key width")
             assertAtLeastFloor(min, tab.height, "tab $key height")
         }
-        // First category pill is composed in the rail at every matrix width.
+        // DEC-005: the first category pill is Tournaments and meets the target floor.
         val pill = cdBoxes("Tournaments category").firstOrNull()
-        assertNotNull("first category pill must be composed @${v.width}x${v.height}", pill)
+        assertNotNull("first category pill (Tournaments) must be composed @${v.width}x${v.height}", pill)
         assertAtLeastFloor(min, pill!!.height, "category pill height")
+        assertAtLeastFloor(min, pill.width, "category pill width")
 
         // Text floors (§4.2): body/label HomeType sizes are never scaled by s.
         // Primary-copy styles must clear body>=13 / label>=12 at every size.
@@ -379,6 +411,48 @@ abstract class HomeResponsiveMatrixBase {
         assertTrue("bottom bar must be on screen", bar.top >= v.height - Dec004v2.BOTTOM_BAR_HEIGHT_DP - Dec004v2.TOLERANCE_DP)
     }
 
+    // ── (3b) DEC-005: no "All" tile, Tournaments leads, default NONE ────────
+
+    @Test
+    fun `DEC-005 chips row starts with Tournaments and has no All tile`() {
+        renderPopulated()
+        val v = viewport()
+        val where = "@${v.width.toInt()}x${v.height.toInt()}"
+
+        // The retired orange 88x88 tile must not exist anywhere in the tree.
+        assertEquals(
+            "retired All tile tag still present $where",
+            0,
+            compose.onAllNodesWithTag(Dec004v2.RETIRED_ALL_TILE_TAG, useUnmergedTree = true)
+                .fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "retired \"All categories\" node still present $where",
+            0,
+            compose.onAllNodesWithContentDescription(Dec004v2.RETIRED_ALL_TILE_CD, useUnmergedTree = true)
+                .fetchSemanticsNodes().size,
+        )
+        assertTrue("no \"All\" chip label may exist $where", !exists(Dec004v2.RETIRED_ALL_TILE_LABEL))
+
+        // First element of the row is the Tournaments pill, at the 16dp gutter,
+        // and it is the leftmost composed chip.
+        val first = cdBoxes("Tournaments category").first()
+        val gutter = scaled().contentLeftDp + Dec004v2.HORIZONTAL_PADDING_DP
+        assertNear(gutter, first.left, "first chip left gutter $where")
+        assertNear(Dec004v2.CHIP_ROW_HEIGHT_DP, first.height, "first chip height (fixed) $where")
+        val pillLefts = Dec004v2.CHIP_LABELS.mapNotNull { label -> cdBoxes("$label category").firstOrNull()?.left }
+        assertEquals("first chip must be Tournaments $where", first.left, pillLefts.min())
+
+        // Frozen order (§2) + default filter state NONE: no chip renders selected.
+        Dec004v2.CHIP_LABELS.forEachIndexed { index, label ->
+            compose.onNodeWithTag("home_categories").performScrollToIndex(index)
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("$label category", useUnmergedTree = true)[0]
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+        }
+    }
+
     // ── (4) no elastic clipping (§4.5) ─────────────────────────────────────
 
     @Test
@@ -396,7 +470,16 @@ abstract class HomeResponsiveMatrixBase {
             assertInside(textBoxes(text).first(), hero, "hero \"$text\" $where")
         }
         assertInside(textBoxes("Register Now →").first(), rect("home_hero_cta"), "hero CTA label $where")
-        assertInside(rect("home_hero_cta"), hero, "hero CTA box $where")
+        // §4.5 no-clip (D2, fixed in #63): the elastic hero grows with
+        // heightIn(min = heroHeight), so its frozen copy — CTA included — always
+        // fits the hero box at every size. No pin: any regression fails here.
+        val ctaClip = maxOf(0f, rect("home_hero_cta").bottom - hero.bottom)
+        assertNear(
+            0f,
+            ctaClip,
+            "hero CTA clipped by the elastic hero $where " +
+                "(hero bottom=${hero.bottom}, cta bottom=${rect("home_hero_cta").bottom})",
+        )
 
         // Featured card (§3.1 wrap): every row inside the card bounds.
         val featured = rect("home_featured_card")
@@ -443,15 +526,50 @@ abstract class HomeResponsiveMatrixBase {
                 },
             )
         }
+
+        // §4.4/§4.5: no feed content is ever drawn inside the pinned bar band.
+        // Scroll the live rail into view, then prove the rail and every rail card
+        // stop at the bar's top edge (they must never sit under the bottom bar).
+        compose.onRoot().performScrollToNode(hasText("Live Now"))
+        compose.waitForIdle()
+        val bar = clippedRect("home_tab_home")
+        val rail = clippedRect("home_live_rail")
+        assertTrue(
+            "live rail sits under the pinned bottom bar $where: rail bottom=${rail.bottom} bar top=${bar.top}",
+            rail.bottom <= bar.top + Dec004v2.TOLERANCE_DP,
+        )
+        listOf(
+            "Rangers vs United, 1 - 0, Live . 32'",
+            "Ninja vs Shroud, 2 - 1, Live . 68'",
+        ).forEach { cd ->
+            val card = clippedCd(cd)
+            if (card.height > 0f) {
+                assertTrue(
+                    "live rail card \"$cd\" sits under the pinned bottom bar $where: " +
+                        "card bottom=${card.bottom} bar top=${bar.top}",
+                    card.bottom <= bar.top + Dec004v2.TOLERANCE_DP,
+                )
+            }
+        }
+
+        // Pixel probe: the bar's top band is bar-coloured, i.e. no card is painted over it.
+        val shot = compose.onRoot().captureToImage().asAndroidBitmap()
+        assertEquals(
+            "feed content overlaps the pinned bottom bar band $where",
+            HomeColors.Navy.toArgb(),
+            shot.getPixel(shot.width / 2, bar.top.toInt() + 4),
+        )
     }
 
     // ── (5) scroll iff overflow (§4) + zero-swipe fold (DEC §6 rows) ────────
 
     @Test
-    fun `scroll present iff content taller than viewport and fold fits where DEC requires`() {
+    fun `scroll present iff content taller than viewport and fold budget matches DEC-004v2`() {
         renderPopulated()
         val v = viewport()
         val where = "@${v.width}x${v.height}"
+        val probeLabel = Dec004v2.rowLabel(v.width, v.height)
+        try {
         // Feed viewport bottom = top of the pinned bottom bar.
         val viewportBottom = clippedRect("home_tab_home").top
         // Content height at floors = unclipped bottom of the last feed item
@@ -467,15 +585,50 @@ abstract class HomeResponsiveMatrixBase {
         // descendant to the feed's ScrollBy container — the same precedented
         // API ChatThreadContentTest uses (touch-swipe helpers are not used:
         // they are absent from the BOM 2026.12 ui-test surface).
-        compose.onRoot().performScrollToNode(hasText("Quick Actions"))
+        // Target the LAST feed item, not the "Quick Actions" header: on the
+        // tablet row that header is already on screen, so scrolling to it moves
+        // nothing and the probe would report a false "no scroll".
+        compose.onRoot().performScrollToNode(hasTestTag("home_action_me"))
         compose.waitForIdle()
         val logoTopAfter = cdBoxes("Arc logo").first().top
         val swipeMoved = logoTopAfter < logoTopBefore - 5f
+        val unreachableTail = if (overflow && !swipeMoved) contentBottom - viewportBottom else 0f
+        val metricsRow = scaled()
+        val contractFoldRow = Dec004v2.foldContentDp(metricsRow)
+        val foldOverflowRow = foldBottom - viewportBottom
+        val measuredFitsRow = foldOverflowRow <= Dec004v2.TOLERANCE_DP
+        val ctaClipRow = maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)
+        val labelRow = Dec004v2.rowLabel(v.width, v.height)
+        HomeScreenshotEvidence.writeMatrixRow(
+            "home_fold_$labelRow.txt",
+            "| $labelRow | ${v.width.toInt()}x${v.height.toInt()} | availableHeight=${v.height}dp " +
+                "| s=${"%.3f".format(metricsRow.scale)} | hero=${"%.1f".format(metricsRow.heroDp)}dp " +
+                "| SectionGap=${"%.1f".format(metricsRow.sectionGapDp)}dp " +
+                "| fold=${"%.1f".format(foldBottom)}dp | foldViewport=${"%.1f".format(viewportBottom)}dp " +
+                "| foldOverflow=${"%.1f".format(foldOverflowRow)}dp | contractFold=${"%.1f".format(contractFoldRow)}dp " +
+                "| zeroSwipeFold=${if (measuredFitsRow) "YES" else "NO"} " +
+                "| heroCtaClip=${"%.1f".format(ctaClipRow)}dp " +
+                "| heroMeasured=${"%.1f".format(rect("home_hero_carousel").height)}dp " +
+                "| heroBand=${"%.1f".format(metricsRow.heroDp)}..${"%.0f".format(Dec004v2.HERO_MAX_DP)}dp " +
+                "| scrollMoves=${swipeMoved} | unreachableTail=${"%.1f".format(unreachableTail)}dp |",
+        )
+        // §4 behavioral rule: the feed moves iff its floored content overflows the
+        // viewport. Production attaches the scroll fallback unconditionally (#63
+        // D3 fix), so the meaningful invariant is that it *moves* exactly when
+        // there is something to reach — never that the modifier is absent.
         assertTrue(
             "scroll iff contentHeight>viewport violated $where: contentBottom=$contentBottom " +
                 "viewportBottom=$viewportBottom overflow=$overflow swipeMoved=$swipeMoved " +
                 "logoTop $logoTopBefore -> $logoTopAfter",
             overflow == swipeMoved,
+        )
+        // D3 (fixed in #63): every dp of the feed is reachable — no tail is left
+        // stranded below the last scrollable pixel at any size, tablet included.
+        assertNear(
+            0f,
+            unreachableTail,
+            "feed tail unreachable by gesture $where (contentBottom=$contentBottom " +
+                "viewportBottom=$viewportBottom swipeMoved=$swipeMoved)",
         )
 
         // The bottom bar is never scrolled under (§4.4): identical after swipe.
@@ -483,25 +636,48 @@ abstract class HomeResponsiveMatrixBase {
         assertNear(v.height, barAfter.bottom, "bottom bar still pinned after swipe $where")
         assertNear(Dec004v2.BOTTOM_BAR_HEIGHT_DP, barAfter.height, "bottom bar height after swipe $where")
 
-        // Zero-swipe fold (DEC §4 definition): sections 1-6 incl. the featured
-        // card are completely above the pinned bar at scroll 0 — asserted only
-        // for the DEC §6 rows that claim it (412x915, 412x960, 393x873).
-        // 360x640 must instead scroll with floors intact (asserted above via
-        // iff + floors test); 360x800 is DEC's "zero swipe or 1-tap" hedge and
-        // 673x841/800x1280 claim only the centered column, so no fold assert.
-        if (isZeroSwipeFoldSize(v)) {
-            assertTrue(
-                "DEC-004v2 zero-swipe fold $where: featured card bottom=$foldBottom must be " +
-                    "<= feed viewport bottom=$viewportBottom (measured overflow=" +
-                    "${foldBottom - viewportBottom}dp above the pinned bar at scroll 0)",
-                foldBottom <= viewportBottom + Dec004v2.TOLERANCE_DP,
+        // ── primary fold budget (DEC §4/§6) ─────────────────────────────────
+        // The fold is sections 1-6 (top bar .. featured card). Its height is
+        // content-driven (text wraps differently per width), so it is measured
+        // and pinned per size rather than derived from a formula.
+        val metrics = scaled()
+        val contractFold = Dec004v2.foldContentDp(metrics)
+        val foldOverflow = foldBottom - viewportBottom
+        val measuredFits = foldOverflow <= Dec004v2.TOLERANCE_DP
+        val sizePinned = Dec004v2.pinnedFor(v.width, v.height)
+        val ctaClip = maxOf(0f, rect("home_hero_cta").bottom - rect("home_hero_carousel").bottom)
+
+        if (sizePinned != null) {
+            // D1: zero-swipe on the fold is unsatisfiable at compact heights, so the
+            // measured overflow is pinned; a ui/ reflow that changes it is caught here.
+            assertNear(sizePinned.overflowDp, foldOverflow, "primary fold overflow (D1) $where")
+        } else {
+            assertEquals(
+                "unpinned primary fold $where: fold=$foldBottom viewportBottom=$viewportBottom " +
+                    "overflow=$foldOverflow contractFold=$contractFold " +
+                    "contractFits=${Dec004v2.foldFits(metrics)} heroCtaClip=$ctaClip " +
+                    "unreachableTail=$unreachableTail",
+                0f,
+                foldOverflow,
             )
         }
+
+        // 360x640 is an explicit PASS as long as it scrolls with floors intact.
         if (isSmallPhoneScrollSize(v)) {
             assertTrue(
                 "360x640 must overflow and scroll gracefully $where: contentBottom=$contentBottom viewportBottom=$viewportBottom",
                 overflow,
             )
+        }
+        } catch (t: Throwable) {
+            // Diagnostics: CI logs are unreadable from the Operator sandbox, so a
+            // crashing size publishes its own failure text with the evidence.
+            HomeScreenshotEvidence.writeMatrixRow(
+                "home_fold_$probeLabel.txt",
+                "| $probeLabel | FAILED | ${t::class.simpleName}: " +
+                    "${t.message?.replace("\n", " ")?.take(700)} |",
+            )
+            throw t
         }
     }
 

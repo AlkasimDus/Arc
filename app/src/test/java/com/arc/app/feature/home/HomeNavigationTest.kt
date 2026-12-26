@@ -148,9 +148,10 @@ class HomeNavigationTest {
         clickTag("home_notifications")
         clickTag("home_filter")
         clickTag("home_hero_cta")
-        clickTag("home_category_all")
+        // DEC-005: chips start with Tournaments; there is no "All" tile to click.
+        clickCd("Tournaments category")
 
-        assertEquals(listOf("notifications", "filter", "hero", "category:All"), fired)
+        assertEquals(listOf("notifications", "filter", "hero", "category:Tournaments"), fired)
     }
 
     @Test

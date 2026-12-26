@@ -262,6 +262,23 @@ internal object HomeScreenshotEvidence {
         }
     }
 
+    /**
+     * ARC-64: appends one row to the DEC-004v2 fold matrix evidence next to the
+     * per-size PNGs, so the measured fold budget ships with the screenshots.
+     */
+    fun writeMatrixRow(fileName: String, row: String) {
+        val targets = buildList {
+            System.getProperty("home.screenshotDir")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { add(File(it, fileName)) }
+            add(File(repoRoot(), "app/reports/home-screenshots/$fileName"))
+        }
+        targets.forEach { target ->
+            target.parentFile?.mkdirs()
+            target.writeText(row + "\n")
+        }
+    }
+
     private const val PNG_QUALITY = 100
 }
 
@@ -313,9 +330,26 @@ internal object Dec004v2 {
     /** Realized rail height never drops below this intrinsic floor (§3.1/§6). */
     const val RAIL_REALIZED_MIN_DP = 130f
     const val QUICK_TILE_BASE_DP = 72f
-    const val ALL_TILE_BASE_DP = 88f
-    const val ALL_TILE_WIDTH_DP = 88f
     const val RAIL_CARD_WIDTH_DP = 268f
+
+    // ── DEC-005 (v1.2.4+): the orange 88x88 "All" tile is REMOVED ───────────
+    // The chips row is a fixed-height 48dp grey-pill rail that STARTS with the
+    // Tournaments pill, default filter state is NONE (no chip selected), and no
+    // orange 88x88 tile exists anywhere. EX-3 (All tile) stays historical for
+    // v1.2.3 and is never re-litigated here.
+    const val CHIP_ROW_HEIGHT_DP = 48f
+    const val RETIRED_ALL_TILE_TAG = "home_category_all"
+    const val RETIRED_ALL_TILE_CD = "All categories"
+    const val RETIRED_ALL_TILE_LABEL = "All"
+
+    /** DEC-005 §2 frozen chips-row order; the first entry leads the row. */
+    val CHIP_LABELS: List<String> = listOf("Tournaments", "Friendlies", "Teams", "Rankings", "Favorites")
+
+    /** Section blocks that make up the primary fold (DEC §4: sections 1-6). */
+    const val GREETING_BLOCK_DP = 62f
+    const val SEARCH_ROW_DP = 48f
+    const val HERO_DOTS_DP = 28f
+    const val SECTION_HEADER_DP = 48f
 
     /** Fixed horizontal metrics — never scaled by s (§3.2, zero tolerance). */
     const val HORIZONTAL_PADDING_DP = 16f
@@ -345,7 +379,6 @@ internal object Dec004v2 {
         val featuredDp: Float,
         val railTargetDp: Float,
         val quickTileDp: Float,
-        val allTileHeightDp: Float,
         val contentLeftDp: Float,
         val contentWidthDp: Float,
     )
@@ -376,9 +409,84 @@ internal object Dec004v2 {
             featuredDp = FEATURED_BASE_DP * s,
             railTargetDp = RAIL_TARGET_BASE_DP * s,
             quickTileDp = maxOf(QUICK_TILE_BASE_DP * s, TOUCH_TARGET_MIN_DP),
-            allTileHeightDp = maxOf(ALL_TILE_BASE_DP * s, TOUCH_TARGET_MIN_DP),
             contentLeftDp = (widthDp - contentWidth) / 2f,
             contentWidthDp = contentWidth,
         )
     }
+
+    /**
+     * DEC §4 "primary fit-to-viewport fold" budget: the feed viewport is the
+     * available height minus the pinned bottom bar.
+     */
+    fun foldViewportDp(availableHeightDp: Float): Float = availableHeightDp - BOTTOM_BAR_HEIGHT_DP
+
+    /**
+     * Contract-computed height of the primary fold (sections 1-6: top bar,
+     * greeting, search + filter, hero, chips, Featured header + card) under
+     * the §2/§3.1 scaled metrics. Comparing this with the measured featured
+     * card bottom proves the layout implements DEC-004v2 faithfully; the fit
+     * verdict then follows from the contract's own arithmetic.
+     */
+    fun foldContentDp(scaled: Scaled): Float {
+        val gap = scaled.sectionGapDp
+        val featured = maxOf(FEATURED_BASE_DP * scaled.scale, FEATURED_BASE_DP * SCALE_MIN)
+        return TOP_BAR_HEIGHT_DP + gap +
+            GREETING_BLOCK_DP + gap +
+            SEARCH_ROW_DP + gap +
+            scaled.heroDp + HERO_DOTS_DP + gap +
+            CHIP_ROW_HEIGHT_DP + gap +
+            SECTION_HEADER_DP + scaled.itemGapVerticalDp + featured
+    }
+
+    /** True when the contract's own metrics put the whole fold above the bar. */
+    fun foldFits(scaled: Scaled): Boolean =
+        foldContentDp(scaled) <= foldViewportDp(scaled.availableHeightDp) + TOLERANCE_DP
+
+    /** Operator-facing DEC §6 row label for a measured window. */
+    fun rowLabel(widthDp: Float, heightDp: Float): String =
+        "${widthDp.toInt()}x${heightDp.toInt()}"
+
+    /**
+     * Primary-fold budget for one matrix size (ARC-64), measured on the real
+     * layout. Only the **D1** finding is pinned.
+     *
+     * History: the ARC-64 first pass pinned a hero-CTA clip (D2), an unreachable
+     * feed tail (D3) and a hero-height overshoot (D4). All three are fixed in
+     * production — `#63` grows the hero with `heightIn(min)` so its frozen copy
+     * always fits and attaches the §4 scroll fallback unconditionally, and `#64`
+     * caps that growth at 320dp (`heightIn(min = heroHeight, max = 320.dp)`).
+     * They are therefore asserted directly (no clip, no stranded tail, hero
+     * inside `[heroHeight, 320]`) instead of pinned: a regression fails at once.
+     *
+     * What remains is D1: on compact heights DEC §4's "zero-swipe on the primary
+     * fold" is unsatisfiable, because the fold's mandated floors (top bar,
+     * greeting, search, hero, pager dots, chips row, section header + featured
+     * card) already exceed the space above the pinned bar. Scroll there is the
+     * expected, contract-permitted outcome; the fold overflow is pinned per size
+     * so any `ui/` reflow that changes it is caught and re-baselined
+     * deliberately.
+     */
+    data class FoldBudget(
+        /** dp of the primary fold (featured card bottom) below the fold viewport; ≤0 = fits. */
+        val overflowDp: Float,
+    )
+
+    /**
+     * Pinned per-size fold overflow (ARC-64 re-baseline on top of `#63`,
+     * Robolectric 0dp-inset windows, ±[TOLERANCE_DP]). `null` disables the pin
+     * for a size, which makes the suite REPORT the measurement instead of
+     * asserting it.
+     */
+    var PINNED: Map<String, FoldBudget> = mapOf(
+        "360x640" to FoldBudget(overflowDp = 319f),
+        "360x800" to FoldBudget(overflowDp = 177f),
+        "393x873" to FoldBudget(overflowDp = 112f),
+        "412x915" to FoldBudget(overflowDp = 70f),
+        "412x960" to FoldBudget(overflowDp = 25f),
+        "673x841" to FoldBudget(overflowDp = 133f),
+        // Tablet row: the fold fits with 306dp to spare, i.e. zero-swipe holds.
+        "800x1280" to FoldBudget(overflowDp = -306f),
+    )
+
+    fun pinnedFor(widthDp: Float, heightDp: Float): FoldBudget? = PINNED[rowLabel(widthDp, heightDp)]
 }

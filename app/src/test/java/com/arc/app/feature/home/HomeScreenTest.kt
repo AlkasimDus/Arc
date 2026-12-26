@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -44,6 +45,11 @@ class HomeScreenTest {
 
     private fun clickTag(tag: String) {
         compose.onAllNodesWithTag(tag)[0].performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun clickCd(cd: String) {
+        compose.onAllNodesWithContentDescription(cd, useUnmergedTree = true)[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
     }
 
     @Test
@@ -184,8 +190,9 @@ class HomeScreenTest {
         clickTag("home_notifications")
         clickTag("home_filter")
         clickTag("home_hero_cta")
-        clickTag("home_category_all")
-        assertEquals(listOf("notifications", "filter", "hero", "category:All"), fired)
+        // DEC-005: the row starts with the Tournaments pill; no All tile exists.
+        clickCd("Tournaments category")
+        assertEquals(listOf("notifications", "filter", "hero", "category:Tournaments"), fired)
     }
 
     @Test
@@ -200,8 +207,13 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Arc logo").assertExists()
         compose.onNodeWithContentDescription("Notifications, 3 unread").assertExists()
         compose.onNodeWithContentDescription("Filter home feed").assertExists()
-        compose.onNodeWithContentDescription("All categories").assertExists()
+        // DEC-005: Tournaments leads the chips row; the All tile is retired.
         compose.onNodeWithContentDescription("Tournaments category").assertExists()
+        assertTrue(
+            "retired \"All categories\" node still exists",
+            compose.onAllNodesWithContentDescription("All categories", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty(),
+        )
         compose.onNodeWithContentDescription("Rangers vs United, 1 - 0, Live . 32'").assertExists()
         compose.onNodeWithContentDescription("Open SEF eFootball Championship 2026").assertExists()
     }
