@@ -564,11 +564,11 @@ abstract class HomeResponsiveMatrixBase {
 
     @Test
     fun `scroll present iff content taller than viewport and fold budget matches DEC-004v2`() {
-        val probeLabel = Dec004v2.rowLabel(viewport().width, viewport().height)
-        try {
         renderPopulated()
         val v = viewport()
         val where = "@${v.width}x${v.height}"
+        val probeLabel = Dec004v2.rowLabel(v.width, v.height)
+        try {
         // Feed viewport bottom = top of the pinned bottom bar.
         val viewportBottom = clippedRect("home_tab_home").top
         // Content height at floors = unclipped bottom of the last feed item
