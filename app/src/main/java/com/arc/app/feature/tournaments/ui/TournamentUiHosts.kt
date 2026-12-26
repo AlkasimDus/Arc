@@ -2,6 +2,7 @@ package com.arc.app.feature.tournaments.ui
 
 import androidx.compose.runtime.*
 import com.arc.app.feature.tournaments.domain.*
+import com.arc.app.feature.tournaments.domain.bracket.BracketLabels
 import kotlin.math.max
 
 /** Route strings identical to the existing shell destinations. */
