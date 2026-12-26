@@ -17,10 +17,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import com.arc.app.R
 import com.arc.app.feature.tournaments.domain.*
 import kotlin.math.max
 
-/** Frozen Arc palette (docs/05 §2, contract §1); white-on-orange-500 banned. */
+/** Arc palette unified with Home (white-on-orange primary CTAs). */
 object TC {
     val O300 = Color(0xFFFFB067); val O500 = Color(0xFFF97A0E); val O700 = Color(0xFFC25A04)
     val N950 = Color(0xFF070726); val N900 = Color(0xFF0A0A38); val N800 = Color(0xFF0C1B4C)
@@ -30,15 +31,18 @@ object TC {
     val Success = Color(0xFF12B76A); val Error = Color(0xFFF04438); val Warning = Color(0xFFF79009)
     val OTint = O500.copy(alpha = 0.12f); val GreenTint = Success.copy(alpha = 0.12f); val RedTint = Error.copy(alpha = 0.12f)
 }
+private val ArcSora = FontFamily(Font(R.font.sora_variable))
+private val ArcInter = FontFamily(Font(R.font.inter_variable))
+
+/** Bundled Arc fonts aligned with Home: Sora for headers/scores, Inter for body/labels. */
 object TT {
-    private val S = FontFamily.SansSerif
-    val T1 = TextStyle(fontFamily = S, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp)
-    val T2 = TextStyle(fontFamily = S, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp)
-    val T3 = TextStyle(fontFamily = S, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp)
-    val B1 = TextStyle(fontFamily = S, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp)
-    val B2 = TextStyle(fontFamily = S, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp)
-    val L = TextStyle(fontFamily = S, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)
-    val Cap = TextStyle(fontFamily = S, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
+    val T1 = TextStyle(fontFamily = ArcSora, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp)
+    val T2 = TextStyle(fontFamily = ArcSora, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp)
+    val T3 = TextStyle(fontFamily = ArcSora, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp)
+    val B1 = TextStyle(fontFamily = ArcInter, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp)
+    val B2 = TextStyle(fontFamily = ArcInter, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp)
+    val L = TextStyle(fontFamily = ArcInter, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)
+    val Cap = TextStyle(fontFamily = ArcInter, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
     val Tab2 = T2.copy(fontFeatureSettings = "tnum"); val TabL = L.copy(fontFeatureSettings = "tnum"); val TabCap = Cap.copy(fontFeatureSettings = "tnum")
 }
 object TS {
@@ -117,7 +121,7 @@ fun TRoot(content: @Composable () -> Unit) {
     Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = if (enabled) TC.O500 else TC.G200,
         modifier = modifier.heightIn(TS.Btn).semantics(mergeDescendants = true) { role = Role.Button }) {
         Box(Modifier.padding(horizontal = TS.Lg), Alignment.Center) {
-            Text(label, style = TT.L, color = if (enabled) TC.N900 else TC.G400, textAlign = TextAlign.Center)
+            Text(label, style = TT.L, color = if (enabled) TC.White else TC.G400, textAlign = TextAlign.Center)
         }
     }
 @Composable fun TSecondary(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, border: Color = TC.N600, ink: Color = TC.N600) =
@@ -132,7 +136,7 @@ fun TRoot(content: @Composable () -> Unit) {
     Modifier.fillMaxWidth().background(TC.White).padding(horizontal = TS.Lg), horizontalArrangement = Arrangement.spacedBy(TS.Sm)) {
     labels.forEachIndexed { i, label ->
         val on = i == selected
-        Surface(onClick = { onSelect(i) }, shape = CircleShape, color = if (on) TC.N900 else TC.G100,
+        Surface(onClick = { onSelect(i) }, shape = CircleShape, color = if (on) TC.O500 else TC.G100,
             modifier = Modifier.weight(1f).heightIn(TS.Touch).semantics(mergeDescendants = true) { role = Role.Tab; contentDescription = label }) {
             Box(Modifier.padding(horizontal = TS.Xs), Alignment.Center) {
                 Text(label, style = TT.L, color = if (on) TC.White else TC.G600, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -168,7 +172,7 @@ fun TRoot(content: @Composable () -> Unit) {
     }
 }
 @Composable fun TAvatar(initials: String, you: Boolean = false) = Box(Modifier.size(40.dp).clip(CircleShape).background(if (you) TC.O500 else TC.N700), Alignment.Center) {
-    Text(initials.ifBlank { "?" }, style = TT.Cap, color = if (you) TC.N900 else TC.White)
+    Text(initials.ifBlank { "?" }, style = TT.Cap, color = TC.White)
 }
 @Composable fun THeading(text: String) = Text(text, style = TT.T3, color = TC.G900)
 fun tError(code: TournamentErrorCode?, fallback: String) = when (code) {
