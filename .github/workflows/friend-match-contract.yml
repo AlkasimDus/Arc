@@ -210,29 +210,9 @@ jobs:
             echo "::error title=arc64-compile::$clean"
           done
           echo "== test failures =="
-          i=0
-          for f in app/test-results/testDebugUnitTest/*.xml; do
-            [ -e "$f" ] || continue
-            i=$((i+1))
-            [ "$i" -gt 10 ] && break
-            python3 - "$f" <<'PYEOF' || true
-import sys, xml.etree.ElementTree as ET
-p = sys.argv[1]
-try:
-    r = ET.parse(p).getroot()
-except Exception:
-    sys.exit(0)
-n = 0
-for tc in r.iter('testcase'):
-    for kind in ('failure', 'error'):
-        for f in tc.findall(kind):
-            if n >= 1: break
-            msg = (f.get('message') or f.text or '')
-            msg = msg.replace('::', ':').replace('\n', ' ')[:900]
-            name = (tc.get('name') or '')[:150]
-            print(f"::error title=arc64-{name}::{msg}")
-            n += 1
-PYEOF
+          grep -ho 'message="[^"]*"' app/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -12 | while IFS= read -r m; do
+            clean=$(printf '%s' "$m" | tr -d '\r' | tr -d '\n' | sed -e 's/^message="//' -e 's/"$//' -e 's/::/:/g' | cut -c1-900)
+            echo "::error title=arc64-test::$clean"
           done
           echo "xml files: $(ls app/test-results/testDebugUnitTest/*.xml 2>/dev/null | wc -l)"
 
