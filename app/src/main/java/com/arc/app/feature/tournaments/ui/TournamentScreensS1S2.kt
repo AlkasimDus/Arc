@@ -80,7 +80,7 @@ fun S1Screen(s: S1State, onTab: (TournamentTab) -> Unit, onOpen: (String) -> Uni
 }
 @Composable private fun TLeagueEntry(onOpen: () -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(96.dp).clip(RoundedCornerShape(16.dp)).background(TC.N900)
-        .clickable(onOpen).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Arc Champion League" }
+        .clickable(onClick = onOpen).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Arc Champion League" }
         .padding(TS.Lg)) {
         Column(verticalArrangement = Arrangement.spacedBy(TS.Xs)) {
             Box(Modifier.width(32.dp).height(3.dp).background(TC.O500))

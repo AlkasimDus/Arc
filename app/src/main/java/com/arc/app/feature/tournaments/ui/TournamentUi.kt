@@ -76,7 +76,7 @@ fun TRoot(content: @Composable () -> Unit) {
     }
 }
 @Composable private fun TIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(TS.Touch).clip(CircleShape).clickable(onClick).semantics { role = Role.Button; contentDescription = label }, Alignment.Center) {
+    Box(Modifier.size(TS.Touch).clip(CircleShape).clickable(onClick = onClick).semantics { role = Role.Button; contentDescription = label }, Alignment.Center) {
         Icon(icon, null, tint = TC.G900, modifier = Modifier.size(24.dp))
     }
 }
@@ -139,7 +139,7 @@ fun TRoot(content: @Composable () -> Unit) {
     }
 }
 @Composable fun TRow(label: String, selected: Boolean = false, destructive: Boolean = false, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(TS.Touch).clickable(onClick).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = label }
+    Modifier.fillMaxWidth().heightIn(TS.Touch).clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = label }
         .padding(horizontal = TS.Sm), verticalAlignment = Alignment.CenterVertically) {
     Text(label, style = TT.B1, color = when { destructive -> TC.Error; selected -> TC.O700; else -> TC.G900 }, modifier = Modifier.weight(1f))
     if (selected) Box(Modifier.size(10.dp).clip(CircleShape).background(TC.O500))
@@ -160,7 +160,7 @@ fun TRoot(content: @Composable () -> Unit) {
         confirmButton = { TextButton(onConfirm, Modifier.heightIn(TS.Touch)) { Text(confirm, style = TT.L, color = if (destructive) TC.Error else TC.O700) } },
         dismissButton = { TextButton(onDismiss, Modifier.heightIn(TS.Touch)) { Text(dismiss, style = TT.L, color = TC.G600) } })
 @Composable fun TCard(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val hit = if (onClick == null) Modifier else Modifier.clickable(onClick).semantics(mergeDescendants = true) { role = Role.Button }
+    val hit = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button }
     Surface(shape = RoundedCornerShape(16.dp), color = TC.White, modifier = Modifier.fillMaxWidth().then(hit)) {
         Column(Modifier.padding(TS.Lg), content = content)
     }

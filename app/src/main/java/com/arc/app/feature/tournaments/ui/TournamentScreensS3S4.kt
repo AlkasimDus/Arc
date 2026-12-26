@@ -98,7 +98,7 @@ private fun DrawScope.drawWire(c: Color, a: Float, b: Float, w: Float, mid: Floa
     S3Row(match.seedB, match.playerB?.name ?: if (match.state == MatchState.BYE) "Advance" else "TBD", match.winnerId != null && match.playerB?.id == match.winnerId, match.playerB == null && match.state == MatchState.BYE)
     if (canReport && tReportable(match)) Text("Report result", style = TT.Cap, color = TC.O300,
         modifier = Modifier.fillMaxWidth().heightIn(TS.Touch).clip(RoundedCornerShape(8.dp)).background(TC.N700)
-            .clickable(onReport).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Report result for match ${match.id}" }
+            .clickable(onClick = onReport).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Report result for match ${match.id}" }
             .padding(horizontal = TS.Md), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 @Composable private fun S3Row(seed: Int?, name: String, win: Boolean, adv: Boolean) {
@@ -196,7 +196,7 @@ fun S4Screen(s: S4State, onBack: () -> Unit, onRetry: () -> Unit, onTab: (S4Tab)
 private fun s4Cell(c: String) = if (c.length >= 3) 28.dp else 22.dp
 @Composable private fun S4Fixture(f: Fixture, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(TS.Touch).clip(RoundedCornerShape(12.dp)).background(TC.White)
-        .clickable(onClick).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "MD${f.matchday} vs ${f.opponent?.name ?: "TBD"}" }
+        .clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "MD${f.matchday} vs ${f.opponent?.name ?: "TBD"}" }
         .padding(TS.Md, TS.Sm), verticalAlignment = Alignment.CenterVertically) {
     Text(f.homeAway?.name?.take(1) ?: "-", style = TT.L, color = TC.N600, modifier = Modifier.width(22.dp))
     Text(f.opponent?.name ?: "TBD", style = TT.B2, color = TC.G900, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
