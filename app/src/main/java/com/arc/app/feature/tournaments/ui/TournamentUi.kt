@@ -196,7 +196,7 @@ fun tStartsIn(startsAt: Long?, now: Long, status: TournamentStatus): String? {
     return when { d > 0 -> "Starts in ${d}d ${h}h"; h > 0 -> "Starts in ${h}h ${m}m"; m > 0 -> "Starts in ${m}m ${String.format("%02d", s)}s"; else -> "Starts in ${s}s" }
 }
 fun tSeconds(at: Long?, now: Long) = max(0L, ((at ?: now) - now) / 1000L)
-fun tCrest(name: String) = name.filter { it.isLetter || it.isDigit }.take(3).uppercase().padEnd(3, '-')
+fun tCrest(name: String) = name.filter { it.isLetter() || it.isDigit() }.take(3).uppercase().padEnd(3, '-')
 fun tDuration(sec: Long): String {
     val d = sec / 86_400; val h = sec % 86_400 / 3_600; val m = sec % 3_600 / 60; val s = sec % 60
     return when { d > 0 -> "${d}d ${h}h"; h > 0 -> "${h}h ${m}m"; else -> "${m}m ${String.format("%02d", s)}s" }
