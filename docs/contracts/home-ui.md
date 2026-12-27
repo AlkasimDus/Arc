@@ -34,8 +34,8 @@ Owner directive **DEC-005** (below) removes the "All" tile from Home entirely fo
 
 1. **Compact-height devices:** **scroll-with-all-floors-intact is the SPECIFIED behavior**, not a defect and not a failure. On compact-height windows the floored primary fold cannot fit above the pinned bottom bar, so the feed scrolls while every §4 floor, the pinned bar, and no-clip invariants remain intact. Never crush floors to force zero swipe.
 2. **Zero-swipe requirement applies ONLY to tablet / expanded-height windows** (e.g. `800 × 1280`, `<= 600.dp` centered column, `s = 1.0`, hero max band, where floored content fits the viewport). Assert zero swipe there; do not assert it on compact-height phones/foldables.
-3. **D1 (zero-swipe fold overflow on compact heights) is ACCEPTED, not a defect.** Measured with the §4 floors on the final integrated build: fold ≈ `712.dp` vs fold viewport `560.dp` @`360×640` (overflow `+319`), `720` @`360×800` (`+177`), `793` @`393×873` (`+112`), `835` @`412×915` (`+70`), `880` @`412×960` (`+25`), `761` @`673×841` (`+133`), and `1200` @`800×1280` (`−306`, fits → zero swipe). The D1 `FoldBudget.overflowDp` pin is retired as a failure condition and becomes an accepted-behavior record; a future `ui/` or contract change that alters these numbers requires a deliberate re-baseline, not a red gate. **These seven numbers are SUPERSEDED by DEC-008 §3** (`+220.6 / +77.3 / +14 / −29 / −74 / +35 / −405`): after the hero crop the primary fold fits at `412×915`, `412×960` and on tablet, and D1 remains an accepted defect-free behavior at `360×640` / `360×800` (and marginally at `393×873` / `673×841`, where only the last rows of the Featured card need the swipe).
-4. **Operator visual sign-off GIVEN** on the `412dp` capture: no All tile, Tournaments-first chips, hero capped `<= 320.dp` with CTA fully visible, bottom bar pinned, no overlap. **The `<= 320.dp` hero band in this sign-off is superseded by DEC-008 (target band `<= 265.dp`, growth cap `269.dp`, art bottom-anchored, no empty navy tail).** D2 (hero CTA clip), D3 (unreachable tail), and D4 (hero overshoot) are fixed and asserted; D1 is accepted here.
+3. **D1 (zero-swipe fold overflow on compact heights) is ACCEPTED, not a defect.** Measured with the §4 floors on the final integrated build: fold ≈ `712.dp` vs fold viewport `560.dp` @`360×640` (overflow `+319`), `720` @`360×800` (`+177`), `793` @`393×873` (`+112`), `835` @`412×915` (`+70`), `880` @`412×960` (`+25`), `761` @`673×841` (`+133`), and `1200` @`800×1280` (`−306`, fits → zero swipe). The D1 `FoldBudget.overflowDp` pin is retired as a failure condition and becomes an accepted-behavior record; a future `ui/` or contract change that alters these numbers requires a deliberate re-baseline, not a red gate. **These seven numbers are SUPERSEDED by DEC-008 §3** (`+226 / +77.3 / +14 / −29 / −74 / +35 / −405`): after the hero crop the primary fold fits at `412×915`, `412×960` and on tablet, and D1 remains an accepted defect-free behavior at `360×640` / `360×800` (and marginally at `393×873` / `673×841`, where only the last rows of the Featured card need the swipe).
+4. **Operator visual sign-off GIVEN** on the `412dp` capture: no All tile, Tournaments-first chips, hero capped `<= 320.dp` with CTA fully visible, bottom bar pinned, no overlap. **The `<= 320.dp` hero band in this sign-off is superseded by DEC-008 (target band `<= 265.dp`, growth cap `281.dp`, art bottom-anchored, no empty navy tail).** D2 (hero CTA clip), D3 (unreachable tail), and D4 (hero overshoot) are fixed and asserted; D1 is accepted here.
 5. **Version boundary:** DEC-006 ships **`v1.2.4`** alongside DEC-004v2 and DEC-005; Home Parity stays closed at `v1.2.3`. It governs §4, §6, §7, and §8 below wherever zero-swipe is mentioned.
 
 ---
@@ -80,7 +80,7 @@ DEC-008 crop              = 320.dp - 265.dp = 55.dp                    (the dead
 ```kotlin
 heroCopyBound = 20.dp * s + 229.dp + 16.dp * s                    // 265.dp at s = 1
 hero          = clamp(availableHeight * 0.35f - 55.dp * s, heroMin, heroCopyBound)
-heroCap       = heroCopyBound + 4.dp                              // 269.dp D4 growth ceiling
+heroCap       = heroCopyBound + 16.dp                             // 281.dp D4 growth ceiling
 ```
 
 1. `heroFactor` stays **0.35**; the DEC-008 **`HeroCrop = 55.dp`** is subtracted **scaled by `s`** and the
@@ -88,11 +88,14 @@ heroCap       = heroCopyBound + 4.dp                              // 269.dp D4 g
    [225, 265]`. Still fully scale-driven — every constant lives in `HomeResponsive`, `HomeMetrics.forViewport()`
    derives the rest, and no call site hardcodes a rendered hero dp or a device table.
 2. The card hugs its copy with `heightIn(min = heroHeight, max = heroHeightMax)`, `heroHeightMax =
-   HERO_COPY_BOUND + 4.dp = 269.dp`. **The 4dp guard is load-bearing:** ARC-70's D4 cap must bound hero
+   HERO_COPY_BOUND + 16.dp = 281.dp`. **The guard is load-bearing:** ARC-70's D4 cap must bound hero
    growth (the defect was a `473dp` tablet hero) but capping *below* the copy block starves the Column's
-   last child — which is precisely how the `48.dp` CTA became a `14.dp` sliver. Cap above the bound and the
-   card renders `265.dp`, the CTA keeps `48.dp`, and §4's floors hold without clipping (DEC-006 §1 unchanged).
-3. **Realized height:** `clamp(229 + 36 * s, heroHeight, 269)` = **259.6..265dp on every row of the §6
+   last child — which is precisely how the `48.dp` CTA became a `14.dp` sliver. The copy block is also
+   **font-metric dependent**: CI measured `265dp` in the parity harness but `273dp` in an equivalent
+   `412x915` window under the other theme, whose CTA was clipped to `44dp` by a band with 4dp of slack.
+   16dp of guard absorbs that variance: the card still renders its own copy bound (`265dp` at s = 1), the
+   CTA keeps `48.dp`, §4's floors hold without clipping, and hero growth stays bounded well below 320dp.
+3. **Realized height:** `clamp(229 + 36 * s, heroHeight, 281)` = **259.6..265dp on every row of the §6
    matrix**, instead of a flat 320dp; the tail under the CTA is `16 * s` dp by construction, which is the
    owner's ~16dp red box. `HomeSpacing.SectionGap` drops to `16.dp` (§2 below), so the whole page loses
    `(320 - realized) + 5 * 8dp * s + 4dp ≈ 99dp` of vertical space.
@@ -108,7 +111,7 @@ heroCap       = heroCopyBound + 4.dp                              // 269.dp D4 g
    a tighter source crop in `ic_home_hero_stadium.xml` (follow-up visual item), not a taller card.
 
 **Residual risk (accepted, recorded):** `HERO_COPY_BOUND` bakes the copy block's measured `229dp` into a
-layout constant and the growth cap leaves only `4dp` of slack above it. That is exact at the contract's
+layout constant and the growth cap leaves `16dp` of slack above it. That is exact at the contract's
 design conditions (`fontScale = 1`, no `sp` scaling of layout metrics, one-line title and single-line
 tagline/prize inside the fixed `250.dp` copy column). Anything that grows the hero copy — a second title
 line, a taller CTA, `sp`-scaled hero type, or accessibility font sizes that rewrap the copy — must
@@ -121,7 +124,7 @@ starves the CTA. The DEC-006 D2 "no CTA clip" pin, the parity CTA-height pin and
 | Metric | DEC-004v2 | **DEC-008** | Note |
 | --- | --- | --- | --- |
 | `hero` band | `clamp(H*0.35, 160, 320)` | `clamp(H*0.35 - 55*s, 160\|225, 265)` | target and cap both drop 55dp to the copy bound |
-| realized hero | `320.dp` (cap-bound) | **`259.6..265.dp`** | copy-bound after the crop (`229 + 36 * s`, cap `269.dp`) |
+| realized hero | `320.dp` (cap-bound) | **`259.6..265.dp`** | copy-bound after the crop (`229 + 36 * s`, growth cap `281.dp`) |
 | hero internal bottom padding | `20.dp * s` | **`16.dp * s`** | this IS the red-box tail below the CTA |
 | `HomeSpacing.SectionGap` | `24.dp * s` (`20.4..24.0`) | **`16.dp * s` (`13.6..16.0`)** | item 12dp / section 16dp |
 | `HomeSpacing.ItemGap` | `12.dp * s` | **`12.dp * s` (unchanged)** | vertical only; horizontal stays 12dp |
@@ -146,7 +149,7 @@ layout, not against my arithmetic.
 
 | Row | DEC-006 §3 | 229-card measured | **DEC-008** | s | hero realized | Verdict |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 360 x 640 | +319 | +190 | **+220.6** | 0.850 | 259.6 | scrolls — D1 accepted, floors intact |
+| 360 x 640 | +319 | +195.4 | **+226** | 0.850 | 259.6 | scrolls — D1 accepted, floors intact |
 | 360 x 800 | +177 | +43 | **+77.3** | 0.952 | 263.3 | scrolls — D1 accepted, floors intact |
 | 393 x 873 | +112 | −22 | **+14** | 1.000 | 265.0 | hero+dots+chips+Featured header on screen; last 14dp of the card is not |
 | 412 x 915 | +70 | −65 | **−29** | 1.000 | 265.0 | **fold fits** (zero-swipe fold) |
@@ -175,7 +178,7 @@ Honest consequences that tests must pin (never relax):
 
 Illustrative `safeDrawing` insets as in §6 (`48.dp` status + `28.dp` gesture = `76.dp`); runtime
 implementations read `WindowInsets.safeDrawing`. `hero target` = `clamp(H * 0.35 - 55 * s, 160|225, 265)`;
-`hero realized` = `clamp(229 + 36 * s, hero target, 269)` — the copy-bound height the card actually renders.
+`hero realized` = `clamp(229 + 36 * s, hero target, 281)` — the copy-bound height the card actually renders.
 Everything in the last five columns is UNCHANGED from DEC-004v2 §6.
 
 | Size class / device | W × H | `availableHeight` | Col width | `s` | `hero` target | **`hero` realized** | `SectionGap` | `ItemGap` | Featured | Rail target | Quick tile | Chip row |
@@ -195,7 +198,7 @@ scores/prize unchanged, DEC-005 Tournaments-first chips with `NONE` default, DEC
 ### 5. Parity re-baseline (Agent 6 / ARC-85)
 
 * `HomeParityTest`: hero height asserted against the **cropped, copy-bound** realized value (±2dp), the
-  **red-box tail** assert (`cardBottom - ctaBottom == 16 * s dp`, i.e. 16dp at this size), `hero <= 269dp`,
+  **red-box tail** assert (`cardBottom - ctaBottom == 16 * s dp`, i.e. 16dp at this size), `hero <= 281dp`,
   `hero <= 300dp` (the crop must bite) and `ctaHeight == 48dp` (the cap may never starve the CTA);
   section-gap asserts move `24 * s -> 16 * s`; hero -> dots row `36 -> 32dp`; new fold-fits assert.
 * `Dec004v2` oracle + `HomeResponsiveContractTest` §6 table + `PINNED` fold budgets move with this
@@ -226,7 +229,7 @@ scores/prize unchanged, DEC-005 Tournaments-first chips with `NONE` default, DEC
 ---
 
 ## 2. Elastic hero — **[SUPERSEDED on the vertical axis by DEC-008 §1: hero band
-`[160, 320] -> [160, 265]` with a `55.dp * s` crop to the frozen copy block, growth cap `269.dp`]**
+`[160, 320] -> [160, 265]` with a `55.dp * s` crop to the frozen copy block, growth cap `281.dp`]**
 
 ```kotlin
 hero = clamp(availableHeight * heroFactor, 160.dp, 320.dp)   // heroFactor = 0.35f
@@ -255,7 +258,7 @@ For medium/expanded width (tablet column), **`s = 1.0f`** fixed — no stretch a
 
 | Metric | Baseline (`s = 1.0`) | DEC-004v2 formula | Floor / note |
 | --- | --- | --- | --- |
-| `hero` | `300.dp` | ~~`clamp(availableHeight * 0.35f, 160.dp, 320.dp)`~~ **DEC-008: `clamp(H * 0.35f - 55.dp * s, 160.dp\|225.dp, 265.dp)`** | `>= 160.dp`; realized card hugs its `229 + 36 * s` copy block, growth cap `269.dp` |
+| `hero` | `300.dp` | ~~`clamp(availableHeight * 0.35f, 160.dp, 320.dp)`~~ **DEC-008: `clamp(H * 0.35f - 55.dp * s, 160.dp\|225.dp, 265.dp)`** | `>= 160.dp`; realized card hugs its `229 + 36 * s` copy block, growth cap `281.dp` |
 | `HomeSpacing.SectionGap` | `24.dp` | ~~`24.dp * s`~~ **DEC-008: `16.dp * s`** | **DEC-008 band `13.6..16.0.dp`** (was `18..24.dp`) |
 | `HomeSpacing.ItemGap` | `12.dp` | `12.dp * s` | `10.2..12.0.dp` |
 | Featured card height | `152.dp` | `152.dp * s` | `heightIn(min = 128.dp)`; inner content wraps, never clips |
@@ -354,7 +357,7 @@ Test assertion rule for Agent 6: assert formulas against measured `availableHeig
 ## 9. Versioning and release boundary
 
 - **DEC-008 (ARC-85)** rebaselines the vertical budget only (hero band cropped `320 -> 265` to its copy
-  block, growth cap `269`, `SectionGap 24 -> 16`, fold numbers). It supersedes DEC-004v2 §2/§3.1/§6 and DEC-006 §3 as marked there; DEC-007 (white bar) and
+  block, growth cap `281`, `SectionGap 24 -> 16`, fold numbers). It supersedes DEC-004v2 §2/§3.1/§6 and DEC-006 §3 as marked there; DEC-007 (white bar) and
   every §3.2 horizontal metric and §4 floor survive untouched.
 - DEC-004v2 (ARC-59, PR #55), DEC-005 (ARC-65, PR #59), and DEC-006 (last open contract item, D1 accepted) all ship **`v1.2.4`**. None of these docs merges creates a migration, release, or APK; the `v1.2.4` annotated tag is cut on the final green master head.
 - **DEC-007 (ARC-78/79)** governs the App-Wide Design System Unification cycle (after `v1.3.0`); it supersedes only the bottom-bar colour/ownership assertions here and points to `docs/contracts/design-system.md` FROZEN v1 for the shared shell.

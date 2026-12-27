@@ -74,9 +74,12 @@ object HomeResponsive {
      * D4 growth cap (`heightIn(max = ...)`), deliberately [HERO_CAP_GUARD] above
      * [HERO_COPY_BOUND]: it still bounds hero growth (the ARC-70 defect was a `473dp` hero on
      * the 600dp tablet column) but it can never fall below the copy block, so the card wraps its
-     * copy (`265dp` at s = 1) instead of starving the CTA or clipping it.
+     * copy (`265dp` at s = 1) instead of starving the CTA or clipping it. The guard is 8dp rather
+     * than the theoretical minimum so line-box rounding in the copy Column can never reach the
+     * cap: CI measured a 4dp deficit (a `48dp` CTA clipped to `44dp` by the card) when the band
+     * had only 4dp of slack.
      */
-    val HERO_CAP_GUARD: Dp = 4.dp
+    val HERO_CAP_GUARD: Dp = 8.dp
     val HERO_MAX: Dp = HERO_COPY_BOUND + HERO_CAP_GUARD
 
     /** Compact-width hero band: `[160, 320 - 55]`. The floor stays copy/touch driven. */

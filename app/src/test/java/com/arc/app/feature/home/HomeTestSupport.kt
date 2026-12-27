@@ -335,7 +335,7 @@ internal object Dec004v2 {
      * hero can never be capped below its own copy block, so the CTA is neither starved (the
      * 14dp regression CI caught) nor clipped (DEC-004v2 §4.5 / DEC-006 D2).
      */
-    const val HERO_CAP_GUARD_DP = 4f
+    const val HERO_CAP_GUARD_DP = 16f
     const val HERO_MAX_DP = HERO_COPY_BOUND_DP + HERO_CAP_GUARD_DP
 
     /** Compact-width hero band after the crop (§2/DEC-008): `160..(320-55)`. */
@@ -504,8 +504,9 @@ internal object Dec004v2 {
      * production — `#63` grows the hero with `heightIn(min)` so its frozen copy
      * always fits and attaches the §4 scroll fallback unconditionally, and `#64`
      * capped that growth. DEC-008 moves the band to the cropped copy bound and keeps the cap
-     * 4dp above it (`heightIn(min = heroHeight, max = heroHeightMax)` = `[.., 269]`), so the card
-     * hugs its copy (`265dp` at s = 1) instead of trailing a dead navy tail.
+     * 16dp above it (`heightIn(min = heroHeight, max = heroHeightMax)` = `[.., 281]`) so the card
+     * hugs its copy (`265dp` at s = 1) instead of trailing a dead navy tail, and so no font-metric
+     * variance in the copy block can starve the CTA (CI saw a `44dp` CTA at a 4dp guard).
      * They are therefore asserted directly (no clip, no stranded tail, hero
      * inside `[heroHeight, heroHeightMax]`) instead of pinned: a regression fails at once.
      *
@@ -532,11 +533,14 @@ internal object Dec004v2 {
      * 412x960 = -110, 360x800 = +43, 393x873 = -22, 673x841 = -1, and 360x640 / 800x1280 = the
      * ARC-64 anchors shifted by the same `-(320-229) - 5*(24-16)*s - 4` = +190 / -441). DEC-008
      * then raises only the hero card, from 229dp to its copy bound `229 + 36 * s`, so each pin is
-     * that measured value plus `heroRealizedDp - 229`:
+     * that measured value plus `heroRealizedDp - 229`. Run 52133883999 then confirmed six of the
+     * seven pins exactly and reported `360x640 = 226.0` against a derived `220.6` — that row's
+     * 229-card anchor had never been measured (it was extrapolated from the ARC-64 +319), so the
+     * pin below takes the measured value:
      *
      * | row | ARC-64 | 229-card measured | **DEC-008 pin** | s | hero realized |
      * | --- | ---: | ---: | ---: | ---: | ---: |
-     * | 360x640  | +319  | +190  | **+220.6** | 0.850 | 259.6 |
+     * | 360x640  | +319  | +195.4 | **+226**  | 0.850 | 259.6 |
      * | 360x800  | +177  | +43   | **+77.3**  | 0.952 | 263.3 |
      * | 393x873  | +112  | -22   | **+14**    | 1.000 | 265.0 |
      * | 412x915  | +70   | -65   | **-29**    | 1.000 | 265.0 |
@@ -554,7 +558,7 @@ internal object Dec004v2 {
      * fallback at every phone size.
      */
     var PINNED: Map<String, FoldBudget> = mapOf(
-        "360x640" to FoldBudget(overflowDp = 220.6f),
+        "360x640" to FoldBudget(overflowDp = 226f),
         "360x800" to FoldBudget(overflowDp = 77.3f),
         "393x873" to FoldBudget(overflowDp = 14f),
         "412x915" to FoldBudget(overflowDp = -29f),

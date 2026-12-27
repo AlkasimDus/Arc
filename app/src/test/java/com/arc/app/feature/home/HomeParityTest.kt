@@ -358,6 +358,24 @@ class HomeParityTest {
                 rect("home_featured_card").bottom + " bar top=" + foldViewportBottom,
             rect("home_featured_card").bottom <= foldViewportBottom + TOLERANCE_DP,
         )
+        // DEC-008 must not starve any primary control. Named here (the shared accessibility suite
+        // reports only the measured number), because a hero band capped below its copy block
+        // silently squeezes the Column's last child: CI saw a 48dp CTA rendered at 44dp.
+        mapOf(
+            "home_hero_cta" to "hero CTA",
+            "home_search" to "search field",
+            "home_featured_card" to "featured card",
+            "home_action_friendlies" to "quick action friendlies",
+            "home_action_tournaments" to "quick action tournaments",
+            "home_action_chat" to "quick action chat",
+            "home_action_me" to "quick action me",
+        ).forEach { (tag, label) ->
+            assertTrue(
+                "$label keeps its 48dp floor after the DEC-008 rhythm change: ${rect(tag).height}dp",
+                rect(tag).height >= Dec004v2.TOUCH_TARGET_MIN_DP - 0.5f,
+            )
+        }
+
         // No dead space between sections either: the Featured card -> Live Now header row is
         // exactly one (now 16 * s) gap, so the rest of the feed flows straight towards the
         // pinned bar instead of trailing blank. (Measured on the Live header's 48dp "See All"
