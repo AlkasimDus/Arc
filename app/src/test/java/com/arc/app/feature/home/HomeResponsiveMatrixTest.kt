@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.DpRect
+import com.arc.app.core.designsystem.ArcWhite
 import com.arc.app.feature.home.ui.HomePreviewSeed
 import com.arc.app.feature.home.ui.HomeScreen
 import com.arc.app.feature.home.ui.theme.HomeColors
@@ -556,7 +557,7 @@ abstract class HomeResponsiveMatrixBase {
         val shot = compose.onRoot().captureToImage().asAndroidBitmap()
         assertEquals(
             "feed content overlaps the pinned bottom bar band $where",
-            HomeColors.Navy.toArgb(),
+            ArcWhite.toArgb(),
             shot.getPixel(shot.width / 2, bar.top.toInt() + 4),
         )
     }
@@ -691,10 +692,10 @@ abstract class HomeResponsiveMatrixBase {
 
         assertEquals("PNG width @${v.width}x${v.height}", v.width.toInt(), bitmap.width)
         assertEquals("PNG height @${v.width}x${v.height}", v.height.toInt(), bitmap.height)
-        assertEquals("light canvas", HomeColors.Canvas.toArgb(), bitmap.getPixel(2, 2))
+        assertEquals("white top bar", ArcWhite.toArgb(), bitmap.getPixel(bitmap.width / 2, 2))
         assertEquals(
-            "navy bottom bar",
-            HomeColors.Navy.toArgb(),
+            "white bottom bar",
+            ArcWhite.toArgb(),
             bitmap.getPixel(bitmap.width / 2, bitmap.height - 3),
         )
 

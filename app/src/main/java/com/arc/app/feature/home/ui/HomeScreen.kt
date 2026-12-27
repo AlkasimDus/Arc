@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +43,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.arc.app.R
 import com.arc.app.core.designsystem.ArcEmptyState
+import com.arc.app.core.designsystem.ArcOrange
+import com.arc.app.core.designsystem.ArcSearchField
+import com.arc.app.core.designsystem.ArcTopBar
 import com.arc.app.feature.home.domain.HomeUiState
 import com.arc.app.feature.home.domain.model.HomeRecentActivity
 import com.arc.app.feature.home.domain.model.HomeRoute
@@ -210,20 +217,41 @@ private fun HomeContent(
                 .testTag("home_feed"),
             verticalArrangement = Arrangement.spacedBy(sectionGap),
         ) {
-            // (1) Top bar — fixed 56dp
-            HomeTopBar(unreadChat = state.unreadChat, onNotifications = callbacks.onNotifications)
+            // (1) Shared ArcTopBar — fixed 56dp, white + hairline
+            ArcTopBar(
+                wordmark = "Arc",
+                logo = painterResource(R.drawable.ic_arc_logo),
+                logoContentDescription = "Arc logo",
+                actions = {
+                    HomeNotificationsAction(
+                        unreadChat = state.unreadChat,
+                        onNotifications = callbacks.onNotifications,
+                    )
+                },
+            )
             // (2) Greeting
             HomeGreeting(handle = state.handle, timeOfDay = timeOfDay)
-            // (3) Search + filter — fixed 48dp
-            HomeSearchBar(
-                query = query,
-                onQueryChange = {
-                    query = it
-                    callbacks.onSearchQueryChange(it)
-                },
-                onSubmit = callbacks.onSearchSubmit,
-                onFilter = callbacks.onFilter,
-            )
+            // (3) Shared ArcSearchField + 48dp filter button — fixed 48dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HomeSpacing.Horizontal),
+                horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArcSearchField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        callbacks.onSearchQueryChange(it)
+                    },
+                    modifier = Modifier.weight(1f).testTag("home_search"),
+                    placeholder = "Search tournaments, teams, players...",
+                    onSearch = { callbacks.onSearchSubmit(query) },
+                    searchContentDescription = "Search tournaments, teams, players",
+                )
+                HomeFilterButton(onFilter = callbacks.onFilter)
+            }
             // Stale-cache offline banner (ARC-52 component swaps in when merged)
             if (state.isStale) {
                 OfflineRetryBanner(onRetry = callbacks.onRetry)
@@ -291,7 +319,7 @@ private fun HomeContent(
                 )
             }
         }
-        // (9) Navy bottom bar — pinned outside the scroll flow, fixed 80dp.
+        // (9) DEC-007 white bottom bar — pinned outside the scroll flow, fixed 80dp.
         HomeBottomBar(unreadChat = state.unreadChat, onRoute = callbacks.onRoute)
     }
     }
@@ -334,4 +362,41 @@ private fun HomeSeeAll(onClick: () -> Unit, label: String = "See All →") {
 @Composable
 private fun HomeScreenPreview() {
     HomeScreen(state = HomePreviewSeed.populated())
+}
+
+/** 48dp bell action with orange unread dot, hosted in ArcTopBar's actions slot. */
+@Composable
+private fun HomeNotificationsAction(unreadChat: Int, onNotifications: () -> Unit) {
+    Box(contentAlignment = Alignment.TopEnd) {
+        Box(
+            modifier = Modifier
+                .size(HomeSpacing.TouchTarget)
+                .clickable(onClick = onNotifications)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = if (unreadChat > 0) {
+                        "Notifications, $unreadChat unread"
+                    } else {
+                        "Notifications"
+                    }
+                }
+                .testTag("home_notifications"),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                painter = painterResource(R.drawable.ic_home_bell),
+                contentDescription = null,
+                tint = HomeColors.Ink,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        if (unreadChat > 0) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 11.dp, end = 11.dp)
+                    .size(8.dp)
+                    .background(ArcOrange, CircleShape),
+            )
+        }
+    }
 }

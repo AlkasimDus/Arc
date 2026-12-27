@@ -20,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.DpRect
+import com.arc.app.core.designsystem.ArcOrange
+import com.arc.app.core.designsystem.ArcWhite
 import com.arc.app.feature.home.ui.HomePreviewSeed
 import com.arc.app.feature.home.ui.HomeScreen
 import com.arc.app.feature.home.ui.theme.HomeColors
@@ -411,7 +413,7 @@ class HomeParityTest {
     // ── (9) bottom bar ──────────────────────────────────────────────────────
 
     @Test
-    fun `navy bottom bar shows Home active with the underline and the Chat badge`() {
+    fun `white bottom bar shows Home active with the underline and the Chat badge`() {
         renderPopulated()
 
         val bar = rect("home_tab_home")
@@ -435,7 +437,6 @@ class HomeParityTest {
         assertRowOrder(listOf("Home", "Tournaments", "Friendlies", "Chat", "Me"), lefts)
 
         assertTrue(exists("Home"))
-        // The orange 24x3 active underline is painted decoration: covered by the PNG evidence.
     }
 
     // ── top → bottom section order (zero tolerance) ─────────────────────────
@@ -463,7 +464,7 @@ class HomeParityTest {
         // Search and filter share the row that follows the greeting.
         assertSameTop(rect("home_search").top, rect("home_filter").top, "search row tops")
 
-        // Section 9: the navy bar is pinned to the window bottom (the feed scrolls
+        // Section 9: the white bar is pinned to the window bottom (the feed scrolls
         // underneath it), so it is ordered last visually, not in the scroll flow.
         val bar = rect("home_tab_home")
         assertNear(915f, bar.bottom, "bottom bar pinned to the window bottom")
@@ -506,8 +507,18 @@ class HomeParityTest {
         assertEquals("parity render height", 915, bitmap.height)
 
         // Canonical render facts straight off the captured pixels.
-        assertEquals("light canvas", HomeColors.Canvas.toArgb(), bitmap.getPixel(2, 2))
-        assertEquals("navy bottom bar", HomeColors.Navy.toArgb(), bitmap.getPixel(206, 912))
+        // Shared ArcTopBar / DEC-007 white surfaces.
+        assertEquals("white top bar", ArcWhite.toArgb(), bitmap.getPixel(2, 2))
+        // DEC-007: white bar fill, orange active icon/label/24x3 underline.
+        assertEquals("white bottom bar", ArcWhite.toArgb(), bitmap.getPixel(206, 912))
+        val homeTab = rect("home_tab_home")
+        var orangePixels = 0
+        for (y in homeTab.top.toInt().coerceAtLeast(0) until homeTab.bottom.toInt().coerceAtMost(bitmap.height)) {
+            for (x in homeTab.left.toInt().coerceAtLeast(0) until homeTab.right.toInt().coerceAtMost(bitmap.width)) {
+                if (bitmap.getPixel(x, y) == ArcOrange.toArgb()) orangePixels++
+            }
+        }
+        assertTrue("expected orange active icon/label/underline, found $orangePixels orange pixels", orangePixels > 20)
         // DEC-005: the orange 88x88 All tile is gone; the first chip is the grey
         // Tournaments pill (Track fill) and nothing orange survives in the row.
         val firstChip = cdBoxes("Tournaments category").first()
