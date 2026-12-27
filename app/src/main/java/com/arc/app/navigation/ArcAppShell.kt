@@ -49,6 +49,7 @@ import com.arc.app.feature.tournaments.ui.S1Host
 import com.arc.app.feature.tournaments.ui.S2Host
 import com.arc.app.feature.tournaments.ui.S3Host
 import com.arc.app.feature.tournaments.ui.S4Host
+import com.arc.app.feature.tournaments.ui.UBottomBar
 import com.arc.app.feature.tournaments.ui.TournamentUiRoutes
 import com.arc.app.ui.theme.ArcColors
 import com.arc.app.ui.theme.ArcSpacing
@@ -129,51 +130,16 @@ fun ArcAppShell(
             val onTopLevel = currentDestination?.hierarchy
                 ?.any { dest -> topLevelDestinations.any { it.route == dest.route } } == true
             if (onTopLevel && currentDestination?.route != TopLevelDestination.Home.route) {
-                NavigationBar(
-                    modifier = Modifier.height(ArcSpacing.BottomNavHeight),
-                    containerColor = ArcColors.Surface1,
-                    contentColor = ArcColors.Text2,
-                ) {
-                    topLevelDestinations.forEach { destination ->
-                        val selected = currentDestination?.hierarchy
-                            ?.any { it.route == destination.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.startDestinationId) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ArcColors.Orange,
-                                selectedTextColor = ArcColors.Orange,
-                                unselectedIconColor = ArcColors.Text3,
-                                unselectedTextColor = ArcColors.Text3,
-                                indicatorColor = ArcColors.Surface3,
-                            ),
-                            icon = {
-                                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = destination.icon,
-                                        contentDescription = stringResource(destination.labelRes),
-                                    )
-                                    if (selected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(4.dp)
-                                                .background(ArcColors.OrangeFill, CircleShape),
-                                        )
-                                    }
-                                }
-                            },
-                            label = { Text(stringResource(destination.labelRes)) },
-                        )
+                val active = topLevelDestinations.firstOrNull { dest ->
+                    currentDestination?.hierarchy?.any { it.route == dest.route } == true
+                }?.route ?: TopLevelDestination.Tournaments.route
+                UBottomBar(activeRoute = active, unreadChat = 3, onNavigate = { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.startDestinationId) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
                     }
-                }
+                })
             }
         },
     ) { innerPadding ->
