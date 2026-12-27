@@ -38,6 +38,16 @@ Owner directive **DEC-005** (below) removes the "All" tile from Home entirely fo
 
 ---
 
+## DEC-007 — Home bottom bar navy → WHITE (contract gate for the Home migration)
+
+**Owner decision (App-Wide Design System Unification cycle, ARC-79):** **the Home bottom bar changes from navy to WHITE (`#FFFFFF`) + orange active (`#FF6B00`) to match the unified shell, with NO filled tiles.** Rationale: owner visual review of all 5 tabs found inconsistent headers, **3 different bottom bars**, and non-uniform fonts; the owner chose a single modern minimalist shared shell with a white bottom bar, orange icon/label + `24 × 3` orange underline for the active item, `#7A8BA8` inactive items, `1.dp` `#E9EDF5` top hairline, `h80`, and a red Chat badge (`#EF4444`). Canonical source of truth: `docs/contracts/design-system.md` FROZEN v1 (`ArcBottomNav`), imported by every tab from `com.arc.app.core.designsystem`.
+
+1. **Bar token rebaseline:** the legacy navy `#091326` / `HomeColors.Navy` bar token of `v1.2.3` and `v1.2.4` is **SUPERSEDED** on this cycle. Home renders `ArcBottomNav`, whose bar surface token is `ArcWhite = #FFFFFF` (white fill), top hairline `1.dp` `#E9EDF5`, `h80`, pinned above `safeDrawing`, never scrolled under, no shadow, no filled active tile.
+2. **Parity assert rebaseline (navy fill → white fill + orange active):** `HomeParityTest`'s `navy bottom bar` test name and colour assertion `assertEquals("navy bottom bar", HomeColors.Navy.toArgb(), bitmap.getPixel(206, 912))` are updated to assert the **white fill** (`#FFFFFF` at that bar-surface pixel) plus **orange active** icon/label/`24 × 3` underline (`#FF6B00`) and red Chat badge (`#EF4444`); the bar-height and pinned-position asserts stay `80.dp` / window bottom. All other Home parity invariants — §4 floors, structure, exact copy, vertical order, DEC-005 chips, DEC-006 compact-height scroll/D1 acceptance, `360×640`…`800×1280` matrix, no clipping — stay **zero-tolerance unchanged**. This is a bar-colour/ownership rebaseline only, **not** a reopening of `v1.2.4` or `v1.3.0`.
+3. **Contract gate:** DEC-007 is the contract gate for the ARC-79 `[DS-Home]` migration — no Home migration PR may merge with a navy bar or a feature-local bar. Feature-local bottom bars (including the Tournaments UEFA `UBottomBar`) are retired; `ArcAppShell.kt` renders exactly one `ArcBottomNav` for all 5 tabs. Cross-feature design-asserted consistency is gated by ARC-84.
+
+---
+
 ## 1. Foundation — window classes and true available height
 
 1. **Branch layout on `androidx.window.core.layout.WindowSizeClass`** (width × height, each `compact` / `medium` / `expanded`), using the standard breakpoints:
@@ -164,7 +174,7 @@ ARC-53 (`v1.2.3`) asserted fixed vertical heights; those vertical asserts are **
 | Vertical geometry (hero `300`, featured `152`, `SectionGap = 24`, `quick tile = 72`) | Fixed asserts (±2 dp) | **SUPERSEDED** by `hero`, `s`, and §3.1 formulas (±2 dp against computed value) |
 | Accessibility floors (`>= 48.dp` targets, `>= 13/12.sp` text, Sora `tnum` scores + prize, TalkBack roles/contentDescriptions, EX-1/EX-2 owner exceptions) | Asserted | **UNCHANGED — never breached at ANY size class** |
 | Scroll | Always-present `verticalScroll` under pinned bar | **Present iff `contentHeight > availableHeight - BottomBarHeight` at floors**; compact-height scroll-with-floors-intact is SPECIFIED (DEC-006, D1 accepted); zero swipe required only on tablet/expanded |
-| Bottom bar | Pinned to window bottom | **UNCHANGED — always visible, never scrolled under** |
+| Bottom bar | Pinned to window bottom (navy) | **Pinned, always visible, never scrolled under; COLOUR REBASELINED by DEC-007 → WHITE `#FFFFFF` + orange active + 1dp hairline** |
 | Clipping | No clipping @412×915 | **No clipping at ANY size class** |
 | Tablet width | Not constrained | **Capped `600.dp` centered column, `s = 1.0`, hero max band** |
 
@@ -176,12 +186,13 @@ Test assertion rule for Agent 6: assert formulas against measured `availableHeig
 
 - **Agent 4 (layout, ARC-61 / ARC-66):** implement `WindowSizeClass` + `safeDrawing` + `BoxWithConstraints` measurement at the `HomeScreen` boundary; compute `availableHeight`, `s`, and `hero` once and pass them down; apply §3.1 vertical scaling only, keep §3.2 horizontal values fixed; enforce §4 floors and the conditional `verticalScroll`; center a `<= 600.dp` column at width `>= 600.dp`. Under DEC-005 remove the orange `88 × 88.dp` All tile from the populated chips row and default filter state to `NONE`.
 - **Agent 5 (components, ARC-63 / ARC-67):** accept scaled vertical heights as parameters; use `heightIn(min = ...)`/`wrapContent` so cards never clip; keep `>= 48.dp` clickable bounds, `>= 13/12.sp` text, full-size Sora `tnum` scores/prize, and `268.dp` rail cards with 3rd-card clip. Under DEC-005 remove the All-tile block from `SkeletonHome` so the skeleton row starts with the Tournaments pill.
-- **Agent 6 (tests, ARC-64 / ARC-68):** build the §6 matrix at runtime-injected `availableHeight` / size classes (Robolectric or Compose `setContent` with `WindowMetrics`/insets fakes), assert the §7 invariants, include `360 × 640` scroll-with-floors as an explicit **pass**, and verify no clipping and a visible pinned bottom bar at every row. Under **DEC-006**, assert scroll-with-floors-intact (D1 accepted, not a defect) on compact-height rows and **zero swipe required only on tablet/expanded** (`800 × 1280`). Under DEC-005 drop All-tile presence/size assertions, assert the chips row's FIRST element is Tournaments with no orange `88 × 88` tile, and assert default `NONE` (no active chip).
+- **Agent 6 / DS-Home tests (ARC-64 / ARC-68 / ARC-79):** build the §6 matrix at runtime-injected `availableHeight` / size classes (Robolectric or Compose `setContent` with `WindowMetrics`/insets fakes), assert the §7 invariants, include `360 × 640` scroll-with-floors as an explicit **pass**, and verify no clipping and a visible pinned bottom bar at every row. Under **DEC-006**, assert scroll-with-floors-intact (D1 accepted, not a defect) on compact-height rows and **zero swipe required only on tablet/expanded** (`800 × 1280`). Under DEC-005 drop All-tile presence/size assertions, assert the chips row's FIRST element is Tournaments with no orange `88 × 88` tile, and assert default `NONE` (no active chip). Under **DEC-007**, rebaseline the bar-colour assertion from `HomeColors.Navy` to WHITE `#FFFFFF` surface + orange active + `1.dp` `#E9EDF5` hairline; all other parity assertions remain zero tolerance.
 
 ---
 
 ## 9. Versioning and release boundary
 
 - DEC-004v2 (ARC-59, PR #55), DEC-005 (ARC-65, PR #59), and DEC-006 (last open contract item, D1 accepted) all ship **`v1.2.4`**. None of these docs merges creates a migration, release, or APK; the `v1.2.4` annotated tag is cut on the final green master head.
+- **DEC-007 (ARC-78/79)** governs the App-Wide Design System Unification cycle (after `v1.3.0`); it supersedes only the bottom-bar colour/ownership assertions here and points to `docs/contracts/design-system.md` FROZEN v1 for the shared shell.
 - Home Parity remains **closed at annotated `v1.2.3`** (commit `dfb856c`, release `https://github.com/AlkasimDus/Arc/releases/tag/v1.2.3`); **`v1.2.3` EX-3 (All tile) stays historical**, never retroactively failed.
 - No production secrets, remote config, database, or live Supabase state change under ARC-59.
