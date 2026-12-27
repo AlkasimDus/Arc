@@ -45,11 +45,12 @@ import com.arc.app.feature.friendmatch.ui.common.rememberFriendMatchUiController
 import com.arc.app.feature.home.ui.HomeCallbacks
 import com.arc.app.feature.home.ui.HomeScreen
 import com.arc.app.feature.profile.ProfileScreen
-import com.arc.app.feature.championleague.ChampionLeagueScreen
-import com.arc.app.feature.tournaments.TournamentBracketScreen
-import com.arc.app.feature.tournaments.TournamentDetailScreen
-import com.arc.app.feature.tournaments.TournamentRoutes
-import com.arc.app.feature.tournaments.TournamentsScreen
+import com.arc.app.feature.tournaments.ui.S1Host
+import com.arc.app.feature.tournaments.ui.S2Host
+import com.arc.app.feature.tournaments.ui.S3Host
+import com.arc.app.feature.tournaments.ui.S4Host
+import com.arc.app.feature.tournaments.ui.UBottomBar
+import com.arc.app.feature.tournaments.ui.TournamentUiRoutes
 import com.arc.app.ui.theme.ArcColors
 import com.arc.app.ui.theme.ArcSpacing
 
@@ -69,7 +70,7 @@ fun ArcAppShell(
         HomeScreen(callbacks = HomeCallbacks(onNavigate = onNavigate))
     },
     tournamentsContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
-        TournamentsScreen(onNavigate = onNavigate)
+        S1Host(onNavigate = onNavigate)
     },
     chatContent: @Composable (onNavigate: (String) -> Unit) -> Unit = { onNavigate ->
         ChatScreen(onNavigate = onNavigate)
@@ -129,51 +130,16 @@ fun ArcAppShell(
             val onTopLevel = currentDestination?.hierarchy
                 ?.any { dest -> topLevelDestinations.any { it.route == dest.route } } == true
             if (onTopLevel && currentDestination?.route != TopLevelDestination.Home.route) {
-                NavigationBar(
-                    modifier = Modifier.height(ArcSpacing.BottomNavHeight),
-                    containerColor = ArcColors.Surface1,
-                    contentColor = ArcColors.Text2,
-                ) {
-                    topLevelDestinations.forEach { destination ->
-                        val selected = currentDestination?.hierarchy
-                            ?.any { it.route == destination.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.startDestinationId) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ArcColors.Orange,
-                                selectedTextColor = ArcColors.Orange,
-                                unselectedIconColor = ArcColors.Text3,
-                                unselectedTextColor = ArcColors.Text3,
-                                indicatorColor = ArcColors.Surface3,
-                            ),
-                            icon = {
-                                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = destination.icon,
-                                        contentDescription = stringResource(destination.labelRes),
-                                    )
-                                    if (selected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(4.dp)
-                                                .background(ArcColors.OrangeFill, CircleShape),
-                                        )
-                                    }
-                                }
-                            },
-                            label = { Text(stringResource(destination.labelRes)) },
-                        )
+                val active = topLevelDestinations.firstOrNull { dest ->
+                    currentDestination?.hierarchy?.any { it.route == dest.route } == true
+                }?.route ?: TopLevelDestination.Tournaments.route
+                UBottomBar(activeRoute = active, unreadChat = 3, onNavigate = { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.startDestinationId) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
                     }
-                }
+                })
             }
         },
     ) { innerPadding ->
@@ -206,19 +172,21 @@ fun ArcAppShell(
             // Tournaments increment routes — hidden bottom bar: not top-level
             // destinations (docs/04 §1). SCR-09: creation is superseded by the
             // Arc Champion League screen.
-            composable(TournamentRoutes.CHAMPION_LEAGUE) {
-                ChampionLeagueScreen(onBack = { navController.popBackStack() })
+            composable(TournamentUiRoutes.CHAMPION_LEAGUE) {
+                S4Host(onBack = { navController.popBackStack() })
             }
-            composable(TournamentRoutes.DETAIL_PATTERN) { entry ->
-                TournamentDetailScreen(
+            composable(TournamentUiRoutes.DETAIL_PATTERN) { entry ->
+                S2Host(
+                    tournamentId = entry.arguments?.getString("id").orEmpty(),
                     onBack = { navController.popBackStack() },
                     onNavigate = { route -> navController.navigate(route) },
                 )
             }
-            composable(TournamentRoutes.BRACKET_PATTERN) { entry ->
-                TournamentBracketScreen(
+            composable(TournamentUiRoutes.BRACKET_PATTERN) { entry ->
+                S3Host(
                     tournamentId = entry.arguments?.getString("id").orEmpty(),
                     onBack = { navController.popBackStack() },
+                    onNavigate = { route -> navController.navigate(route) },
                 )
             }
             // Friend Match routes (contract §7) — guarded by auth and current
