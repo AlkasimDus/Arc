@@ -83,13 +83,8 @@ private fun ArcDsButton(
             disabledContentColor = ArcInk3,
         ),
         border = border,
-        elevation = ButtonDefaults.elevation(
-            defaultElevation = ArcElevation,
-            pressedElevation = ArcElevation,
-            hoveredElevation = ArcElevation,
-            focusedElevation = ArcElevation,
-            disabledElevation = ArcElevation,
-        ),
+        // No elevation arg: current M3 removed ButtonDefaults.elevation and
+        // the filled Button renders at 0dp shadow — the frozen v1 rule.
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
         if (leadingIcon != null) {
