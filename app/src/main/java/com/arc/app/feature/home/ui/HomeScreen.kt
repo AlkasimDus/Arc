@@ -68,6 +68,12 @@ import kotlin.math.max
  * Responsive metrics (v1.2.4): the root measures the `safeDrawing`-adjusted available
  * height with [BoxWithConstraints] and provides [LocalHomeMetrics] once for all populated
  * sections. Widths, touch targets, typography and Sora `tnum` scores/prize stay frozen.
+ *
+ * DEC-008 (ARC-85) rebaselines the VERTICAL budget only: the hero card is cropped by
+ * [com.arc.app.feature.home.ui.theme.HomeResponsive.HERO_CROP] (owner red-box directive — the
+ * card ends ~16dp below the CTA / figure waist instead of trailing `107dp` of empty navy) and
+ * the section-gap token drops `24 -> 16dp` for a calmer top-to-bottom rhythm. §3.2 horizontal
+ * metrics, §4 floors and the pinned DEC-007 bar are untouched.
  */
 @Composable
 fun HomeScreen(
@@ -90,21 +96,10 @@ fun HomeScreen(
                 maxWidth >= 600.dp -> HomeSizeClass.Medium
                 else -> HomeSizeClass.Compact
             }
-            val isTablet = widthSizeClass != HomeSizeClass.Compact
-            // DEC-004v2 §2/§3. Medium/Expanded fixed s = 1.0 and max-band hero.
-            val scale = if (isTablet) 1f else (availableHeight / 840.dp).coerceIn(0.85f, 1f)
-            val heroHeight = if (isTablet) {
-                (availableHeight * 0.35f).coerceIn(280.dp, 320.dp)
-            } else {
-                (availableHeight * 0.35f).coerceIn(160.dp, 320.dp)
-            }
-            val contentMaxWidth = if (isTablet) 600.dp else null
-            val metrics = HomeMetrics(
-                scale = scale,
-                heroHeight = heroHeight,
-                sizeClass = widthSizeClass,
-                contentMaxWidth = contentMaxWidth,
-            )
+            // DEC-004v2 §2/§3 with the DEC-008 (ARC-85) hero crop: s, the hero target and the
+            // hero ceiling come from HomeResponsive, all scale-driven from this measurement.
+            // Medium/Expanded keep s = 1.0 and the (cropped) max band.
+            val metrics = HomeMetrics.forViewport(availableHeight, widthSizeClass)
             CompositionLocalProvider(LocalHomeMetrics provides metrics) {
                 HomeStateContent(
                     state = state,
@@ -256,7 +251,7 @@ private fun HomeContent(
             if (state.isStale) {
                 OfflineRetryBanner(onRetry = callbacks.onRetry)
             }
-            // (4) Hero carousel — elastic heroHeight, frozen CTA/copy
+            // (4) Hero carousel — DEC-008 cropped heroHeight, art bottom-anchored, frozen CTA/copy
             HomeHeroCarousel(hero = state.hero, onHeroAction = callbacks.onHeroAction)
             // (5) Category chips — DEC-005: grey 48dp pills starting with Tournaments, no All tile
             HomeCategoryChips(onCategory = callbacks.onCategory)

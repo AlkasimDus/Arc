@@ -204,7 +204,16 @@ object HomeShape {
 
 object HomeSpacing {
     val Horizontal = 16.dp
-    val SectionGap = 24.dp
+
+    /**
+     * DEC-008 (ARC-85) section gap: `24.dp` -> `16.dp`. Owner directive for the tightened
+     * Home rhythm ("item 12dp / section 16dp") — the 24dp token left dead space between the
+     * cropped hero, the pager dots, the chips rail and "Featured Tournaments". Still scaled by
+     * the DEC-004v2 `s` (never below the floors), so this is a vertical-rhythm token only;
+     * every §3.2 horizontal metric stays frozen.
+     */
+    val SectionGap = 16.dp
+
     val ItemGap = 12.dp
     val TouchTarget = 48.dp
     val BottomBarHeight = 80.dp

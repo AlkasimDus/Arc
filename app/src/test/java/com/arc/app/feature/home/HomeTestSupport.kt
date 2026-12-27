@@ -283,15 +283,16 @@ internal object HomeScreenshotEvidence {
 }
 
 /**
- * DEC-004v2 responsive oracle (ARC-62) — the test-side mirror of the frozen
- * contract in `docs/contracts/home-ui.md` (ARC-59), §2/§3/§6.
+ * DEC-004v2 responsive oracle (ARC-62), re-baselined by DEC-008 (ARC-85) — the test-side
+ * mirror of the frozen contract in `docs/contracts/home-ui.md` (ARC-59) §2/§3/§6 as amended
+ * by DEC-008 (hero crop + tightened vertical rhythm).
  *
  * This object deliberately does NOT call any production `HomeMetrics` type:
  * ARC-60/61 own the production metrics API, and this oracle must stay valid
  * whichever shape they ship. Instead it recomputes the contract formulas
  * from the *measured* available height/width (§7: "assert formulas against
  * measured `availableHeight` and `WindowSizeClass` (±2dp)"), so the same
- * expectations hold against any DEC-004v2-faithful implementation.
+ * expectations hold against any DEC-004v2 + DEC-008-faithful implementation.
  *
  * In Robolectric the `safeDrawing` insets are 0dp, so the measured available
  * height is the full window height. On device the same formulas run on the
@@ -310,19 +311,44 @@ internal object Dec004v2 {
     const val SCALE_MIN = 0.85f
     const val SCALE_MAX = 1.0f
 
-    /** Compact-width hero band (§2). */
+    // ── DEC-008 (ARC-85) hero crop ─────────────────────────────────────────
+    // Owner red box on the approved 412x915 render: the hero card trailed ~107dp of empty
+    // navy below the "Register Now" CTA (card 231..551, CTA bottom 444). DEC-008 ends the
+    // card ~16dp below the lower of the CTA bottom and the figure's waist, i.e. a 91dp crop
+    // (320 -> 229), subtracted from BOTH the scale-driven target and the max cap so the
+    // whole band moves by the same delta and stays scale-driven (no hardcoded hero dp).
+    const val HERO_CROP_DP = 91f
+
+    /** Compact-width hero band after the crop (§2/DEC-008): `160..(320-91)`. */
     const val HERO_MIN_COMPACT_DP = 160f
 
-    /** Medium/expanded-width hero band floor (§2/§5); ceiling shared. */
-    const val HERO_MIN_TABLET_DP = 280f
-    const val HERO_MAX_DP = 320f
+    /** Medium/expanded-width hero band floor (§2/§5/DEC-008): `280-91`; ceiling shared. */
+    const val HERO_MIN_TABLET_DP = 189f
+    const val HERO_MAX_DP = 229f
+
+    /**
+     * DEC-008 hero copy block, pixel-measured on the approved 412x915 render: the frozen
+     * script -> title -> dash -> tagline -> prize -> CTA stack occupies 193dp (card top +
+     * 20dp padding -> CTA bottom 213dp) and never scales (no `sp` scaling, fixed inner
+     * spacers, `>= 48dp` CTA). Only the card's own paddings scale (20dp top / 14dp bottom),
+     * so the realized card is `max(heroHeight, 193 + 34 * s)` capped at [HERO_MAX_DP] and can
+     * never clip its copy — the D2 guarantee DEC-004v2 §4.5 keeps.
+     */
+    const val HERO_COPY_STACK_DP = 193f
+    const val HERO_PAD_TOP_DP = 20f
+    const val HERO_PAD_BOTTOM_DP = 14f
 
     /** Width at/above which the centered <=600dp tablet column applies (§5). */
     const val TABLET_MIN_WIDTH_DP = 600f
     const val TABLET_MAX_CONTENT_WIDTH_DP = 600f
 
-    /** Frozen baselines at s = 1.0 (§3.1) and fixed horizontal metrics (§3.2). */
-    const val SECTION_GAP_BASE_DP = 24f
+    /**
+     * Frozen baselines at s = 1.0 (§3.1) and fixed horizontal metrics (§3.2).
+     * DEC-008 rebaselines the SECTION gap only: `24dp -> 16dp` (owner directive
+     * "item 12dp / section 16dp"). ItemGap, featured, rail, quick tile, the chip row and
+     * every §3.2 horizontal metric are untouched.
+     */
+    const val SECTION_GAP_BASE_DP = 16f
     const val ITEM_GAP_BASE_DP = 12f
     const val FEATURED_BASE_DP = 152f
     const val RAIL_TARGET_BASE_DP = 136f
@@ -345,10 +371,16 @@ internal object Dec004v2 {
     /** DEC-005 §2 frozen chips-row order; the first entry leads the row. */
     val CHIP_LABELS: List<String> = listOf("Tournaments", "Friendlies", "Teams", "Rankings", "Favorites")
 
-    /** Section blocks that make up the primary fold (DEC §4: sections 1-6). */
-    const val GREETING_BLOCK_DP = 62f
+    /**
+     * Section blocks that make up the primary fold (DEC §4: sections 1-6), measured on the
+     * approved render: greeting = Sora 28/34 + Inter 15/22 line boxes = 56dp; the hero pager
+     * dot BOX stays the frozen 48x28 target (DEC-008 keeps the reported dot height), while the
+     * dots ROW is 28 + 2 x 2dp vertical padding = 32dp (DEC-008 tightened hero -> dots spacing).
+     */
+    const val GREETING_BLOCK_DP = 56f
     const val SEARCH_ROW_DP = 48f
     const val HERO_DOTS_DP = 28f
+    const val HERO_DOTS_ROW_DP = 32f
     const val SECTION_HEADER_DP = 48f
 
     /** Fixed horizontal metrics — never scaled by s (§3.2, zero tolerance). */
@@ -374,6 +406,10 @@ internal object Dec004v2 {
         val isTabletWidth: Boolean,
         val scale: Float,
         val heroDp: Float,
+        /** DEC-008 realized card height: the cropped target, never shorter than its copy. */
+        val heroRealizedDp: Float,
+        /** DEC-008 owner red box: dp between the hero card's bottom edge and its CTA bottom. */
+        val heroTailDp: Float,
         val sectionGapDp: Float,
         val itemGapVerticalDp: Float,
         val featuredDp: Float,
@@ -387,16 +423,18 @@ internal object Dec004v2 {
         if (value < min) min else if (value > max) max else value
 
     /**
-     * DEC-004v2 §1–§3 formulas for a measured available size. Tablet width
-     * (>=600dp) pins s = 1.0 and the max hero band, and centers a <=600dp
-     * content column (§5); compact width derives s/hero from available
-     * height only.
+     * DEC-004v2 §1–§3 formulas for a measured available size as amended by DEC-008:
+     * the hero target is the elastic 35% target minus the scaled [HERO_CROP_DP], clamped
+     * into the cropped band. Tablet width (>=600dp) pins s = 1.0 and the (cropped) max
+     * band, and centers a <=600dp content column (§5); compact width derives s/hero from
+     * available height only.
      */
     fun scale(availableHeightDp: Float, widthDp: Float): Scaled {
         val tablet = widthDp >= TABLET_MIN_WIDTH_DP
         val s = if (tablet) SCALE_MAX else clamp(availableHeightDp / DESIGN_BASELINE_HEIGHT_DP, SCALE_MIN, SCALE_MAX)
         val heroMin = if (tablet) HERO_MIN_TABLET_DP else HERO_MIN_COMPACT_DP
-        val hero = clamp(availableHeightDp * HERO_FACTOR, heroMin, HERO_MAX_DP)
+        val hero = clamp(availableHeightDp * HERO_FACTOR - HERO_CROP_DP * s, heroMin, HERO_MAX_DP)
+        val heroRealized = clamp(HERO_COPY_STACK_DP + (HERO_PAD_TOP_DP + HERO_PAD_BOTTOM_DP) * s, hero, HERO_MAX_DP)
         val contentWidth = if (tablet) TABLET_MAX_CONTENT_WIDTH_DP else widthDp
         return Scaled(
             availableHeightDp = availableHeightDp,
@@ -404,6 +442,8 @@ internal object Dec004v2 {
             isTabletWidth = tablet,
             scale = s,
             heroDp = hero,
+            heroRealizedDp = heroRealized,
+            heroTailDp = heroRealized - (HERO_PAD_TOP_DP * s + HERO_COPY_STACK_DP),
             sectionGapDp = SECTION_GAP_BASE_DP * s,
             itemGapVerticalDp = ITEM_GAP_BASE_DP * s,
             featuredDp = FEATURED_BASE_DP * s,
@@ -433,7 +473,7 @@ internal object Dec004v2 {
         return TOP_BAR_HEIGHT_DP + gap +
             GREETING_BLOCK_DP + gap +
             SEARCH_ROW_DP + gap +
-            scaled.heroDp + HERO_DOTS_DP + gap +
+            scaled.heroRealizedDp + HERO_DOTS_ROW_DP + gap +
             CHIP_ROW_HEIGHT_DP + gap +
             SECTION_HEADER_DP + scaled.itemGapVerticalDp + featured
     }
@@ -454,9 +494,10 @@ internal object Dec004v2 {
      * feed tail (D3) and a hero-height overshoot (D4). All three are fixed in
      * production — `#63` grows the hero with `heightIn(min)` so its frozen copy
      * always fits and attaches the §4 scroll fallback unconditionally, and `#64`
-     * caps that growth at 320dp (`heightIn(min = heroHeight, max = 320.dp)`).
+     * capped that growth (DEC-008 moves the cap `320 -> 229` and the band with it:
+     * `heightIn(min = heroHeight, max = heroHeightMax)`).
      * They are therefore asserted directly (no clip, no stranded tail, hero
-     * inside `[heroHeight, 320]`) instead of pinned: a regression fails at once.
+     * inside `[heroHeight, heroHeightMax]`) instead of pinned: a regression fails at once.
      *
      * What remains is D1: on compact heights DEC §4's "zero-swipe on the primary
      * fold" is unsatisfiable, because the fold's mandated floors (top bar,
@@ -472,20 +513,41 @@ internal object Dec004v2 {
     )
 
     /**
-     * Pinned per-size fold overflow (ARC-64 re-baseline on top of `#63`,
-     * Robolectric 0dp-inset windows, ±[TOLERANCE_DP]). `null` disables the pin
-     * for a size, which makes the suite REPORT the measurement instead of
-     * asserting it.
+     * Pinned per-size fold overflow — **DEC-008 (ARC-85) re-baseline** of the ARC-64 numbers,
+     * Robolectric 0dp-inset windows, ±[TOLERANCE_DP]. `null` disables the pin for a size, which
+     * makes the suite REPORT the measurement instead of asserting it.
+     *
+     * Each value is the ARC-64 pin shifted by exactly the DEC-008 vertical delta of that row:
+     * `- (320 - heroRealizedDp) - 5 * (24 - 16) * s - 4dp` (five section gaps above the
+     * Featured card, plus the tightened 36 -> 32dp hero -> dots row), with the hero card
+     * measured as `clamp(193 + 34 * s, heroHeight, 229)`:
+     *
+     * | row | ARC-64 pin | DEC-008 pin |
+     * | --- | ---: | ---: |
+     * | 360x640  | +319 | +182.9 |
+     * | 360x800  | +177 | +40.3 |
+     * | 393x873  | +112 | -25 |
+     * | 412x915  | +70  | -65 |
+     * | 412x960  | +25  | -110 |
+     * | 673x841  | +133 | -4 |
+     * | 800x1280 | -306 | -441 |
+     *
+     * Honest consequence of the crop: the **primary fold now fits** (zero-swipe fold, overflow
+     * <= 0) at 393x873, 412x915, 412x960 and — marginally — 673x841, instead of overflowing as
+     * DEC-006 §3 recorded. 360x800 (+40.3) and 360x640 (+182.9) still overflow, so compact
+     * heights keep the DEC-006 D1 "scroll with all floors intact" behaviour. The full feed
+     * (Live Now, Recent Activity, Quick Actions) still exceeds the viewport at every phone row,
+     * so the feed keeps its scroll fallback everywhere except the tablet row.
      */
     var PINNED: Map<String, FoldBudget> = mapOf(
-        "360x640" to FoldBudget(overflowDp = 319f),
-        "360x800" to FoldBudget(overflowDp = 177f),
-        "393x873" to FoldBudget(overflowDp = 112f),
-        "412x915" to FoldBudget(overflowDp = 70f),
-        "412x960" to FoldBudget(overflowDp = 25f),
-        "673x841" to FoldBudget(overflowDp = 133f),
-        // Tablet row: the fold fits with 306dp to spare, i.e. zero-swipe holds.
-        "800x1280" to FoldBudget(overflowDp = -306f),
+        "360x640" to FoldBudget(overflowDp = 182.9f),
+        "360x800" to FoldBudget(overflowDp = 40.3f),
+        "393x873" to FoldBudget(overflowDp = -25f),
+        "412x915" to FoldBudget(overflowDp = -65f),
+        "412x960" to FoldBudget(overflowDp = -110f),
+        "673x841" to FoldBudget(overflowDp = -4f),
+        // Tablet row: the fold fits with 441dp to spare, i.e. zero-swipe holds (DEC-006 §2).
+        "800x1280" to FoldBudget(overflowDp = -441f),
     )
 
     fun pinnedFor(widthDp: Float, heightDp: Float): FoldBudget? = PINNED[rowLabel(widthDp, heightDp)]

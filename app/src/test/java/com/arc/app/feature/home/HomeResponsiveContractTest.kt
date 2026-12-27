@@ -5,7 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ARC-62 — pure-JVM pin of the DEC-004v2 §6 scaled-metric table.
+ * ARC-62 — pure-JVM pin of the DEC-004v2 §6 scaled-metric table, re-baselined by
+ * **DEC-008 (ARC-85)** for the cropped hero band and the 16dp section gap.
  *
  * DEC §6 tabulates each device size with illustrative safeDrawing insets of
  * 76dp (48dp status + 28dp gesture), i.e. `availableHeight = rawHeight - 76`.
@@ -15,6 +16,11 @@ import org.junit.Test
  * matrix. The Compose suite ([HomeResponsiveMatrixBase]) runs the same
  * formulas against *measured* Robolectric windows (insets 0dp), which is
  * why its hero/s values differ from this table by exactly the insets.
+ *
+ * DEC-008 adds a `heroRealizedDp` column: after the crop the card hugs its own
+ * copy block (`193 + 34 * s`) whenever that is taller than the scale-driven
+ * target, which is what makes the fold fit at 393x873 and above (see the
+ * DEC-008 §6 table in `docs/contracts/home-ui.md`).
  */
 class HomeResponsiveContractTest {
 
@@ -25,6 +31,7 @@ class HomeResponsiveContractTest {
         val availableHeightDp: Float,
         val scale: Float,
         val heroDp: Float,
+        val heroRealizedDp: Float,
         val sectionGapDp: Float,
         val itemGapDp: Float,
         val featuredDp: Float,
@@ -34,17 +41,20 @@ class HomeResponsiveContractTest {
         val tablet: Boolean,
     )
 
-    // DEC-004v2 §6, verbatim (rail = target before the >=130dp intrinsic floor;
-    // chip row height is the fixed 48dp touch floor under DEC-005 -- the former
-    // max(88*s, 48) All-tile column is retired with the tile itself).
+    // DEC-004v2 §6 as amended by DEC-008 (ARC-85): hero = clamp(H*0.35 - 91*s, band) inside
+    // the cropped [160..229] / [189..229] bands, SectionGap base 16dp (was 24dp).
+    // heroRealized = the copy-bound card height actually rendered (DEC-008 §2.4).
+    // rail = target before the >=130dp intrinsic floor; chip row height is the fixed 48dp
+    // touch floor under DEC-005 -- the former max(88*s, 48) All-tile column is retired with
+    // the tile itself.
     private val rows = listOf(
-        Row("360x640", 360f, 640f, 564f, 0.850f, 197.4f, 20.4f, 10.2f, 129.2f, 115.6f, 61.2f, 48.0f, false),
-        Row("412x915", 412f, 915f, 839f, 0.999f, 293.6f, 24.0f, 12.0f, 151.8f, 135.8f, 71.9f, 48.0f, false),
-        Row("412x960", 412f, 960f, 884f, 1.000f, 309.4f, 24.0f, 12.0f, 152.0f, 136.0f, 72.0f, 48.0f, false),
-        Row("393x873", 393f, 873f, 797f, 0.949f, 278.9f, 22.8f, 11.4f, 144.2f, 129.0f, 68.3f, 48.0f, false),
-        Row("360x800", 360f, 800f, 724f, 0.862f, 253.4f, 20.7f, 10.3f, 131.0f, 117.2f, 62.1f, 48.0f, false),
-        Row("673x841", 673f, 841f, 765f, 1.000f, 280.0f, 24.0f, 12.0f, 152.0f, 136.0f, 72.0f, 48.0f, true),
-        Row("800x1280", 800f, 1280f, 1204f, 1.000f, 320.0f, 24.0f, 12.0f, 152.0f, 136.0f, 72.0f, 48.0f, true),
+        Row("360x640", 360f, 640f, 564f, 0.850f, 160.0f, 221.9f, 13.6f, 10.2f, 129.2f, 115.6f, 61.2f, 48.0f, false),
+        Row("412x915", 412f, 915f, 839f, 0.999f, 202.8f, 227.0f, 16.0f, 12.0f, 151.8f, 135.8f, 71.9f, 48.0f, false),
+        Row("412x960", 412f, 960f, 884f, 1.000f, 218.4f, 227.0f, 16.0f, 12.0f, 152.0f, 136.0f, 72.0f, 48.0f, false),
+        Row("393x873", 393f, 873f, 797f, 0.949f, 192.6f, 225.3f, 15.2f, 11.4f, 144.2f, 129.0f, 68.3f, 48.0f, false),
+        Row("360x800", 360f, 800f, 724f, 0.862f, 175.0f, 222.3f, 13.8f, 10.3f, 131.0f, 117.2f, 62.1f, 48.0f, false),
+        Row("673x841", 673f, 841f, 765f, 1.000f, 189.0f, 227.0f, 16.0f, 12.0f, 152.0f, 136.0f, 72.0f, 48.0f, true),
+        Row("800x1280", 800f, 1280f, 1204f, 1.000f, 229.0f, 229.0f, 16.0f, 12.0f, 152.0f, 136.0f, 72.0f, 48.0f, true),
     )
 
     private fun assertNear(expected: Float, actual: Float, tolerance: Float, label: String) {
@@ -61,6 +71,10 @@ class HomeResponsiveContractTest {
             assertEquals("${row.label} tablet flag", row.tablet, scaled.isTabletWidth)
             assertNear(row.scale, scaled.scale, 0.0015f, "${row.label} s")
             assertNear(row.heroDp, scaled.heroDp, 0.15f, "${row.label} hero")
+            // DEC-008: the rendered card hugs the cropped copy block, never the old 320dp cap.
+            assertNear(row.heroRealizedDp, scaled.heroRealizedDp, 0.15f, "${row.label} hero realized")
+            assertTrue("${row.label} hero exceeds the DEC-008 229dp cap: ${scaled.heroRealizedDp}",
+                scaled.heroRealizedDp <= Dec004v2.HERO_MAX_DP + 0.15f)
             assertNear(row.sectionGapDp, scaled.sectionGapDp, 0.15f, "${row.label} SectionGap")
             assertNear(row.itemGapDp, scaled.itemGapVerticalDp, 0.15f, "${row.label} ItemGap")
             assertNear(row.featuredDp, scaled.featuredDp, 0.15f, "${row.label} featured")
@@ -101,13 +115,24 @@ class HomeResponsiveContractTest {
 
     @Test
     fun `hero grows from 412x915 to 412x960 and clamps at both extremes`() {
-        // On-device (inset-adjusted) growth the contract requires (§2/§8):
-        // in the 0-inset Robolectric world both rows sit at the 320dp cap,
-        // so the growth assert lives here where the §6 heights apply.
+        // On-device (inset-adjusted) growth the contract requires (§2/§8): the target still
+        // grows with the viewport inside the CROPPED band, so the growth assert lives here
+        // where the §6 heights apply (in the 0-inset Robolectric world both 412 rows sit at
+        // the 229dp cap).
         val baseline = Dec004v2.scale(839f, 412f)
         val tall = Dec004v2.scale(884f, 412f)
         assertTrue("hero must grow 915->960: ${baseline.heroDp} -> ${tall.heroDp}", tall.heroDp > baseline.heroDp)
-        assertTrue("baseline hero in 280..300 band: ${baseline.heroDp}", baseline.heroDp in 280f..300f)
+        // DEC-008: the canonical 412x915 target sits in the cropped 189..229 band (the
+        // DEC-004v2 280..300 band is retired by the owner red-box crop).
+        assertTrue("baseline hero in the DEC-008 189..229 band: ${baseline.heroDp}", baseline.heroDp in 189f..229f)
+        // DEC-008 §2: target AND cap both move down by the same 91dp crop — the pre-crop
+        // target at this height was clamp(839 * 0.35, 160, 320) = 293.65dp.
+        assertTrue(
+            "DEC-008 target lowered by the 91dp crop: 293.65 -> ${baseline.heroDp}",
+            kotlin.math.abs((293.65f - Dec004v2.HERO_CROP_DP * baseline.scale) - baseline.heroDp) <= 0.15f,
+        )
+        assertTrue("cap lowered by the same 91dp crop", Dec004v2.HERO_MAX_DP == 320f - Dec004v2.HERO_CROP_DP)
+        assertTrue("tablet band floor lowered by the same crop", Dec004v2.HERO_MIN_TABLET_DP == 280f - Dec004v2.HERO_CROP_DP)
 
         // Clamp extremes on compact width (never below floor, never above cap).
         assertTrue("s floor clamp", Dec004v2.scale(100f, 360f).scale == Dec004v2.SCALE_MIN)
@@ -123,7 +148,7 @@ class HomeResponsiveContractTest {
         // The oracle must not model a scaled 88dp tile any more.
         val scaled = Dec004v2.scale(564f, 360f)
         assertTrue("chip row is the fixed 48dp floor", Dec004v2.CHIP_ROW_HEIGHT_DP == 48f)
-        assertTrue("chip row never scales with s", scaled.sectionGapDp < 24f)
+        assertTrue("chip row never scales with s", scaled.sectionGapDp < Dec004v2.SECTION_GAP_BASE_DP)
         // The frozen row order starts with Tournaments and has exactly five pills.
         assertEquals(
             listOf("Tournaments", "Friendlies", "Teams", "Rankings", "Favorites"),
