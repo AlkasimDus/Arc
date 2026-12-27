@@ -24,9 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,12 +41,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arc.app.R
+import com.arc.app.core.designsystem.ArcHairline
+import com.arc.app.core.designsystem.ArcHairlineWidth
+import com.arc.app.core.designsystem.ArcInk3
+import com.arc.app.core.designsystem.ArcOrange
+import com.arc.app.core.designsystem.ArcWhite
 import com.arc.app.feature.home.domain.model.FeaturedTournament
 import com.arc.app.feature.home.domain.model.HeroItem
 import com.arc.app.feature.home.domain.model.HomeRecentActivity
@@ -65,54 +66,6 @@ import com.arc.app.feature.home.ui.theme.HomeType
 import java.text.NumberFormat
 import java.util.Locale
 
-/** (1) Top bar — official Arc logo badge, brand name, notifications with orange dot. */
-@Composable
-fun HomeTopBar(unreadChat: Int, onNotifications: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = HomeSpacing.Horizontal),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.foundation.Image(
-            painter = painterResource(R.drawable.ic_arc_logo),
-            contentDescription = "Arc logo",
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text("Arc", style = HomeType.Brand)
-        Spacer(Modifier.weight(1f))
-        Box(contentAlignment = Alignment.TopEnd) {
-            Box(
-                modifier = Modifier
-                    .size(HomeSpacing.TouchTarget)
-                    .clickable(onClick = onNotifications)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = if (unreadChat > 0) {
-                            "Notifications, $unreadChat unread"
-                        } else {
-                            "Notifications"
-                        }
-                    }
-                    .testTag("home_notifications"),
-                contentAlignment = Alignment.Center,
-            ) {
-                HomeIcon(R.drawable.ic_home_bell, contentDescription = null, tint = HomeColors.Ink, size = 22.dp)
-            }
-            if (unreadChat > 0) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 11.dp, end = 11.dp)
-                        .size(8.dp)
-                        .background(HomeColors.Orange, CircleShape),
-                )
-            }
-        }
-    }
-}
-
 /** (2) Greeting + companion subtitle. */
 @Composable
 fun HomeGreeting(handle: String, timeOfDay: String = "evening") {
@@ -127,65 +80,20 @@ fun HomeGreeting(handle: String, timeOfDay: String = "evening") {
     }
 }
 
-/** (3) Search pill + separate navy filter button, both >= 48dp. */
+/** (3) Separate 48dp filter button next to the shared [ArcSearchField]. */
 @Composable
-fun HomeSearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSubmit: (String) -> Unit,
-    onFilter: () -> Unit,
-) {
-    Row(
+fun HomeFilterButton(onFilter: () -> Unit) {
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HomeSpacing.Horizontal),
-        horizontalArrangement = Arrangement.spacedBy(HomeSpacing.ItemGap),
-        verticalAlignment = Alignment.CenterVertically,
+            .size(HomeSpacing.TouchTarget)
+            .background(ArcWhite, RoundedCornerShape(14.dp))
+            .border(ArcHairlineWidth, ArcHairline, RoundedCornerShape(14.dp))
+            .clickable(onClick = onFilter)
+            .semantics { contentDescription = "Filter home feed" }
+            .testTag("home_filter"),
+        contentAlignment = Alignment.Center,
     ) {
-        BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmit(query) }),
-            textStyle = HomeType.Body.copy(color = HomeColors.Ink),
-            modifier = Modifier
-                .weight(1f)
-                .height(HomeSpacing.TouchTarget)
-                .background(HomeColors.Track, HomeShape.Pill)
-                .padding(horizontal = 16.dp)
-                .semantics { contentDescription = "Search tournaments, teams, players" }
-                .testTag("home_search"),
-            decorationBox = { inner ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HomeIcon(R.drawable.ic_home_search, contentDescription = null, tint = HomeColors.Muted, size = 18.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                "Search tournaments, teams, players...",
-                                style = HomeType.Body.copy(color = HomeColors.Muted),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        } else {
-                            inner()
-                        }
-                    }
-                }
-            },
-        )
-        Box(
-            modifier = Modifier
-                .size(HomeSpacing.TouchTarget)
-                .background(HomeColors.Navy, RoundedCornerShape(14.dp))
-                .clickable(onClick = onFilter)
-                .semantics { contentDescription = "Filter home feed" }
-                .testTag("home_filter"),
-            contentAlignment = Alignment.Center,
-        ) {
-            HomeIcon(R.drawable.ic_home_sliders, contentDescription = null, tint = HomeColors.White, size = 20.dp)
-        }
+        HomeIcon(R.drawable.ic_home_sliders, contentDescription = null, tint = HomeColors.Ink, size = 20.dp)
     }
 }
 
@@ -705,60 +613,61 @@ private val BottomTabs = listOf(
     BottomTab("Me", "profile", R.drawable.ic_home_person, HomeRoute.Me),
 )
 
-/** (9) Navy bottom bar, top r24 h80, Home active orange + 3x24 underline, Chat red badge. */
+/** (9) DEC-007 — WHITE bottom bar, 1dp hairline top rule, h80, Home active orange + 3x24 underline, Chat red badge. */
 @Composable
 fun HomeBottomBar(
     unreadChat: Int,
     onNavigate: (String) -> Unit = {},
     onRoute: (HomeRoute) -> Unit = { route -> onNavigate(route.shellRoute()) },
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(HomeSpacing.BottomBarHeight)
-            .clip(HomeShape.BarTop)
-            .background(HomeColors.Navy),
-    ) {
-        BottomTabs.forEach { tab ->
-            val selected = tab.routeKey == "home"
-            val tint = if (selected) HomeColors.Orange else HomeColors.BarInactive
-            val badge = if (tab.routeKey == "chat") unreadChat else 0
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clickable { tab.target?.let(onRoute) }
-                    .semantics {
-                        role = Role.Tab
-                        this.selected = selected
-                        contentDescription = if (badge > 0) "${tab.label}, $badge unread" else tab.label
-                    }
-                    .testTag("home_tab_${tab.routeKey}"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Box(contentAlignment = Alignment.TopEnd) {
-                    HomeIcon(tab.iconRes, contentDescription = null, tint = tint, size = 22.dp)
-                    if (badge > 0) {
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .background(HomeColors.Red, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                badge.toString(),
-                                style = HomeType.LiveTag.copy(fontSize = 9.sp),
-                                maxLines = 1,
-                            )
+    Column(modifier = Modifier.fillMaxWidth().background(ArcWhite)) {
+        Box(Modifier.fillMaxWidth().height(ArcHairlineWidth).background(ArcHairline))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(HomeSpacing.BottomBarHeight),
+        ) {
+            BottomTabs.forEach { tab ->
+                val selected = tab.routeKey == "home"
+                val tint = if (selected) ArcOrange else ArcInk3
+                val badge = if (tab.routeKey == "chat") unreadChat else 0
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { tab.target?.let(onRoute) }
+                        .semantics {
+                            role = Role.Tab
+                            this.selected = selected
+                            contentDescription = if (badge > 0) "${tab.label}, $badge unread" else tab.label
+                        }
+                        .testTag("home_tab_${tab.routeKey}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        HomeIcon(tab.iconRes, contentDescription = null, tint = tint, size = 22.dp)
+                        if (badge > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .background(HomeColors.Red, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    badge.toString(),
+                                    style = HomeType.LiveTag.copy(fontSize = 9.sp),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(tab.label, style = HomeType.BottomNav.copy(color = tint), maxLines = 1, softWrap = false)
-                if (selected) {
-                    Spacer(Modifier.height(3.dp))
-                    Box(Modifier.size(width = 24.dp, height = 3.dp).background(HomeColors.Orange))
+                    Spacer(Modifier.height(4.dp))
+                    Text(tab.label, style = HomeType.BottomNav.copy(color = tint), maxLines = 1, softWrap = false)
+                    if (selected) {
+                        Spacer(Modifier.height(3.dp))
+                        Box(Modifier.size(width = 24.dp, height = 3.dp).background(ArcOrange))
+                    }
                 }
             }
         }

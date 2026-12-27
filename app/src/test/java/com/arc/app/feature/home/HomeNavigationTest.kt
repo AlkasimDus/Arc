@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import com.arc.app.feature.home.domain.model.HomeRoute
@@ -162,7 +163,8 @@ class HomeNavigationTest {
         }
 
         // BasicTextField exposes SetText; typing must reach the host callback.
-        compose.onNodeWithTag("home_search").performSemanticsAction(SemanticsActions.SetText) { setText ->
+        compose.onNodeWithContentDescription("Search tournaments, teams, players")
+            .performSemanticsAction(SemanticsActions.SetText) { setText ->
             setText(AnnotatedString("cup"))
         }
         compose.waitForIdle()
