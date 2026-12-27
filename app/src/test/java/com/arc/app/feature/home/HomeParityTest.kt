@@ -38,20 +38,35 @@ import kotlin.math.abs
 
 /**
  * ARC-53 parity suite — HOMEPAGE-SPEC v1 / ARC-50 approved render,
- * re-baselined by ARC-62 to DEC-004v2 (ARC-59) and by ARC-64 to DEC-005
+ * re-baselined by ARC-62 to DEC-004v2 (ARC-59), by ARC-64 to DEC-005
  * (the orange 88x88 "All" tile is RETIRED for v1.2.4+; the chips row starts
- * with the Tournaments pill and the default filter state is NONE).
+ * with the Tournaments pill and the default filter state is NONE), and by
+ * **ARC-85 to DEC-008** (owner red-box directive: the hero card is CROPPED so it
+ * ends ~16dp below the lower of the "Register Now" CTA and the figure's waist —
+ * the dead navy tail is gone, the art is anchored to the card's bottom edge — and the
+ * vertical rhythm tightens to item 12dp / section 16dp). Structure, exact copy, vertical
+ * order and every horizontal metric stay ZERO TOLERANCE; only the vertical budget moves.
+ *
+ * DEC-008 vertical pins (this window is `412 x 915` with Robolectric 0dp safeDrawing
+ * insets, so `availableHeight = 915dp`, `s = 1.0`): hero card `265dp` — the copy bound
+ * `229 (frozen script->CTA block) + 20 top + 16 bottom`, a 55dp crop of the retired 320dp
+ * band — with the CTA ending exactly `16dp` above the card's bottom edge; hero -> dots row
+ * `32dp` (was 36dp); section gaps `16dp` (was 24dp); and the Featured card bottom lands at
+ * ~`806dp`, INSIDE the `835dp` fold viewport instead of 70dp past it, so the primary fold is
+ * zero-swipe at this size.
  *
  * Renders the stateless [HomeScreen] with the ARC-49 seed at 412dp and asserts
  * the approved structure, copy and top→bottom order section by section. Text,
  * structure and order are zero-tolerance and unchanged; horizontal metrics
  * stay fixed (§3.2). Vertical geometry is no longer asserted against the
- * ARC-53 fixed heights (hero 300, featured 152, gaps 24/12, quick tile 72):
+ * ARC-53 fixed heights (hero 300, featured 152, gaps 24/12, quick tile 72)
+ * and the DEC-004v2 320dp hero band / 24dp section gap:
  * those are superseded by the DEC-004v2 formulas (§2/§3.1) evaluated by
  * [Dec004v2] from the *measured* available height at ±2dp. In Robolectric
  * the safeDrawing insets are 0dp, so at this 412x915 window the measured
- * available height is 915dp (s = 1.0, hero = 320dp cap); DEC §6 tabulates
- * the on-device world (839dp available, s ≈ 0.999, hero ≈ 293.6dp) and
+ * available height is 915dp (s = 1.0, hero = the DEC-008 265dp copy bound); DEC §6
+ * as amended by DEC-008 tabulates the on-device world (839dp available,
+ * s ≈ 0.999, hero target 238.7dp / realized 265dp) and
  * [HomeResponsiveContractTest] pins that table. Featured/rail heights are
  * wrap-grown (`heightIn` + intrinsic content, §3.1), so they are asserted
  * as floors (>= scaled target - 2dp) plus no-clip, never as exact heights.
@@ -247,6 +262,130 @@ class HomeParityTest {
         val second = compose.onNodeWithContentDescription("Hero slide 2: Summer Cup 2026", useUnmergedTree = true)
         second.assertExists()
         second.assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+    }
+
+    /**
+     * DEC-008 (ARC-85) — the owner red-box crop. Pre-DEC-008 the card filled its whole
+     * `320dp` band while its frozen copy block (script / title / dash / tagline / prize /
+     * CTA = `229dp`, proven by CI: capping the card at 229dp starved the CTA to exactly 14dp)
+     * was `91dp` shorter, so a wide empty navy band was painted under the player's waist.
+     * The card must now END ~16dp below the lower of the CTA bottom and the figure's
+     * waist, with the art anchored to the bottom edge.
+     */
+    @Test
+    fun `DEC-008 crops the hero card to 16dp below its copy block`() {
+        renderPopulated()
+        val scaled = scaledForMeasuredViewport()
+
+        val hero = rect("home_hero_carousel")
+        val cta = rect("home_hero_cta")
+
+        // Height pin: the cropped, copy-bound card — not the retired 320dp band.
+        assertNear(scaled.heroRealizedDp, hero.height, "hero card height (DEC-008)")
+        assertTrue(
+            "hero overshoots the DEC-008 ${Dec004v2.HERO_MAX_DP}dp cap: ${hero.height}dp",
+            hero.height <= Dec004v2.HERO_MAX_DP + TOLERANCE_DP,
+        )
+        assertTrue(
+            "hero tail not cropped: ${hero.height}dp exceeds the DEC-008 copy bound " +
+                "(320 - ${Dec004v2.HERO_CROP_DP} = ${Dec004v2.HERO_COPY_BOUND_DP}dp)",
+            hero.height <= Dec004v2.HERO_COPY_BOUND_DP + TOLERANCE_DP,
+        )
+        // The crop must actually bite: the card may no longer sit in the old 300..320 band.
+        assertTrue("hero band not cropped: ${hero.height}dp", hero.height <= 300f)
+
+        // Red box: the dead tail is gone — the card bottom sits 16 * s dp below the CTA, and the
+        // CTA itself keeps its frozen 48dp (a cap below the copy bound would starve it).
+        assertNear(Dec004v2.TOUCH_TARGET_MIN_DP, rect("home_hero_cta").height, "hero CTA keeps its 48dp target under the crop")
+        val tail = hero.bottom - cta.bottom
+        assertNear(scaled.heroTailDp, tail, "hero card ends 16dp below the CTA (DEC-008 red box)")
+        assertTrue("hero must never end above its own CTA (D2): tail=$tail", tail >= 0f)
+
+        // Everything the owner listed stays INSIDE the cropped card.
+        val inside = { label: String ->
+            textBoxes(label).filter { it.top >= hero.top && it.bottom <= hero.bottom }
+        }
+        listOf("Arc", "Summer Cup 2026", "Play . Compete . Enjoy", "Prize Pool: \$5,000", "Register Now →")
+            .forEach { label ->
+                assertTrue("hero \"$label\" no longer fits the cropped card", inside(label).isNotEmpty())
+            }
+        assertTrue(
+            "pager dots must stay directly under the cropped card",
+            cdBoxes("Hero slide 1: Summer Cup 2026").first().top >= hero.bottom,
+        )
+    }
+
+    @Test
+    fun `DEC-008 tightens the vertical rhythm with no dead space above the pinned bar`() {
+        renderPopulated()
+        val scaled = scaledForMeasuredViewport()
+        val gap = scaled.sectionGapDp
+        val itemGap = scaled.itemGapVerticalDp
+
+        // Section gaps: 16 * s (was 24 * s). Every assert is measured between two adjacent
+        // rendered nodes, so it stays honest whatever the text line boxes resolve to.
+        assertNear(gap, rect("home_hero_carousel").top - rect("home_search").bottom, "padding above the hero (DEC-008)")
+        assertNear(
+            gap,
+            rect("home_categories").top - (rect("home_hero_carousel").bottom + Dec004v2.HERO_DOTS_ROW_DP),
+            "dots -> chips (DEC-008)",
+        )
+
+        // Hero -> dots is the dots row's own padding, not a section gap: tightened 4 -> 2dp.
+        val dots = cdBoxes("Hero slide 1: Summer Cup 2026").first()
+        assertNear(2f, dots.top - rect("home_hero_carousel").bottom, "hero -> dots gap (DEC-008)")
+        assertNear(Dec004v2.HERO_DOTS_DP, dots.height, "pager dot keeps its 48x28 box")
+
+        // Chips -> Featured header is one section gap; header -> card stays one item gap.
+        val seeAllFeatured = cdBoxes("See All").first()
+        assertNear(gap, seeAllFeatured.top - rect("home_categories").bottom, "chips -> Featured (DEC-008)")
+        assertNear(itemGap, rect("home_featured_card").top - seeAllFeatured.bottom, "Featured header -> card")
+
+        // Fold: after the crop the primary fold lands ABOVE the pinned bar, so the hero + dots +
+        // chips + Featured header + Featured card are all visible with no big gap.
+        val foldViewportBottom = rect("home_tab_home").top
+        // Cross-check against the DEC-008 per-size pin (HomeResponsiveMatrixTest asserts the
+        // same budget at this exact size; a drift in either direction fails here too).
+        Dec004v2.pinnedFor(412f, 915f)?.let { pin ->
+            assertNear(
+                pin.overflowDp,
+                rect("home_featured_card").bottom - foldViewportBottom,
+                "DEC-008 primary fold budget at 412x915",
+            )
+        }
+        assertTrue(
+            "DEC-008 fold must fit above the pinned bar: featured bottom=" +
+                rect("home_featured_card").bottom + " bar top=" + foldViewportBottom,
+            rect("home_featured_card").bottom <= foldViewportBottom + TOLERANCE_DP,
+        )
+        // DEC-008 must not starve any primary control. Named here (the shared accessibility suite
+        // reports only the measured number), because a hero band capped below its copy block
+        // silently squeezes the Column's last child: CI saw a 48dp CTA rendered at 44dp.
+        mapOf(
+            "home_hero_cta" to "hero CTA",
+            "home_search" to "search field",
+            "home_featured_card" to "featured card",
+            "home_action_friendlies" to "quick action friendlies",
+            "home_action_tournaments" to "quick action tournaments",
+            "home_action_chat" to "quick action chat",
+            "home_action_me" to "quick action me",
+        ).forEach { (tag, label) ->
+            assertTrue(
+                "$label keeps its 48dp floor after the DEC-008 rhythm change: ${rect(tag).height}dp",
+                rect(tag).height >= Dec004v2.TOUCH_TARGET_MIN_DP - 0.5f,
+            )
+        }
+
+        // No dead space between sections either: the Featured card -> Live Now header row is
+        // exactly one (now 16 * s) gap, so the rest of the feed flows straight towards the
+        // pinned bar instead of trailing blank. (Measured on the Live header's 48dp "See All"
+        // box: the title text is vertically centred inside that row.)
+        val liveSeeAll = cdBoxes("See All")[1]
+        assertNear(
+            gap,
+            liveSeeAll.top - rect("home_featured_card").bottom,
+            "Featured card -> Live Now row (DEC-008 rhythm)",
+        )
     }
 
     // ── (5) category chips ──────────────────────────────────────────────────

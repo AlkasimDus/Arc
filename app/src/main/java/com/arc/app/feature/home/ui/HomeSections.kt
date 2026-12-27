@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -97,7 +96,16 @@ fun HomeFilterButton(onFilter: () -> Unit) {
     }
 }
 
-/** (4) Hero carousel — navy card, stadium #10 placeholder with L92%->R35% gradient. */
+/**
+ * (4) Hero carousel — navy card, stadium #10 placeholder with L92%->R35% gradient.
+ *
+ * DEC-008 (ARC-85) hero crop: the card hugs its own copy block inside the cropped
+ * `[heroHeight, heroHeightMax]` band (`265dp`, was the `320dp` cap) instead of inflating past it,
+ * and the art is anchored to the BOTTOM (`Alignment.BottomCenter`) so the cropped figure emerges
+ * from the bottom edge with no empty navy band inside the card. The frozen copy block keeps its
+ * `48dp` CTA and ends `16dp * s` above the card's bottom edge — the owner's "end ~16dp below the
+ * CTA / waist" red box.
+ */
 @Composable
 fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
     val metrics = LocalHomeMetrics.current
@@ -109,16 +117,20 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HomeSpacing.Horizontal)
-                .heightIn(min = metrics.heroHeight, max = 320.dp)
+                .heightIn(min = metrics.heroHeight, max = metrics.heroHeightMax)
                 .clip(HomeShape.Hero)
                 .background(HomeColors.Navy)
                 .testTag("home_hero_carousel"),
         ) {
+            // DEC-008: matchParentSize (not fillMaxSize) so the ART never decides the card
+            // height — the copy block does — and BottomCenter anchors the cropped figure to
+            // the bottom edge of the card.
             androidx.compose.foundation.Image(
                 painter = painterResource(R.drawable.ic_home_hero_stadium),
                 contentDescription = null,
+                alignment = Alignment.BottomCenter,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.matchParentSize(),
             )
             Text(
                 text = "#10",
@@ -126,7 +138,7 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 88.dp, end = 28.dp),
             )
             Box(
-                modifier = Modifier.fillMaxSize().background(
+                modifier = Modifier.matchParentSize().background(
                     Brush.horizontalGradient(
                         0f to HomeColors.Navy.copy(alpha = 0.92f),
                         1f to HomeColors.Navy.copy(alpha = 0.35f),
@@ -135,9 +147,13 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
             )
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
                     .width(250.dp)
-                    .padding(horizontal = 20.dp, vertical = metrics.vs(20.dp)),
+                    .padding(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = metrics.heroPadTop(),
+                        bottom = metrics.heroPadBottom(),
+                    ),
             ) {
                 Text(hero.script, style = HomeType.HeroScript)
                 Text(hero.title, style = HomeType.HeroTitle, maxLines = 2)
@@ -173,7 +189,7 @@ fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
             (0 until pageCount).forEach { index ->
