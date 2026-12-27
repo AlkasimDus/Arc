@@ -1,6 +1,13 @@
 package com.arc.app.feature.tournaments
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.arc.app.feature.tournaments.ui.UC
+import com.arc.app.feature.tournaments.ui.UT
+import com.arc.app.feature.tournaments.ui.uZoneColor
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -80,7 +87,7 @@ class TournamentParityTest {
         assertEquals("RiftRovers", byRank[3]!!.club.name)
         compose.setContent { UTableView(rows) }
         compose.onNodeWithText("YOUR NEXT MATCH").assertExists()
-        listOf("#", "Player", "P", "W", "D", "L", "GD", "Pts").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("#", "PLAYER", "P", "W", "D", "L", "GD", "PTS").forEach { compose.onNodeWithText(it).assertExists() }
         listOf("KaiserFC", "NeoKeeper", "RiftRovers").forEach { compose.onNodeWithText(it).assertExists() }
     }
 
@@ -99,12 +106,12 @@ class TournamentParityTest {
     @Test
     fun bracketHasConnectorLinesAndNamedTeams() {
         val rounds = ArcChampionsCupSeed.bracket()
-        assertEquals(listOf("R16", "QF", "SF", "Final").size, rounds.size)
+        assertEquals(listOf("R16", "QF", "SF", "FINAL").size, rounds.size)
         assertTrue(rounds.flatMap { it.matches }.all { it.playerA != null && it.playerB != null })
         compose.setContent { UBracketView(rounds, ArcChampionsCupSeed.bracketScores(), setOf("r16-4")) {} }
         compose.onNodeWithTag("bracket_connectors").assertExists()
         assertTrue(compose.onAllNodesWithText("Winner: 9v24").fetchSemanticsNodes().isEmpty())
-        listOf("R16", "QF", "SF", "Final").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("R16", "QF", "SF", "FINAL").forEach { compose.onNodeWithText(it).assertExists() }
         assertTrue(compose.onAllNodesWithText("KaiserFC").fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodesWithText("NeoKeeper").fetchSemanticsNodes().isNotEmpty())
     }
@@ -116,10 +123,31 @@ class TournamentParityTest {
     }
 
     @Test
+    fun minimalistTokensAreLocked() {
+        assertEquals(Color(0xFFF3F5F9), UC.Canvas)
+        assertEquals(Color.White, UC.Card)
+        assertEquals(Color(0xFFE9EDF5), UC.Hairline)
+        assertEquals(Color(0xFF7A8BA8), UT.Overline.color)
+        assertEquals(11.sp, UT.Overline.fontSize)
+        assertEquals(0.08.em, UT.Overline.letterSpacing)
+        assertEquals(14.sp, UT.Num.fontSize)
+        assertEquals(Color(0xFF475569), UT.Num.color)
+        assertEquals(15.sp, UT.NumBold.fontSize)
+        assertEquals(Color(0xFF091326), UT.NumBold.color)
+        assertEquals(FontWeight.Bold, UT.NumBold.fontWeight)
+        assertEquals(32.sp, UT.HeroScore.fontSize)
+        assertEquals(FontWeight.Bold, UT.HeroScore.fontWeight)
+        assertEquals(UC.Orange, uZoneColor(1))
+        assertEquals(UC.Navy, uZoneColor(9))
+        assertEquals(null, uZoneColor(25))
+    }
+
+    @Test
     fun matchDetailRendersEventsAndStats() {
         val detail = ArcChampionsCupSeed.matchDetail(ArcChampionsCupSeed.fixtures().first().id)!!
         compose.setContent { UMatchDetailView(detail, {}) }
-        compose.onNodeWithText("Events").assertExists()
+        compose.onNodeWithText("EVENTS").assertExists()
+        compose.onNodeWithText("MATCH STATS").assertExists()
         assertTrue(ArcChampionsCupSeed.stats(detail.id).size >= 4)
         assertTrue(ArcChampionsCupSeed.events(detail.id).isNotEmpty())
     }

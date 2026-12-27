@@ -23,7 +23,7 @@ enum class ListTab { FEATURED, UPCOMING, ONGOING, COMPLETED }
 data class S1State(val query: String = "", val tab: ListTab = ListTab.FEATURED,
     val registered: Int = 48, val max: Int = 64, val joined: Boolean = false)
 
-/** Part 1 — UEFA-style Tournaments list: header, search, 4 underline tabs, one horizontal card. */
+/** Part 1 — minimalist Tournaments list: header, search, 4 underline tabs, one horizontal card. */
 @Composable
 fun S1Screen(s: S1State, onQuery: (String) -> Unit, onTab: (ListTab) -> Unit, onRegister: () -> Unit) {
     val t = ArcChampionsCupSeed.tournament()
@@ -43,12 +43,12 @@ fun S1Screen(s: S1State, onQuery: (String) -> Unit, onTab: (ListTab) -> Unit, on
 
 @Composable
 private fun UChampionsCard(title: String, details: String, registered: Int, max: Int, joined: Boolean, onRegister: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(136.dp).clip(RoundedCornerShape(20.dp)).background(UC.Canvas)
-        .border(1.dp, UC.Line, RoundedCornerShape(20.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(136.dp).clip(RoundedCornerShape(US.CardRadius)).background(UC.Card)
+        .border(1.dp, UC.Hairline, RoundedCornerShape(US.CardRadius)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         UArcLogo(80.dp)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            UPill("UPCOMING", UC.Orange, Color.White, "Upcoming tournament")
+            UTournamentStatus("UPCOMING")
             Text(title, style = UT.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(details, style = UT.BodySm.copy(fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             UProgressBar(registered.toFloat() / max)
@@ -56,7 +56,7 @@ private fun UChampionsCard(title: String, details: String, registered: Int, max:
         }
         Spacer(Modifier.width(8.dp))
         Box(Modifier.size(width = 80.dp, height = US.Touch).clip(RoundedCornerShape(12.dp))
-            .background(if (joined) UC.Green else UC.Orange)
+            .background(UC.Orange)
             .clickable(onClick = onRegister)
             .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = if (joined) "Registered" else "Register" },
             Alignment.Center) {
@@ -74,7 +74,7 @@ fun UBottomBar(activeRoute: String = "tournaments", unreadChat: Int = 3, onNavig
         Triple("Chat", "chat", R.drawable.ic_home_chat),
         Triple("Me", "profile", R.drawable.ic_home_person),
     )
-    Row(Modifier.fillMaxWidth().height(US.Nav).background(UC.Canvas)) {
+    Row(Modifier.fillMaxWidth().height(US.Nav).background(UC.Card).hairline()) {
         items.forEach { (label, route, icon) ->
             val on = route == activeRoute
             Box(Modifier.weight(1f).fillMaxHeight().clickable { onNavigate(route) }
@@ -97,10 +97,10 @@ fun UBottomBar(activeRoute: String = "tournaments", unreadChat: Int = 3, onNavig
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(label, style = UT.Cap.copy(color = if (on) UC.Orange else UC.Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                    Text(label, style = UT.Cap.copy(color = if (on) UC.Orange else UC.Muted, fontWeight = FontWeight.Medium),
                         maxLines = 1, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(6.dp))
-                    Box(Modifier.size(24.dp, 3.dp).background(if (on) UC.Orange else Color.Transparent))
+                    Box(Modifier.size(24.dp, 3.dp).clip(CircleShape).background(if (on) UC.Orange else Color.Transparent))
                     Spacer(Modifier.height(7.dp))
                 }
             }

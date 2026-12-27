@@ -20,34 +20,46 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.arc.app.feature.tournaments.data.ArcChampionsCupSeed
 import com.arc.app.feature.tournaments.domain.*
-import kotlin.math.roundToInt
 
 private val TableCols = listOf("P", "W", "D", "L", "GD", "Pts")
-private val RoundLabels = listOf("R16", "QF", "SF", "Final")
+private val RoundLabels = listOf("R16", "QF", "SF", "FINAL")
 
+private val ZoneColW = 3.dp
+private val ZoneGap = 6.dp
+private val RankColW = 22.dp
+
+/** Slim white next-match card: orange 6dp dot, muted label, ink fixture, orange countdown. */
 @Composable
 fun UNextMatchBanner() {
-    Row(Modifier.fillMaxWidth().heightIn(64.dp).background(UC.Navy), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(48.dp).background(UC.Orange))
+    Row(Modifier.fillMaxWidth().padding(horizontal = US.Pad, vertical = 8.dp).heightIn(56.dp)
+        .clip(RoundedCornerShape(US.CardRadius)).background(UC.Card)
+        .border(1.dp, UC.Hairline, RoundedCornerShape(US.CardRadius)).padding(horizontal = US.Pad),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(UC.Orange))
         Spacer(Modifier.width(US.GapItem))
         Column(Modifier.weight(1f)) {
-            Text("YOUR NEXT MATCH", style = UT.Cap.copy(color = Color.White), maxLines = 1)
-            Text("vs ShadowFox · MD2", style = UT.on(Color.White, UT.BodySm), maxLines = 1)
+            Text("YOUR NEXT MATCH", style = UT.Overline, maxLines = 1)
+            Text("vs ShadowFox · MD2", style = UT.Body.copy(fontSize = 14.sp), maxLines = 1)
         }
-        Text("1d 23h", style = UT.on(UC.Orange, UT.ScoreSm), maxLines = 1)
-        Spacer(Modifier.width(US.Pad))
+        Text("1d 23h", style = UT.Num.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = UC.Orange), maxLines = 1)
     }
 }
 
-/** TABLE: navy header, alternating rows, zone strips, 24dp avatar + name, tabular numbers. */
+/**
+ * TABLE (minimalist): header on canvas, uppercase 11sp muted labels, every row
+ * white with a 1dp hairline divider (no zebra), 3dp rounded zone bar, 28dp flat
+ * crest, 14sp secondary numerics and 15sp bold ink Pts only.
+ */
 @Composable
 fun UTableView(rows: List<StandingsRow>, youSeed: Int = ArcChampionsCupSeed.YOU_SEED) {
     Column(Modifier.fillMaxSize()) {
         UNextMatchBanner()
-        Row(Modifier.fillMaxWidth().height(40.dp).background(UC.Navy).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("#", style = UT.on(Color.White, UT.NumBold), modifier = Modifier.width(24.dp))
-            Text("Player", style = UT.on(Color.White, UT.NumBold), modifier = Modifier.weight(1f))
-            TableCols.forEach { Text(it, style = UT.on(Color.White, UT.NumBold), textAlign = TextAlign.End,
+        Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = US.Pad), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(ZoneColW + ZoneGap))
+            Text("#", style = UT.Overline, modifier = Modifier.width(RankColW))
+            Spacer(Modifier.width(4.dp + 28.dp + 8.dp))
+            Text("PLAYER", style = UT.Overline, modifier = Modifier.weight(1f), maxLines = 1)
+            TableCols.forEach { Text(it.uppercase(), style = UT.Overline, textAlign = TextAlign.End,
                 maxLines = 1, softWrap = false, modifier = Modifier.width(uNumCell(it))) }
         }
         LazyColumn(Modifier.weight(1f)) {
@@ -58,26 +70,28 @@ fun UTableView(rows: List<StandingsRow>, youSeed: Int = ArcChampionsCupSeed.YOU_
 
 @Composable
 private fun UStandingRow(r: StandingsRow, you: Boolean) = Row(
-    Modifier.fillMaxWidth().height(48.dp).background(if (r.seed % 2 == 0) UC.Track else UC.Canvas)
-        .semantics(mergeDescendants = true) { contentDescription = "Rank ${r.seed}, ${r.club.name}, ${r.points} points" },
+    Modifier.fillMaxWidth().height(56.dp).background(UC.Card).hairlineBottom()
+        .semantics(mergeDescendants = true) { contentDescription = "Rank ${r.seed}, ${r.club.name}, ${r.points} points" }
+        .padding(horizontal = US.Pad),
     verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.width(4.dp).fillMaxHeight().background(uZoneColor(r.seed)))
-    Spacer(Modifier.width(4.dp))
-    Text("${r.seed}", style = UT.Num, modifier = Modifier.width(22.dp))
-    Box(Modifier.size(24.dp).clip(CircleShape).background(if (you) UC.OrangeTint else UC.Navy), Alignment.Center) {
-        Text(r.club.initials ?: r.club.name.take(2), style = UT.Cap.copy(fontSize = 9.sp, color = if (you) UC.Orange else Color.White), maxLines = 1)
+    val zone = uZoneColor(r.seed)
+    Box(Modifier.width(ZoneColW), Alignment.CenterStart) {
+        if (zone != null) Box(Modifier.width(ZoneColW).height(28.dp).clip(CircleShape).background(zone))
     }
+    Spacer(Modifier.width(ZoneGap))
+    Text("${r.seed}", style = UT.Num, maxLines = 1, modifier = Modifier.width(RankColW))
+    Spacer(Modifier.width(4.dp))
+    UCrest(r.club.initials ?: r.club.name, 28.dp)
     Spacer(Modifier.width(8.dp))
-    Text(r.club.name + if (you) " (You)" else "", style = UT.Body.copy(fontWeight = if (you) FontWeight.Bold else FontWeight.Normal),
+    Text(r.club.name + if (you) " (You)" else "", style = UT.Body.copy(fontSize = 14.sp),
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     listOf(r.played, r.won, r.drawn, r.lost, r.gd, r.points).forEachIndexed { i, v ->
         Text(if (i == 4 && v > 0) "+$v" else "$v", style = if (i == 5) UT.NumBold else UT.Num,
             textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(uNumCell(TableCols[i])))
     }
-    Spacer(Modifier.width(8.dp))
 }
 
-/** FIXTURES: MD1–MD9 chips, crest–name LEFT / score CENTER / name–crest RIGHT, status below score. */
+/** FIXTURES: MD1–MD9 chips, white rows with 1dp hairlines, crest+name / big score / name+crest. */
 @Composable
 fun UFixturesView(fixtures: List<Fixture>, selectedMd: Int, onMd: (Int) -> Unit, onFixture: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
@@ -85,49 +99,51 @@ fun UFixturesView(fixtures: List<Fixture>, selectedMd: Int, onMd: (Int) -> Unit,
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             (1..9).forEach { md ->
                 val on = md == selectedMd
-                Box(Modifier.size(width = 56.dp, height = 40.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (on) UC.Orange else UC.Track)
+                val shape = RoundedCornerShape(12.dp)
+                Box(Modifier.size(width = 56.dp, height = US.Touch).clip(shape)
+                    .background(if (on) UC.Orange else UC.Card)
+                    .border(1.dp, if (on) UC.Orange else UC.Hairline, shape)
                     .clickable { onMd(md) }
                     .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = on; contentDescription = "MD$md" }, Alignment.Center) {
-                    Text("MD$md", style = UT.Cap.copy(color = if (on) Color.White else UC.Secondary, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text("MD$md", style = UT.Cap.copy(color = if (on) Color.White else UC.Muted), maxLines = 1)
                 }
             }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = US.Pad, vertical = US.GapItem),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f)) {
             items(fixtures.filter { it.matchday == selectedMd }, key = { it.id }) { f -> UFixtureRow(f, onFixture) }
         }
     }
 }
 
 @Composable
-private fun UFixtureRow(f: Fixture, onClick: (String) -> Unit) = Row(
-    Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp)).background(UC.Canvas)
-        .border(1.dp, UC.Line, RoundedCornerShape(16.dp)).clickable { onClick(f.id) }
+private fun UFixtureRow(f: Fixture, onClick: (String) -> Unit) = Column(
+    Modifier.fillMaxWidth().background(UC.Card).hairlineBottom()
+        .clickable { onClick(f.id) }
         .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "${f.homeTeam?.name} vs ${f.awayTeam?.name}" }
-        .padding(horizontal = US.GapItem), verticalAlignment = Alignment.CenterVertically) {
-    Text(f.homeTeam?.name ?: "—", style = UT.BodySm.copy(fontWeight = FontWeight.SemiBold, color = UC.Navy),
-        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-    Spacer(Modifier.width(8.dp))
-    UCrest(f.homeTeam?.name, 24.dp)
-    Column(Modifier.width(74.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(f.score ?: "–", style = UT.Score, maxLines = 1)
-        val (badge, fill) = when (f.status) {
-            FixtureStatus.LIVE -> "LIVE" to UC.Red
-            FixtureStatus.FINISHED -> "FT" to UC.Muted
-            FixtureStatus.POSTPONED -> "Postponed" to UC.Amber
-            else -> "20:00" to UC.Secondary
+        .padding(horizontal = US.Pad)) {
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(f.homeTeam?.name ?: "—", style = UT.Body.copy(fontSize = 13.sp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        UCrest(f.homeTeam?.name, 28.dp)
+        Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(f.score ?: "–", style = UT.Score, maxLines = 1)
+            when (f.status) {
+                FixtureStatus.LIVE -> UStatusText("LIVE", dot = UC.Red, ink = UC.Red, size = 10.sp)
+                FixtureStatus.FINISHED -> UStatusText("FT", ink = UC.Muted, size = 10.sp)
+                FixtureStatus.POSTPONED -> UStatusText("Postponed", dot = UC.Amber, ink = UC.Amber, size = 10.sp)
+                else -> UStatusText("20:00", ink = UC.Muted, size = 10.sp)
+            }
         }
-        Text(badge, style = UT.Cap.copy(fontSize = 10.sp, color = fill, fontWeight = FontWeight.Bold), maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        UCrest(f.awayTeam?.name, 28.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(f.awayTeam?.name ?: "—", style = UT.Body.copy(fontSize = 13.sp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
-    Spacer(Modifier.width(8.dp))
-    UCrest(f.awayTeam?.name, 24.dp)
-    Spacer(Modifier.width(8.dp))
-    Text(f.awayTeam?.name ?: "—", style = UT.BodySm.copy(fontWeight = FontWeight.SemiBold, color = UC.Navy),
-        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
 }
 
-/** BRACKET: horizontal pannable ladder with 2dp orthogonal connector lines between rounds. */
+/** BRACKET: uppercase muted headers, white 12dp hairline cards, 1.5dp connectors, violet user path. */
 private val CardW = 152.dp; private val WireW = 28.dp; private val HeadH = 44.dp
 private val CardH = 72.dp; private val CardGap = 12.dp
 
@@ -140,7 +156,7 @@ fun UBracketView(rounds: List<BracketRound>, scores: Map<String, String>, yourId
     Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
         Box(Modifier.size(width, height)) {
             Canvas(Modifier.matchParentSize().testTag("bracket_connectors")) {
-                val stroke = 2.dp.toPx()
+                val stroke = 1.5.dp.toPx()
                 rounds.forEachIndexed { r, round ->
                     if (r == rounds.lastIndex) return@forEachIndexed
                     val next = rounds[r + 1]
@@ -155,11 +171,7 @@ fun UBracketView(rounds: List<BracketRound>, scores: Map<String, String>, yourId
                         val yb = (b0 + target * (CardH + CardGap) + CardH / 2).toPx()
                         val feed = next.matches.getOrNull(target)
                         val yours = m.isYourMatch || m.id in yourIds || feed?.isYourMatch == true || feed?.id in yourIds
-                        val color = when {
-                            yours -> UC.Violet
-                            m.winnerId != null -> UC.Orange
-                            else -> UC.Line
-                        }
+                        val color = if (yours) UC.Violet else UC.Line
                         drawLine(color, Offset(x0, ya), Offset(mid, ya), stroke)
                         drawLine(color, Offset(mid, ya), Offset(mid, yb), stroke)
                         drawLine(color, Offset(mid, yb), Offset(x1, yb), stroke)
@@ -169,10 +181,8 @@ fun UBracketView(rounds: List<BracketRound>, scores: Map<String, String>, yourId
             rounds.forEachIndexed { r, round ->
                 val x = r * (CardW + WireW)
                 val y = startY(round.matches.size)
-                Column(Modifier.offset(x = x, y = 0.dp).width(CardW)) {
-                    Box(Modifier.fillMaxWidth().height(HeadH).background(UC.Navy), Alignment.Center) {
-                        Text(RoundLabels.getOrElse(r) { "R${r + 1}" }, style = UT.on(Color.White, UT.Section), maxLines = 1)
-                    }
+                Box(Modifier.offset(x = x, y = 0.dp).width(CardW).height(HeadH), Alignment.CenterStart) {
+                    Text(RoundLabels.getOrElse(r) { "R${r + 1}" }.uppercase(), style = UT.Overline, maxLines = 1)
                 }
                 round.matches.forEachIndexed { i, m ->
                     val yours = m.isYourMatch || m.id in yourIds
@@ -185,102 +195,114 @@ fun UBracketView(rounds: List<BracketRound>, scores: Map<String, String>, yourId
 
 @Composable
 private fun UBracketCard(m: BracketMatch, score: String?, yours: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.size(CardW, CardH).clip(RoundedCornerShape(16.dp)).background(UC.Canvas)
-        .border(if (yours) 2.dp else 1.dp, if (yours) UC.Violet else UC.Line, RoundedCornerShape(16.dp))
+    modifier.size(CardW, CardH).clip(RoundedCornerShape(12.dp)).background(UC.Card)
+        .border(1.dp, if (yours) UC.Violet else UC.Hairline, RoundedCornerShape(12.dp))
         .clickable(onClick = onClick)
         .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Match ${m.id}" }
-        .padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.Center) {
-    if (yours) Text("YOU", style = UT.Cap.copy(fontSize = 9.sp, color = UC.Violet, fontWeight = FontWeight.Bold), maxLines = 1)
-    UBracketTeam(m.seedA, m.playerA?.name, score?.substringBefore('-'), m.winnerId == m.playerA?.id)
-    Spacer(Modifier.height(2.dp))
-    UBracketTeam(m.seedB, m.playerB?.name, score?.substringAfter('-'), m.winnerId == m.playerB?.id)
+        .padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
+    if (yours) Text("YOU", style = UT.Cap.copy(fontSize = 10.sp, color = UC.Violet), maxLines = 1)
+    UBracketTeam(m.seedA, m.playerA?.name, score?.substringBefore('-'))
+    Spacer(Modifier.height(4.dp))
+    UBracketTeam(m.seedB, m.playerB?.name, score?.substringAfter('-'))
 }
 
 @Composable
-private fun UBracketTeam(seed: Int?, name: String?, score: String?, win: Boolean) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(18.dp).clip(CircleShape).background(if (win) UC.Orange else UC.Track), Alignment.Center) {
-        Text("${seed ?: '-'}", style = UT.Cap.copy(fontSize = 9.sp, color = if (win) Color.White else UC.Secondary), maxLines = 1)
+private fun UBracketTeam(seed: Int?, name: String?, score: String?) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(18.dp).clip(CircleShape).background(UC.Track), Alignment.Center) {
+        Text("${seed ?: '-'}", style = UT.Cap.copy(fontSize = 9.sp, color = UC.Secondary), maxLines = 1)
     }
-    Spacer(Modifier.width(4.dp))
-    Text(name ?: "TBD", style = UT.Cap.copy(fontWeight = if (win) FontWeight.Bold else FontWeight.Normal, color = UC.Navy),
+    Spacer(Modifier.width(6.dp))
+    Text(name ?: "TBD", style = UT.Body.copy(fontSize = 12.sp, color = UC.Navy),
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-    if (score != null) Text(score, style = UT.ScoreSm.copy(fontSize = 13.sp, color = if (win) UC.Orange else UC.Secondary), maxLines = 1)
+    if (score != null) Text(score, style = UT.Num.copy(fontSize = 13.sp, color = UC.Navy), maxLines = 1)
 }
 
-/** MATCH DETAIL: navy 80dp header, events timeline, dual horizontal stat bars. */
+/** MATCH DETAIL: white header with 40dp crests + 32sp Sora hero score + text status pill; white lists. */
 @Composable
 fun UMatchDetailView(detail: MatchDetail, onBack: () -> Unit) {
     val events = ArcChampionsCupSeed.events(detail.id)
     val stats = ArcChampionsCupSeed.stats(detail.id)
-    val (statusLabel, statusColor) = when (detail.status) {
-        FixtureStatus.LIVE -> "LIVE" to UC.Red
-        FixtureStatus.POSTPONED -> "Postponed" to UC.Amber
-        FixtureStatus.FINISHED -> "FT" to UC.Green
-        else -> "Upcoming" to UC.Secondary
+    val (statusLabel, statusDot, statusInk) = when (detail.status) {
+        FixtureStatus.LIVE -> Triple("LIVE", UC.Red, UC.Red)
+        FixtureStatus.POSTPONED -> Triple("Postponed", UC.Amber, UC.Amber)
+        FixtureStatus.FINISHED -> Triple("FT", null, UC.Muted)
+        else -> Triple("Upcoming", null, UC.Muted)
     }
     URoot {
-        Row(Modifier.fillMaxWidth().height(80.dp).background(UC.Navy).padding(horizontal = US.Pad), verticalAlignment = Alignment.CenterVertically) {
-            UIconButtonDark("Back", onBack)
+        Row(Modifier.fillMaxWidth().height(80.dp).background(UC.Canvas).hairline().padding(horizontal = US.Pad),
+            verticalAlignment = Alignment.CenterVertically) {
+            UIconButton("Back", onBack)
             Spacer(Modifier.width(4.dp))
-            UCrest(detail.homeTeam?.name, 48.dp)
+            UCrest(detail.homeTeam?.name, 40.dp)
             Spacer(Modifier.width(8.dp))
-            Text(detail.homeTeam?.name ?: "—", style = UT.on(Color.White, UT.BodySm.copy(fontWeight = FontWeight.SemiBold)),
+            Text(detail.homeTeam?.name ?: "—", style = UT.Body.copy(fontSize = 13.sp),
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${detail.homeScore ?: '-'} : ${detail.awayScore ?: '-'}", style = UT.on(Color.White, UT.Score), maxLines = 1)
-                UPill(statusLabel, statusColor, Color.White, statusLabel)
+                Text("${detail.homeScore ?: '-'} : ${detail.awayScore ?: '-'}", style = UT.HeroScore, maxLines = 1)
+                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(UC.Card)
+                    .border(1.dp, UC.Hairline, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp)
+                    .semantics { contentDescription = statusLabel }, verticalAlignment = Alignment.CenterVertically) {
+                    UStatusText(statusLabel, dot = statusDot, ink = statusInk, size = 10.sp)
+                }
             }
-            Text(detail.awayTeam?.name ?: "—", style = UT.on(Color.White, UT.BodySm.copy(fontWeight = FontWeight.SemiBold)),
+            Text(detail.awayTeam?.name ?: "—", style = UT.Body.copy(fontSize = 13.sp),
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            UCrest(detail.awayTeam?.name, 48.dp)
+            UCrest(detail.awayTeam?.name, 40.dp)
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(US.Pad), verticalArrangement = Arrangement.spacedBy(US.GapItem)) {
-            item { Text("Events", style = UT.Section) }
-            items(events, key = { "${it.minute}-${it.player}" }) { e ->
-                Row(Modifier.fillMaxWidth().heightIn(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(32.dp).clip(CircleShape).background(if (e.description.startsWith("Goal")) UC.Orange else UC.Track), Alignment.Center) {
-                        Text("${e.minute}'", style = UT.Cap.copy(fontSize = 11.sp, color = if (e.description.startsWith("Goal")) Color.White else UC.Navy), maxLines = 1)
+            item { Text("EVENTS", style = UT.Overline) }
+            item {
+                Column(Modifier.clip(RoundedCornerShape(US.CardRadius)).background(UC.Card)
+                    .border(1.dp, UC.Hairline, RoundedCornerShape(US.CardRadius))) {
+                    events.forEachIndexed { i, e ->
+                        Row(Modifier.fillMaxWidth().heightIn(56.dp).padding(horizontal = US.Pad)
+                            .then(if (i < events.lastIndex) Modifier.hairlineBottom() else Modifier),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("${e.minute}'", style = UT.Num, maxLines = 1, modifier = Modifier.width(32.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(e.player, style = UT.Body.copy(fontSize = 14.sp), maxLines = 1)
+                                Text(e.description, style = UT.BodySm, maxLines = 1)
+                            }
+                            Text(e.side.uppercase(), style = UT.Overline.copy(fontSize = 10.sp),
+                                modifier = Modifier.semantics { contentDescription = "${e.side} event" }, maxLines = 1)
+                        }
                     }
-                    Spacer(Modifier.width(US.GapItem))
-                    Column(Modifier.weight(1f)) {
-                        Text(e.player, style = UT.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-                        Text(e.description, style = UT.BodySm, maxLines = 1)
-                    }
-                    UPill(e.side.uppercase(), if (e.side == "home") UC.OrangeTint else UC.VioletTint,
-                        if (e.side == "home") UC.Orange else UC.Violet, "${e.side} event")
                 }
             }
-            item { Spacer(Modifier.height(US.GapItem)); Text("Match stats", style = UT.Section) }
-            items(stats, key = { it.label }) { st ->
-                Column(Modifier.fillMaxWidth().heightIn(48.dp), verticalArrangement = Arrangement.Center) {
-                    Row(Modifier.fillMaxWidth()) {
-                        Text("${st.home}", style = UT.NumBold, modifier = Modifier.width(36.dp))
-                        Text(st.label, style = UT.BodySm, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                        Text("${st.away}", style = UT.NumBold, textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
-                    }
-                    Row(Modifier.fillMaxWidth().height(10.dp)) {
-                        Box(Modifier.weight(1f), Alignment.CenterEnd) {
-                            Box(Modifier.fillMaxWidth((st.home.toFloat() / (st.home + st.away)).coerceIn(0f, 1f)).height(10.dp)
-                                .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp)).background(UC.Orange))
-                        }
-                        Spacer(Modifier.width(2.dp))
-                        Box(Modifier.weight(1f), Alignment.CenterStart) {
-                            Box(Modifier.fillMaxWidth((st.away.toFloat() / (st.home + st.away)).coerceIn(0f, 1f)).height(10.dp)
-                                .clip(RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp)).background(UC.Violet))
+            item { Spacer(Modifier.height(US.GapItem)); Text("MATCH STATS", style = UT.Overline) }
+            item {
+                Column(Modifier.clip(RoundedCornerShape(US.CardRadius)).background(UC.Card)
+                    .border(1.dp, UC.Hairline, RoundedCornerShape(US.CardRadius)).padding(horizontal = US.Pad)) {
+                    stats.forEachIndexed { i, st ->
+                        Column(Modifier.fillMaxWidth().heightIn(56.dp)
+                            .then(if (i < stats.lastIndex) Modifier.hairlineBottom() else Modifier),
+                            verticalArrangement = Arrangement.Center) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${st.home}", style = UT.Num.copy(color = UC.Navy), modifier = Modifier.width(36.dp))
+                                Text(st.label, style = UT.BodySm, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Text("${st.away}", style = UT.Num.copy(color = UC.Navy),
+                                    textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            val total = (st.home + st.away).coerceAtLeast(1)
+                            Row(Modifier.fillMaxWidth().height(4.dp)) {
+                                Box(Modifier.weight(1f), Alignment.CenterEnd) {
+                                    Box(Modifier.fillMaxWidth((st.home.toFloat() / total).coerceIn(0f, 1f)).height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp)).background(UC.Navy))
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Box(Modifier.weight(1f), Alignment.CenterStart) {
+                                    Box(Modifier.fillMaxWidth((st.away.toFloat() / total).coerceIn(0f, 1f)).height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp)).background(UC.Line))
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun UIconButtonDark(label: String, onClick: () -> Unit) {
-    Box(Modifier.size(US.Touch).clip(CircleShape).clickable(onClick = onClick)
-        .semantics { role = Role.Button; contentDescription = label }, Alignment.Center) {
-        Text("←", style = UT.on(Color.White, UT.Title), maxLines = 1)
     }
 }
 
