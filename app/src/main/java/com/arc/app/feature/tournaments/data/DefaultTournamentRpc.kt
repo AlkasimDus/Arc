@@ -25,7 +25,7 @@ class DefaultTournamentRpc(
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     override fun observeTournaments(tab: TournamentTab): Flow<TournamentResult<List<Tournament>>> = observe("list", tab.name, TournamentCodecs.tournaments, { gateway.tournaments(tab) }) { list, owner ->
-        val projected = list.map { project(it, owner) }.filterNot { tab == TournamentTab.MINE && optimistic[id(owner, it.id)] == false && !it.isOrganizer }
+        val projected = list.map { project(it, owner) }.filter { matchesTab(tab, it) }.filterNot { tab == TournamentTab.MINE && optimistic[id(owner, it.id)] == false && !it.isOrganizer }
         if (tab != TournamentTab.MINE) projected else projected + known.filter { (key, t) -> key.startsWith("$owner:") && optimistic[key] == true && projected.none { it.id == t.id } }.values.map { project(it, owner) }
     }
     override fun observeTournament(id: String): Flow<TournamentResult<Tournament>> = observe("tournament", id, TournamentCodecs.tournament, { gateway.tournament(id) }) { t, owner -> project(t, owner) }
@@ -129,6 +129,11 @@ class DefaultTournamentRpc(
         if (matchId != null) safe { withTimeoutOrNull(2_000) { request { gateway.match(matchId) } } }?.let { reply -> safe { cache.write(key(owner, "match", matchId), TournamentCodecs.match.encode(reply.data)) } }
     }
 
+    private fun matchesTab(tab: TournamentTab, tournament: Tournament): Boolean = when (tab) {
+        TournamentTab.OPEN -> tournament.status == TournamentStatus.OPEN
+        TournamentTab.MINE -> tournament.isParticipant || tournament.isOrganizer
+    }
+
     private suspend fun persistTournament(owner: String, id: String, tournament: Tournament) {
         val projected = project(tournament, owner)
         safe { cache.write(key(owner, "tournament", id), TournamentCodecs.tournament.encode(projected)) }
@@ -136,11 +141,8 @@ class DefaultTournamentRpc(
             val cacheKey = key(owner, "list", tab.name)
             val list = safe { cache.read(cacheKey)?.let { TournamentCodecs.tournaments.decode(it) } } ?: continue
             val updated = list.map { if (it.id == id) projected else it }.toMutableList()
-            if (tab == TournamentTab.OPEN && projected.status != TournamentStatus.OPEN) updated.removeAll { it.id == id }
-            if (tab == TournamentTab.MINE) {
-                if (projected.isParticipant || projected.isOrganizer) { if (updated.none { it.id == id }) updated.add(projected) }
-                else updated.removeAll { it.id == id }
-            }
+            if (matchesTab(tab, projected)) { if (updated.none { it.id == id }) updated.add(projected) }
+            else updated.removeAll { it.id == id }
             safe { cache.write(cacheKey, TournamentCodecs.tournaments.encode(updated)) }
         }
     }

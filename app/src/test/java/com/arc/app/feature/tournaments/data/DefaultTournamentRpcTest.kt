@@ -8,6 +8,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -104,6 +106,27 @@ class DefaultTournamentRpcTest {
         val stored = TournamentCodecs.tournament.decode(cache.read("u:tournament:t")!!)
         assertTrue(stored.isParticipant)
         assertEquals(2, stored.participantCount)
+    }
+
+    @Test fun `open list filters stale cached and live rows by status`() = runBlocking {
+        val started = base.copy(status = TournamentStatus.STARTED)
+        val cache = MemoryCache()
+        cache.write("u:list:OPEN", TournamentCodecs.tournaments.encode(listOf(started)))
+        val rpc = DefaultTournamentRpc(FakeGateway(started), cache, pollMillis = 10_000)
+        val snapshots = rpc.observeTournaments(TournamentTab.OPEN).take(2).toList()
+        assertEquals(2, snapshots.size)
+        assertTrue((snapshots[0] as TournamentResult.OfflineCached).data.isEmpty())
+        assertTrue((snapshots[1] as TournamentResult.Success).data.isEmpty())
+    }
+
+    @Test fun `registration adds an open tournament to an existing empty list cache`() = runBlocking {
+        val cache = MemoryCache()
+        cache.write("u:list:OPEN", TournamentCodecs.tournaments.encode(emptyList()))
+        val rpc = DefaultTournamentRpc(FakeGateway(base), cache)
+        assertTrue(rpc.register("t") is TournamentResult.Success)
+        val cached = TournamentCodecs.tournaments.decode(cache.read("u:list:OPEN")!!)
+        assertEquals(listOf("t"), cached.map { it.id })
+        assertTrue(cached.single().isParticipant)
     }
 
     @Test fun `mine list optimistically includes a tournament known from open`() = runBlocking {
