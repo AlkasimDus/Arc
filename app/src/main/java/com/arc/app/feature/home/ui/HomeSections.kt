@@ -100,10 +100,11 @@ fun HomeFilterButton(onFilter: () -> Unit) {
  * (4) Hero carousel — navy card, stadium #10 placeholder with L92%->R35% gradient.
  *
  * DEC-008 (ARC-85) hero crop: the card hugs its own copy block inside the cropped
- * `[heroHeight, heroHeightMax]` band instead of inflating to a fixed `320dp` box, and the art
- * is anchored to the BOTTOM (`Alignment.BottomCenter`) so the cropped figure emerges from the
- * bottom edge with no empty navy band inside the card. The frozen copy block keeps `>= 48dp`
- * for the CTA and ends `~16dp` above the card's bottom edge (owner red-box directive).
+ * `[heroHeight, heroHeightMax]` band (`265dp`, was the `320dp` cap) instead of inflating past it,
+ * and the art is anchored to the BOTTOM (`Alignment.BottomCenter`) so the cropped figure emerges
+ * from the bottom edge with no empty navy band inside the card. The frozen copy block keeps its
+ * `48dp` CTA and ends `16dp * s` above the card's bottom edge — the owner's "end ~16dp below the
+ * CTA / waist" red box.
  */
 @Composable
 fun HomeHeroCarousel(hero: HeroItem, onHeroAction: () -> Unit) {
