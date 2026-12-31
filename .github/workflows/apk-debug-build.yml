@@ -85,17 +85,21 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
+          mkdir -p /var/tmp/earena-build
           set +e
           ./gradlew :app:assembleDebug \
-            --no-daemon --no-watch-fs --max-workers=2 \
-            --stacktrace --console=plain \
-            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            --no-daemon --no-watch-fs --stacktrace --console=plain \
+            --project-cache-dir /var/tmp/earena-build/.gradle-project-cache \
+            --gradle-user-home /var/tmp/earena-build/.gradle-user-home \
+            -Dorg.gradle.workers.max=2 \
+            -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
             2>&1 | tee /tmp/assemble.log
           rc=${PIPESTATUS[0]}
           set -e
           if [[ "$rc" -ne 0 ]]; then
-            TAIL="$(tail -c 900 /tmp/assemble.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
-            echo "::error title=assembleDebug FAILED (exit $rc)::$TAIL"
+            ERR="$(grep -nE "What went wrong|Caused by|error:|FAILURE:|Execution failed|Could not|Cannot|Unresolved" /tmp/assemble.log | head -40)"
+            TAIL="$(tail -c 1500 /tmp/assemble.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=assembleDebug FAILED (exit $rc)::ERRORS:${ERR}%0A%0ATAIL:${TAIL}"
             exit 1
           fi
           echo "assembleDebug succeeded"
