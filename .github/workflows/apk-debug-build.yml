@@ -97,9 +97,12 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           if [[ "$rc" -ne 0 ]]; then
-            ERR="$(grep -nE "What went wrong|Caused by|error:|FAILURE:|Execution failed|Could not|Cannot|Unresolved" /tmp/assemble.log | head -40)"
-            TAIL="$(tail -c 1500 /tmp/assemble.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
-            echo "::error title=assembleDebug FAILED (exit $rc)::ERRORS:${ERR}%0A%0ATAIL:${TAIL}"
+            WWW="$(awk '/What went wrong:/{f=1} f{print} /^\* Try:/{if(f)exit}' /tmp/assemble.log | head -30)"
+            if [[ -z "$WWW" ]]; then
+              WWW="$(grep -nE "What went wrong|Caused by|FAILURE:|Execution failed|Could not" /tmp/assemble.log | head -20)"
+            fi
+            W="$(printf '%s' "$WWW" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=assembleDebug FAILED (exit $rc)::${W}"
             exit 1
           fi
           echo "assembleDebug succeeded"
