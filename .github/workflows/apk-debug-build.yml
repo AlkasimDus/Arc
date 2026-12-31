@@ -240,11 +240,12 @@ jobs:
       - name: Verify artifact and release source
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           apk='release-assets/Arc-0.1.0-debug.apk'
           info='release-assets/Arc-0.1.0-debug-build-info.txt'
-          test -s "$apk"
-          test -s "$info"
+          chk() { if ! "$@"; then echo "::error title=publish verify failed::check failed: $*"; exit 1; fi; }
+          chk test -s "$apk"
+          chk test -s "$info"
 
           expected_sha="$(awk -F': ' '$1 == "APK SHA-256" { print $2; exit }' "$info")"
           actual_sha="$(sha256sum "$apk" | cut -d' ' -f1)"
@@ -252,11 +253,11 @@ jobs:
           package_id="$(awk -F': ' '$1 == "Package" { print $2; exit }' "$info")"
           signature="$(sed -n 's/^Signature: //p' "$info" | head -n 1)"
 
-          [[ "$expected_sha" =~ ^[0-9a-f]{64}$ ]]
-          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
-          test "$actual_sha" = "$expected_sha"
-          test "$package_id" = 'com.arc.app'
-          [[ "$signature" == *'apksigner verified'* ]]
+          chk bash -c "[[ '$expected_sha' =~ ^[0-9a-f]{64}$ ]]"
+          chk bash -c "[[ '$source_sha' =~ ^[0-9a-f]{40}$ ]]"
+          chk test "$actual_sha" = "$expected_sha"
+          chk test "$package_id" = 'com.arc.app'
+          chk bash -c "[[ '$signature' == *'apksigner verified'* ]]"
 
           release_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${RELEASE_TAG}" --jq .sha)"
           if [[ "$source_sha" != "$release_sha" ]]; then
