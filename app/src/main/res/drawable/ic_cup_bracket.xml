@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Detail tab: Bracket — knockout tree (Figma "Arc Champions Cup" frame). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10.6,2.6h2.8a1,1 0 0 1 1,1v2.4a1,1 0 0 1 -1,1h-2.8a1,1 0 0 1 -1,-1V3.6a1,1 0 0 1 1,-1z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M3,17.4h4.4a1,1 0 0 1 1,1v2.2a1,1 0 0 1 -1,1H3a1,1 0 0 1 -1,-1v-2.2a1,1 0 0 1 1,-1z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16.6,17.4H21a1,1 0 0 1 1,1v2.2a1,1 0 0 1 -1,1h-4.4a1,1 0 0 1 -1,-1v-2.2a1,1 0 0 1 1,-1z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,7v4.4M5.2,16.2v-2.4a2,2 0 0 1 2,-2H16.8a2,2 0 0 1 2,2v2.4"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+</vector>

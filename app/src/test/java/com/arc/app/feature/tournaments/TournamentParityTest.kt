@@ -9,6 +9,7 @@ import com.arc.app.feature.tournaments.ui.UC
 import com.arc.app.feature.tournaments.ui.UT
 import com.arc.app.feature.tournaments.ui.uZoneColor
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -136,57 +137,67 @@ class TournamentParityTest {
     @Test
     fun detailOverviewMatchesOwnerReference() {
         compose.setContent { UDetailScreen({}, {}) }
-        // Top bar actions + summary header.
-        compose.onNodeWithContentDescription("Share").assertExists()
-        compose.onNodeWithContentDescription("More options").assertExists()
-        compose.onNodeWithContentDescription("Back").assertExists()
+        // Hero summary — badge pill, title, tagline, and the three meta values.
         compose.onNodeWithContentDescription("Upcoming tournament").assertExists()
         compose.onNodeWithText("Arc Champions Cup").assertExists()
         compose.onNodeWithText("Battle for Glory • Play. Compete. Win.").assertExists()
         compose.onNodeWithText("\$500 Prize").assertExists()
         compose.onNodeWithText("64 Players").assertExists()
-        compose.onNodeWithText("Sat, 26 Dec").assertExists()
-        // Pill tab bar — Overview default.
-        listOf("Overview", "Table", "Fixtures", "Bracket", "Teams").forEach { compose.onNodeWithText(it).assertExists() }
-        // Hero banner.
-        compose.onNodeWithText("ARC CHAMPIONS CUP").assertExists()
-        compose.onNodeWithText("Tournament Overview").assertExists()
-        compose.onNodeWithText("64 Players • \$500 Prize • Sat, 26 Dec").assertExists()
-        // 4-stat grid.
-        compose.onNodeWithText("Players").assertExists()
-        compose.onNodeWithText("Prize Pool").assertExists()
-        compose.onNodeWithText("Start Date").assertExists()
-        compose.onNodeWithText("End Date").assertExists()
-        // About quote block.
-        compose.onNodeWithText("About This Tournament").assertExists()
-        compose.onNodeWithText("View Details ->").assertExists()
-        compose.onNodeWithText(
-            "The Arc Champions Cup is the ultimate eFootball tournament bringing together " +
-                "the best players to compete for glory and a \$500 prize pool. Be part of the action!",
-        ).assertExists()
-        // Segmented control.
-        listOf("Standings", "Fixtures", "Bracket").forEach { compose.onNodeWithText(it).assertExists() }
-        // Group standings table.
-        compose.onNodeWithText("Group Standings").assertExists()
-        compose.onNodeWithText("All Groups ->").assertExists()
-        listOf("#", "Team", "P", "W", "D", "L", "GD", "Pts").forEach { compose.onNodeWithText(it).assertExists() }
-        listOf("Alpha FC", "Beta United", "City Stars", "Dream FC").forEach { compose.onNodeWithText(it).assertExists() }
-        // Upcoming fixture + CTA.
+        // The start date shows in the hero meta and again in both kickoff blocks,
+        // so this is a presence check rather than a single-node match.
+        assertTrue(
+            "missing hero start date",
+            compose.onAllNodesWithText("Sat, 26 Dec").fetchSemanticsNodes().isNotEmpty(),
+        )
+        // Icon tab bar — Overview is the default tab.
+        listOf("Overview", "Table", "Fixtures", "Bracket", "Teams").forEach {
+            compose.onNodeWithText(it).assertExists()
+        }
+        // Standing card: title, group link, header row and the four group rows.
+        compose.onNodeWithText("Standing").assertExists()
+        compose.onNodeWithText("View All Groups").assertExists()
+        listOf("#", "Players", "P", "W", "D", "L", "GD", "Pts").forEach { header ->
+            assertTrue(
+                "missing standings header $header",
+                compose.onAllNodesWithText(header).fetchSemanticsNodes().isNotEmpty(),
+            )
+        }
+        listOf("Alpha FC", "Beta United", "City Stars", "Dream FC").forEach { team ->
+            assertTrue(
+                "missing standings team $team",
+                compose.onAllNodesWithText(team).fetchSemanticsNodes().isNotEmpty(),
+            )
+        }
+        // Crest letters A–D are the group discs of the frame.
+        listOf("A", "B", "C", "D").forEach { crest ->
+            assertTrue(
+                "missing crest $crest",
+                compose.onAllNodesWithText(crest).fetchSemanticsNodes().isNotEmpty(),
+            )
+        }
+        // Upcoming Fixtures card: both group kick-offs in the orange blocks.
         compose.onNodeWithText("Upcoming Fixtures").assertExists()
-        compose.onNodeWithText("View All ->").assertExists()
-        compose.onNodeWithText("4:00 PM / Sat, 26 Dec").assertExists()
-        compose.onNodeWithText("View Bracket").assertExists()
-        // The Register affordance never appears on the detail screen.
+        compose.onNodeWithText("View All").assertExists()
+        listOf("4:00 PM", "6:00 PM").forEach { kickoff ->
+            assertTrue(
+                "missing kickoff $kickoff",
+                compose.onAllNodesWithText(kickoff).fetchSemanticsNodes().isNotEmpty(),
+            )
+        }
+        // The ARC-80 overview blocks are gone with the rebuild.
+        compose.onNodeWithText("About This Tournament").assertDoesNotExist()
+        compose.onNodeWithText("Tournament Overview").assertDoesNotExist()
+        compose.onNodeWithText("View Bracket").assertDoesNotExist()
         compose.onNodeWithContentDescription("Register").assertDoesNotExist()
     }
 
     @Test
-    fun detailPillTabsSwitchToReusedScreens() {
+    fun detailIconTabsSwitchToReusedScreens() {
         compose.setContent { UDetailScreen({}, {}) }
         compose.onNodeWithText("Table").performClick()
         compose.onNodeWithText("YOUR NEXT MATCH").assertExists()
         compose.onNodeWithText("PLAYER").assertExists()
-        compose.onNodeWithText("Tournament Overview").assertDoesNotExist()
+        compose.onNodeWithText("Standing").assertDoesNotExist()
     }
 
     @Test
