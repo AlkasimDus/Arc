@@ -454,7 +454,7 @@ private fun UOverviewContent(ov: TournamentOverview, onNavigate: (String) -> Uni
         Box(
             Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(vertical = US.GapItem)
                 .clip(RoundedCornerShape(US.CardRadius))
-                .background(Brush.linearGradient(listOf(ArcInk, ArcColors.NAVY_700)))
+                .background(Brush.linearGradient(listOf(ArcInk, Color(ArcColors.NAVY_700))))
                 .then(Modifier.heroDiagonalAccent()),
         ) {
             Row(
