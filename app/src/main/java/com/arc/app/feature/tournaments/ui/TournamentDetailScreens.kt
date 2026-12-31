@@ -487,6 +487,7 @@ private fun UOverviewContent(ov: TournamentOverview, onNavigate: (String) -> Uni
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(US.GapItem)) {
                     repeat(2) { col ->
                         UStatTile(
+                            modifier = Modifier.weight(1f),
                             icon = if (row * 2 + col == 0) R.drawable.ic_home_people
                             else if (row * 2 + col == 1) R.drawable.ic_home_trophy
                             else if (row * 2 + col == 2) R.drawable.ic_home_calendar
@@ -566,9 +567,10 @@ private fun UStatTile(
     clock: Boolean,
     value: String,
     label: String,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(US.CardRadius)).background(ArcTrack)
+        modifier.clip(RoundedCornerShape(US.CardRadius)).background(ArcTrack)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
