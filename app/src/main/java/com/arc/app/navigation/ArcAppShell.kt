@@ -116,10 +116,18 @@ fun ArcAppShell(
         bottomBar = {
             val onTopLevel = currentDestination?.hierarchy
                 ?.any { dest -> topLevelDestinations.any { it.route == dest.route } } == true
-            if (onTopLevel && currentDestination?.route != TopLevelDestination.Home.route) {
-                val selectedIndex = topLevelDestinations.indexOfFirst { dest ->
-                    currentDestination?.hierarchy?.any { it.route == dest.route } == true
-                }.coerceAtLeast(0)
+            // The tournament detail is a card-detail inside the Tournaments tab:
+            // the Figma frame keeps the bar visible and carries no back button,
+            // so tapping Tournaments pops back to the list.
+            val onTournamentDetail = currentDestination?.route == TournamentUiRoutes.DETAIL_PATTERN
+            if ((onTopLevel && currentDestination?.route != TopLevelDestination.Home.route) || onTournamentDetail) {
+                val selectedIndex = if (onTournamentDetail) {
+                    topLevelDestinations.indexOfFirst { it.route == TopLevelDestination.Tournaments.route }
+                } else {
+                    topLevelDestinations.indexOfFirst { dest ->
+                        currentDestination?.hierarchy?.any { it.route == dest.route } == true
+                    }.coerceAtLeast(0)
+                }
                 ArcBottomNav(
                     items = topLevelDestinations.map { dest ->
                         ArcBottomNavItem(

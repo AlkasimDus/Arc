@@ -136,9 +136,11 @@ object ArcChampionsCupSeed {
     }
 
     /**
-     * ARC-80 detail Overview projection — owner-verbatim copy. The Overview
-     * screen renders this projection verbatim (prize/players/dates, subtitle,
-     * about copy, Group A standings and the single upcoming fixture).
+     * Detail Overview projection for the shipped "Arc Champions Cup" frame
+     * (docs/13-tournament-overview.md): hero subtitle + prize/players/kickoff,
+     * the four group rows with their letter crests, and the group's next two
+     * kick-offs. [about] and [endDate] are kept for the About surface that the
+     * Table tab will host later; the Overview frame does not render them.
      */
     data class GroupStandingRow(
         val rank: Int,
@@ -149,12 +151,20 @@ object ArcChampionsCupSeed {
         val lost: Int,
         val gd: Int,
         val points: Int,
+        /** Single-letter crest (A/B/C/D) printed in the navy disc — owner frame. */
+        val crest: String = team.trim().take(1).uppercase(),
     )
 
     data class UpcomingFixture(
         val home: String,
         val whenLabel: String,
         val away: String,
+        val homeCrest: String = home.trim().take(1).uppercase(),
+        val awayCrest: String = away.trim().take(1).uppercase(),
+        /** Kickoff line 1 of the orange block ("4:00 PM"). */
+        val timeLabel: String = whenLabel.substringBefore(" / ").trim(),
+        /** Kickoff line 2 of the orange block ("Sat, 26 Dec"). */
+        val dateLabel: String = whenLabel.substringAfter(" / ", "").trim(),
     )
 
     data class TournamentOverview(
@@ -166,6 +176,8 @@ object ArcChampionsCupSeed {
         val endDate: String,
         val groupStandings: List<GroupStandingRow>,
         val upcoming: UpcomingFixture,
+        /** The group's next two kick-offs, in the order the owner frame lists them. */
+        val upcomingFixtures: List<UpcomingFixture> = listOf(upcoming),
     )
 
     fun overview(): TournamentOverview = TournamentOverview(
@@ -184,6 +196,10 @@ object ArcChampionsCupSeed {
             GroupStandingRow(4, "Dream FC", 3, 0, 0, 3, -8, 0),
         ),
         upcoming = UpcomingFixture("Alpha FC", "4:00 PM / Sat, 26 Dec", "Beta United"),
+        upcomingFixtures = listOf(
+            UpcomingFixture("Alpha FC", "4:00 PM / Sat, 26 Dec", "Beta United"),
+            UpcomingFixture("City Stars", "6:00 PM / Sat, 26 Dec", "Dream FC"),
+        ),
     )
 
     data class MatchEvent(val minute: Int, val side: String, val player: String, val description: String)
