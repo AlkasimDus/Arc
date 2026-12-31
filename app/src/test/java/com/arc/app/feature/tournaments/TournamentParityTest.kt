@@ -9,6 +9,7 @@ import com.arc.app.feature.tournaments.ui.UC
 import com.arc.app.feature.tournaments.ui.UT
 import com.arc.app.feature.tournaments.ui.uZoneColor
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
