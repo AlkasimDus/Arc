@@ -143,7 +143,12 @@ class TournamentParityTest {
         compose.onNodeWithText("Battle for Glory • Play. Compete. Win.").assertExists()
         compose.onNodeWithText("\$500 Prize").assertExists()
         compose.onNodeWithText("64 Players").assertExists()
-        compose.onNodeWithText("Sat, 26 Dec").assertExists()
+        // The start date shows in the hero meta and again in both kickoff blocks,
+        // so this is a presence check rather than a single-node match.
+        assertTrue(
+            "missing hero start date",
+            compose.onAllNodesWithText("Sat, 26 Dec").fetchSemanticsNodes().isNotEmpty(),
+        )
         // Icon tab bar — Overview is the default tab.
         listOf("Overview", "Table", "Fixtures", "Bracket", "Teams").forEach {
             compose.onNodeWithText(it).assertExists()
