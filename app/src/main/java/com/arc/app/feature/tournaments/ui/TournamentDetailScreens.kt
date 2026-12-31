@@ -721,15 +721,15 @@ private fun USilverTrophy(size: Dp = 56.dp) {
         val u = size.toPx() / 24f
         val silver = ArcHairline
         val stroke = Stroke(width = 1.4f * u)
-        drawRoundRect(silver, left = 5f * u, top = 2f * u, right = 19f * u, bottom = 12f * u,
+        drawRoundRect(silver, topLeft = Offset(5f * u, 2f * u), size = Size(14f * u, 10f * u),
             cornerRadius = CornerRadius(3.5f * u, 3.5f * u), style = stroke)
         drawArc(silver, 110f, 140f, false, topLeft = Offset(0.5f * u, 3.5f * u),
             size = Size(4f * u, 6f * u), style = stroke)
         drawArc(silver, 60f, 140f, false, topLeft = Offset(19.5f * u, 3.5f * u),
             size = Size(4f * u, 6f * u), style = stroke)
-        drawRoundRect(silver, left = 10f * u, top = 12f * u, right = 14f * u, bottom = 15f * u,
+        drawRoundRect(silver, topLeft = Offset(10f * u, 12f * u), size = Size(4f * u, 3f * u),
             cornerRadius = CornerRadius(1f * u, 1f * u), style = stroke)
-        drawRoundRect(silver, left = 6f * u, top = 15f * u, right = 18f * u, bottom = 17.5f * u,
+        drawRoundRect(silver, topLeft = Offset(6f * u, 15f * u), size = Size(12f * u, 2.5f * u),
             cornerRadius = CornerRadius(1.5f * u, 1.5f * u), style = stroke)
     }
 }
@@ -741,7 +741,9 @@ private fun UIconClock(tint: Color = ArcInk2, size: Dp = 20.dp) {
         val u = size.toPx() / 24f
         val stroke = Stroke(width = 1.8f * u, cap = StrokeCap.Round)
         drawCircle(tint, radius = 9f * u, center = Offset(12f * u, 12f * u), style = stroke)
-        drawLine(tint, Offset(12f * u, 12f * u), Offset(12f * u, 5f * u), stroke)
-        drawLine(tint, Offset(12f * u, 12f * u), Offset(16f * u, 13.5f * u), stroke)
+        drawLine(tint, Offset(12f * u, 12f * u), Offset(12f * u, 5f * u),
+            strokeWidth = 1.8f * u, cap = StrokeCap.Round)
+        drawLine(tint, Offset(12f * u, 12f * u), Offset(16f * u, 13.5f * u),
+            strokeWidth = 1.8f * u, cap = StrokeCap.Round)
     }
 }
