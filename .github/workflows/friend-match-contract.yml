@@ -210,17 +210,6 @@ jobs:
           set -euo pipefail
           if [[ "$LINT_OUTCOME" != success || "$COMPILE_OUTCOME" != success || "$TEST_OUTCOME" != success ]]; then
             echo "::error title=Android checks failed::lint=$LINT_OUTCOME; test_compile=$COMPILE_OUTCOME; unit_tests=$TEST_OUTCOME"
-            # TEMPORARY DIAGNOSTIC: surface the failure text as annotations because the
-            # sandbox cannot download job logs or the uploaded reports artifact.
-            for f in arc-build-evidence/gradle-lint.txt arc-build-evidence/gradle-compile-tests.txt arc-build-evidence/gradle-test.txt; do
-              [[ -s "$f" ]] || continue
-              diag="$(grep -m 40 -B1 -A5 -E 'FAILED|tests? completed, .*failed' "$f" | head -c 1400 || true)"
-              if [[ -z "$diag" ]]; then
-                diag="$(tail -c 900 "$f" || true)"
-              fi
-              diag="$(printf '%s' "$diag" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
-              echo "::error title=DIAG $(basename "$f")::${diag}"
-            done
             exit 1
           fi
 
