@@ -85,10 +85,20 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
+          set +e
           ./gradlew :app:assembleDebug \
             --no-daemon --no-watch-fs --max-workers=2 \
             --stacktrace --console=plain \
-            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            2>&1 | tee /tmp/assemble.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [[ "$rc" -ne 0 ]]; then
+            TAIL="$(tail -c 900 /tmp/assemble.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\r//g;s/\n/%0A/g')"
+            echo "::error title=assembleDebug FAILED (exit $rc)::$TAIL"
+            exit 1
+          fi
+          echo "assembleDebug succeeded"
 
       - name: Select Android verification tools
         id: android_tools
