@@ -17,7 +17,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Radius
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -721,15 +721,15 @@ private fun USilverTrophy(size: Dp = 56.dp) {
         val silver = ArcHairline
         val stroke = Stroke(width = 1.4f * u)
         drawRoundRect(silver, left = 5f * u, top = 2f * u, right = 19f * u, bottom = 12f * u,
-            cornerRadius = Radius(3.5f * u, 3.5f * u), style = stroke)
+            cornerRadius = CornerRadius(3.5f * u, 3.5f * u), style = stroke)
         drawArc(silver, 110f, 140f, false, topLeft = Offset(0.5f * u, 3.5f * u),
             size = Size(4f * u, 6f * u), style = stroke)
         drawArc(silver, 60f, 140f, false, topLeft = Offset(19.5f * u, 3.5f * u),
             size = Size(4f * u, 6f * u), style = stroke)
         drawRoundRect(silver, left = 10f * u, top = 12f * u, right = 14f * u, bottom = 15f * u,
-            cornerRadius = Radius(1f * u, 1f * u), style = stroke)
+            cornerRadius = CornerRadius(1f * u, 1f * u), style = stroke)
         drawRoundRect(silver, left = 6f * u, top = 15f * u, right = 18f * u, bottom = 17.5f * u,
-            cornerRadius = Radius(1.5f * u, 1.5f * u), style = stroke)
+            cornerRadius = CornerRadius(1.5f * u, 1.5f * u), style = stroke)
     }
 }
 
