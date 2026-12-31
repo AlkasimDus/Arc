@@ -515,7 +515,7 @@ private fun UOverviewContent(ov: TournamentOverview, onNavigate: (String) -> Uni
                     .padding(14.dp)
                     .quoteLeftBorder(),
             ) {
-                Text(ov.about, style = ArcType.Body, color = ArcInk2, maxLines = Int.MAX)
+                Text(ov.about, style = ArcType.Body, color = ArcInk2, maxLines = Int.MAX_VALUE)
             }
         }
 
