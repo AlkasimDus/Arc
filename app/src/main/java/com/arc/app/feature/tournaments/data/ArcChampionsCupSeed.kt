@@ -135,6 +135,57 @@ object ArcChampionsCupSeed {
         )
     }
 
+    /**
+     * ARC-80 detail Overview projection — owner-verbatim copy. The Overview
+     * screen renders this projection verbatim (prize/players/dates, subtitle,
+     * about copy, Group A standings and the single upcoming fixture).
+     */
+    data class GroupStandingRow(
+        val rank: Int,
+        val team: String,
+        val played: Int,
+        val won: Int,
+        val drawn: Int,
+        val lost: Int,
+        val gd: Int,
+        val points: Int,
+    )
+
+    data class UpcomingFixture(
+        val home: String,
+        val whenLabel: String,
+        val away: String,
+    )
+
+    data class TournamentOverview(
+        val subtitle: String,
+        val about: String,
+        val prize: String,
+        val players: Int,
+        val startDate: String,
+        val endDate: String,
+        val groupStandings: List<GroupStandingRow>,
+        val upcoming: UpcomingFixture,
+    )
+
+    fun overview(): TournamentOverview = TournamentOverview(
+        subtitle = "Battle for Glory • Play. Compete. Win.",
+        about = "The Arc Champions Cup is the ultimate eFootball tournament bringing " +
+            "together the best players to compete for glory and a $500 prize pool. " +
+            "Be part of the action!",
+        prize = PRIZE,
+        players = PLAYERS,
+        startDate = "Sat, 26 Dec",
+        endDate = "TBD",
+        groupStandings = listOf(
+            GroupStandingRow(1, "Alpha FC", 3, 3, 0, 0, 7, 9),
+            GroupStandingRow(2, "Beta United", 3, 2, 0, 1, 2, 6),
+            GroupStandingRow(3, "City Stars", 3, 1, 0, 2, -1, 3),
+            GroupStandingRow(4, "Dream FC", 3, 0, 0, 3, -8, 0),
+        ),
+        upcoming = UpcomingFixture("Alpha FC", "4:00 PM / Sat, 26 Dec", "Beta United"),
+    )
+
     data class MatchEvent(val minute: Int, val side: String, val player: String, val description: String)
     data class MatchStat(val label: String, val home: Int, val away: Int)
 

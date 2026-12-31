@@ -19,6 +19,7 @@ import com.arc.app.feature.tournaments.ui.S1Screen
 import com.arc.app.feature.tournaments.ui.S1State
 import com.arc.app.feature.tournaments.ui.UBracketView
 import com.arc.app.feature.tournaments.ui.UDetailHub
+import com.arc.app.feature.tournaments.ui.UDetailScreen
 import com.arc.app.feature.tournaments.ui.UFixturesView
 import com.arc.app.feature.tournaments.ui.UMatchDetailView
 import com.arc.app.feature.tournaments.ui.UTableView
@@ -42,8 +43,8 @@ import org.robolectric.annotation.GraphicsMode
 class TournamentParityTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun renderList(state: S1State = S1State()) {
-        compose.setContent { S1Screen(state, {}, {}, {}) }
+    private fun renderList(state: S1State = S1State(), onOpen: () -> Unit = {}) {
+        compose.setContent { S1Screen(state, {}, {}, onOpen) }
     }
 
     @Test
@@ -57,8 +58,18 @@ class TournamentParityTest {
         compose.onNodeWithText("\$500 prize · 64 players · Sat 26 Dec").assertExists()
         compose.onNodeWithText("48/64 registered").assertExists()
         compose.onNodeWithContentDescription("Upcoming tournament").assertExists()
-        compose.onNodeWithContentDescription("Register").assertExists()
+        // ARC-80: the orange Register button is gone from the card entirely.
+        compose.onNodeWithContentDescription("Register").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Registered").assertDoesNotExist()
         assertEquals(1, compose.onAllNodesWithText("Arc Champions Cup").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun wholeCardIsTappableAndOpensDetail() {
+        var opened = false
+        renderList(onOpen = { opened = true })
+        compose.onNodeWithContentDescription("Open Arc Champions Cup details").performClick()
+        assertTrue("tapping the card must open the Detail screen", opened)
     }
 
     @Test
@@ -120,6 +131,62 @@ class TournamentParityTest {
     fun detailHubRendersAllTabs() {
         compose.setContent { UDetailHub(0, {}) }
         listOf("Table", "Fixtures", "Bracket", "Arc Champions Cup").forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    @Test
+    fun detailOverviewMatchesOwnerReference() {
+        compose.setContent { UDetailScreen({}, {}) }
+        // Top bar actions + summary header.
+        compose.onNodeWithContentDescription("Share").assertExists()
+        compose.onNodeWithContentDescription("More options").assertExists()
+        compose.onNodeWithContentDescription("Back").assertExists()
+        compose.onNodeWithContentDescription("Upcoming tournament").assertExists()
+        compose.onNodeWithText("Arc Champions Cup").assertExists()
+        compose.onNodeWithText("Battle for Glory • Play. Compete. Win.").assertExists()
+        compose.onNodeWithText("\$500 Prize").assertExists()
+        compose.onNodeWithText("64 Players").assertExists()
+        compose.onNodeWithText("Sat, 26 Dec").assertExists()
+        // Pill tab bar — Overview default.
+        listOf("Overview", "Table", "Fixtures", "Bracket", "Teams").forEach { compose.onNodeWithText(it).assertExists() }
+        // Hero banner.
+        compose.onNodeWithText("ARC CHAMPIONS CUP").assertExists()
+        compose.onNodeWithText("Tournament Overview").assertExists()
+        compose.onNodeWithText("64 Players • \$500 Prize • Sat, 26 Dec").assertExists()
+        // 4-stat grid.
+        compose.onNodeWithText("Players").assertExists()
+        compose.onNodeWithText("Prize Pool").assertExists()
+        compose.onNodeWithText("Start Date").assertExists()
+        compose.onNodeWithText("End Date").assertExists()
+        // About quote block.
+        compose.onNodeWithText("About This Tournament").assertExists()
+        compose.onNodeWithText("View Details ->").assertExists()
+        compose.onNodeWithText(
+            "The Arc Champions Cup is the ultimate eFootball tournament bringing together " +
+                "the best players to compete for glory and a \$500 prize pool. Be part of the action!",
+        ).assertExists()
+        // Segmented control.
+        listOf("Standings", "Fixtures", "Bracket").forEach { compose.onNodeWithText(it).assertExists() }
+        // Group standings table.
+        compose.onNodeWithText("Group Standings").assertExists()
+        compose.onNodeWithText("All Groups ->").assertExists()
+        listOf("#", "Team", "P", "W", "D", "L", "GD", "Pts").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Alpha FC", "Beta United", "City Stars", "Dream FC").forEach { compose.onNodeWithText(it).assertExists() }
+        // Upcoming fixture + CTA.
+        compose.onNodeWithText("Upcoming Fixtures").assertExists()
+        compose.onNodeWithText("View All ->").assertExists()
+        compose.onNodeWithText("4:00 PM / Sat, 26 Dec").assertExists()
+        compose.onNodeWithText("View Bracket").assertExists()
+        // The Register affordance never appears on the detail screen.
+        compose.onNodeWithContentDescription("Register").assertDoesNotExist()
+    }
+
+    @Test
+    fun detailPillTabsSwitchToReusedScreens() {
+        compose.setContent { UDetailScreen({}, {}) }
+        compose.onNodeWithText("Table").performClick()
+        compose.onNodeWithText("YOUR NEXT MATCH").assertExists()
+        compose.onNodeWithText("PLAYER").assertExists()
+        compose.onNodeWithText("Tournament Overview").assertDoesNotExist()
     }
 
     @Test

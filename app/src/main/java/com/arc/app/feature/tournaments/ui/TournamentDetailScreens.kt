@@ -6,19 +6,50 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Radius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.StrokeCap
+import androidx.compose.ui.graphics.drawscope.drawPath
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import com.arc.app.R
+import com.arc.app.core.designsystem.ArcCard
+import com.arc.app.core.designsystem.ArcColors
+import com.arc.app.core.designsystem.ArcDetailTopBar
+import com.arc.app.core.designsystem.ArcHairline
+import com.arc.app.core.designsystem.ArcInk
+import com.arc.app.core.designsystem.ArcInk2
+import com.arc.app.core.designsystem.ArcInk3
+import com.arc.app.core.designsystem.ArcOrange
+import com.arc.app.core.designsystem.ArcPeach
+import com.arc.app.core.designsystem.ArcPrimaryButton
+import com.arc.app.core.designsystem.ArcTopBarAction
+import com.arc.app.core.designsystem.ArcTrack
+import com.arc.app.core.designsystem.ArcType
+import com.arc.app.core.designsystem.ArcWhite
 import com.arc.app.feature.tournaments.data.ArcChampionsCupSeed
+import com.arc.app.feature.tournaments.data.ArcChampionsCupSeed.GroupStandingRow
+import com.arc.app.feature.tournaments.data.ArcChampionsCupSeed.TournamentOverview
 import com.arc.app.feature.tournaments.domain.*
 
 private val TableCols = listOf("P", "W", "D", "L", "GD", "Pts")
@@ -321,5 +352,395 @@ fun UDetailHub(initialTab: Int = 0, onBack: () -> Unit) {
             1 -> UFixturesView(ArcChampionsCupSeed.fixtures(), 8, { }) { matchId = it }
             2 -> UBracketView(ArcChampionsCupSeed.bracket(), ArcChampionsCupSeed.bracketScores(), setOf("r16-4", "qf-2")) { matchId = it }
         }
+    }
+}
+
+/**
+ * ARC-80 — rebuilt Tournament Detail (owner reference image 2, top -> bottom):
+ * ArcDetailTopBar (back left, share + 3-dot right), summary header, local
+ * [TournamentPillTabs] (Overview | Table | Fixtures | Bracket | Teams) and the
+ * Overview body: hero banner, 4-stat grid, about quote, segmented control,
+ * Group Standings, Upcoming Fixtures and the full-width View Bracket CTA.
+ * Table / Fixtures / Bracket reuse the existing screens; Bracket keeps its
+ * match-detail drill-down.
+ */
+@Composable
+fun UDetailScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
+    var tab by remember { mutableIntStateOf(0) }
+    var matchId by remember { mutableStateOf<String?>(null) }
+    val match = matchId?.let { ArcChampionsCupSeed.matchDetail(it) }
+    if (match != null) {
+        UMatchDetailView(match, onBack = { matchId = null })
+        return
+    }
+    URoot {
+        Column(Modifier.fillMaxSize()) {
+            ArcDetailTopBar(
+                title = "Arc Champions Cup",
+                onBack = onBack,
+                actions = {
+                    ArcTopBarAction(Icons.Filled.Share, "Share", {})
+                    ArcTopBarAction(Icons.Filled.MoreVert, "More options", {})
+                },
+            )
+            USummaryHeader(ArcChampionsCupSeed.tournament(), ArcChampionsCupSeed.overview())
+            TournamentPillTabs(
+                tabs = listOf("Overview", "Table", "Fixtures", "Bracket", "Teams"),
+                selectedIndex = tab,
+                onSelected = { tab = it },
+            )
+            when (tab) {
+                0 -> UOverviewContent(ArcChampionsCupSeed.overview(), onNavigate)
+                1 -> UTableView(ArcChampionsCupSeed.standings())
+                2 -> UFixturesView(ArcChampionsCupSeed.fixtures(), 8, { }) { matchId = it }
+                3 -> UBracketView(
+                    ArcChampionsCupSeed.bracket(),
+                    ArcChampionsCupSeed.bracketScores(),
+                    setOf("r16-4", "qf-2"),
+                ) { matchId = it }
+                4 -> UTeamsView(ArcChampionsCupSeed.teams())
+            }
+        }
+    }
+}
+
+/** Summary header: navy logo tile, UPCOMING pill, title, subtitle, meta row. */
+@Composable
+private fun USummaryHeader(t: Tournament, ov: TournamentOverview) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(vertical = US.GapItem),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(US.CardRadius)).background(UC.Card)
+                .border(1.dp, UC.Hairline, RoundedCornerShape(US.CardRadius)).padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                UArcLogo(72.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    UTournamentStatus("UPCOMING")
+                    Text(t.name, style = ArcType.DisplayMd, color = ArcInk, maxLines = 1)
+                    Text(ov.subtitle, style = ArcType.BodySm, color = ArcInk2, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                UMetaItem(R.drawable.ic_home_trophy, "${ov.prize} Prize")
+                UMetaItem(R.drawable.ic_home_people, "${ov.players} Players")
+                UMetaItem(R.drawable.ic_home_calendar, ov.startDate)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UMetaItem(iconRes: Int, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(iconRes),
+            null,
+            tint = ArcInk2,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = ArcType.BodySm, color = ArcInk2, maxLines = 1)
+    }
+}
+
+/** Overview body: hero banner, stat grid, about quote, segmented, groups, fixtures, CTA. */
+@Composable
+private fun UOverviewContent(ov: TournamentOverview, onNavigate: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Hero banner: navy gradient, orange diagonal accent bottom-right, silver trophy left.
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(vertical = US.GapItem)
+                .clip(RoundedCornerShape(US.CardRadius))
+                .background(Brush.linearGradient(listOf(ArcInk, ArcColors.NAVY_700)))
+                .then(Modifier.heroDiagonalAccent()),
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                USilverTrophy(56.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "ARC CHAMPIONS CUP",
+                        style = ArcType.Label,
+                        color = ArcWhite.copy(alpha = 0.7f),
+                        maxLines = 1,
+                    )
+                    Text("Tournament Overview", style = ArcType.DisplayMd, color = ArcWhite, maxLines = 1)
+                    Text(
+                        "${ov.players} Players • ${ov.prize} Prize • ${ov.startDate}",
+                        style = ArcType.BodySm,
+                        color = ArcWhite.copy(alpha = 0.8f),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // 4-stat grid: light track tiles, r16, no border.
+        Column(Modifier.fillMaxWidth().padding(horizontal = US.Pad), verticalArrangement = Arrangement.spacedBy(US.GapItem)) {
+            repeat(2) { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(US.GapItem)) {
+                    repeat(2) { col ->
+                        UStatTile(
+                            icon = if (row * 2 + col == 0) R.drawable.ic_home_people
+                            else if (row * 2 + col == 1) R.drawable.ic_home_trophy
+                            else if (row * 2 + col == 2) R.drawable.ic_home_calendar
+                            else null, // clock drawn by canvas below
+                            iconTint = if (row * 2 + col == 1) ArcOrange else ArcInk2,
+                            clock = row * 2 + col == 3,
+                            value = listOf(
+                                ov.players.toString(), ov.prize, ov.startDate, ov.endDate,
+                            )[row * 2 + col],
+                            label = listOf("Players", "Prize Pool", "Start Date", "End Date")[row * 2 + col],
+                        )
+                    }
+                }
+            }
+        }
+
+        // About section with orange 3dp left-border quote block.
+        Column(Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(top = US.GapItem)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("About This Tournament", style = sectionTitle, color = ArcInk, modifier = Modifier.weight(1f))
+                Text("View Details ->", style = ArcType.Label, color = ArcOrange, maxLines = 1)
+            }
+            Spacer(Modifier.height(US.GapItem))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ArcCard)
+                    .padding(14.dp)
+                    .quoteLeftBorder(),
+            ) {
+                Text(ov.about, style = ArcType.Body, color = ArcInk2, maxLines = Int.MAX)
+            }
+        }
+
+        // Segmented control (TournamentPillTabs reused), Standings active orange.
+        TournamentPillTabs(
+            tabs = listOf("Standings", "Fixtures", "Bracket"),
+            selectedIndex = 0,
+            onSelected = {},
+            activeFill = ArcOrange,
+        )
+
+        // Group Standings.
+        UGroupStandingsCard(ov.groupStandings)
+
+        // Upcoming Fixtures.
+        UUpcomingFixturesCard(ov.upcoming)
+
+        // Full-width View Bracket CTA.
+        Column(Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(top = US.GapItem)) {
+            ArcPrimaryButton(
+                text = "View Bracket",
+                onClick = { onNavigate(TournamentUiRoutes.bracket(ArcChampionsCupSeed.TOURNAMENT_ID)) },
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = Icons.Filled.PlayArrow,
+                leadingIconContentDescription = "Play bracket",
+            )
+        }
+    }
+}
+
+private val sectionTitle = ArcType.DisplayMd.copy(fontSize = 20.sp, lineHeight = 26.sp)
+
+/** Orange 3dp left-border quote block (drawBehind — no new tokens). */
+private fun Modifier.quoteLeftBorder() = drawBehind {
+    val w = 3.dp.toPx()
+    drawRect(
+        ArcOrange,
+        topLeft = Offset(0f, 0f),
+        size = Size(w, this.size.height),
+    )
+}
+
+/** Light-track stat tile: icon + Sora-bold value + Inter-muted label. */
+@Composable
+private fun UStatTile(
+    icon: Int?,
+    iconTint: Color,
+    clock: Boolean,
+    value: String,
+    label: String,
+) {
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(US.CardRadius)).background(ArcTrack)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, tint = iconTint, modifier = Modifier.size(20.dp))
+        } else if (clock) {
+            UIconClock(iconTint, 20.dp)
+        }
+        Text(value, style = ArcType.TitleSm, color = ArcInk, maxLines = 1)
+        Text(label, style = ArcType.Label, color = ArcInk3, maxLines = 1)
+    }
+}
+
+/** Group Standings card: header row + table with peach Pts column. */
+@Composable
+private fun UGroupStandingsCard(rows: List<GroupStandingRow>) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(top = US.GapItem),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Group Standings", style = sectionTitle, color = ArcInk, modifier = Modifier.weight(1f))
+            Text("All Groups ->", style = ArcType.Label, color = ArcOrange, maxLines = 1)
+        }
+        Spacer(Modifier.height(US.GapItem))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(US.CardRadius)).background(UC.Card)
+                .border(1.dp, UC.Hairline, RoundedCornerShape(US.CardRadius)),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(36.dp).padding(horizontal = US.Pad),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("#", style = ArcType.TabLabel, modifier = Modifier.width(28.dp))
+                Text("Team", style = ArcType.TabLabel, modifier = Modifier.weight(1f))
+                listOf("P", "W", "D", "L", "GD", "Pts").forEach {
+                    Text(it, style = ArcType.TabLabel, textAlign = TextAlign.End,
+                        maxLines = 1, softWrap = false, modifier = Modifier.width(40.dp))
+                }
+            }
+            rows.forEachIndexed { i, r ->
+                Row(
+                    Modifier.fillMaxWidth().height(40.dp)
+                        .then(if (i < rows.lastIndex) Modifier.hairlineBottom() else Modifier)
+                        .padding(horizontal = US.Pad),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${r.rank}", style = ArcType.BodySm, color = ArcInk3, maxLines = 1, modifier = Modifier.width(28.dp))
+                    Text(r.team, style = ArcType.BodySm, color = ArcInk, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    listOf(r.played, r.won, r.drawn, r.lost).forEach {
+                        Text("$it", style = ArcType.BodySm, color = ArcInk2, textAlign = TextAlign.End,
+                            maxLines = 1, softWrap = false, modifier = Modifier.width(40.dp))
+                    }
+                    Text(if (r.gd > 0) "+${r.gd}" else "${r.gd}", style = ArcType.BodySm,
+                        color = ArcInk2, textAlign = TextAlign.End, maxLines = 1, softWrap = false,
+                        modifier = Modifier.width(40.dp))
+                    Box(
+                        Modifier.width(44.dp).height(32.dp).clip(RoundedCornerShape(8.dp))
+                            .background(ArcPeach),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(r.points.toString(), style = ArcType.Label, color = ArcInk, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Upcoming Fixtures card: home | peach time pill | away. */
+@Composable
+private fun UUpcomingFixturesCard(fixture: ArcChampionsCupSeed.UpcomingFixture) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(top = US.GapItem),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Upcoming Fixtures", style = sectionTitle, color = ArcInk, modifier = Modifier.weight(1f))
+            Text("View All ->", style = ArcType.Label, color = ArcOrange, maxLines = 1)
+        }
+        Spacer(Modifier.height(US.GapItem))
+        Row(
+            Modifier.fillMaxWidth().heightIn(56.dp).clip(RoundedCornerShape(US.CardRadius))
+                .background(UC.Card).border(1.dp, UC.Hairline, RoundedCornerShape(US.CardRadius))
+                .padding(horizontal = US.Pad),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(fixture.home, style = ArcType.BodySm, color = ArcInk, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(ArcPeach)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(fixture.whenLabel, style = ArcType.Label, color = ArcInk, maxLines = 1)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(fixture.away, style = ArcType.BodySm, color = ArcInk, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** Teams tab: seeded roster list (crest + name + seed). */
+@Composable
+private fun UTeamsView(teams: List<TeamRef>) {
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "Teams (${teams.size})",
+            style = sectionTitle,
+            color = ArcInk,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = US.Pad).padding(top = US.GapItem),
+        )
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(teams, key = { it.id }) { t ->
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).background(UC.Card).hairlineBottom()
+                        .padding(horizontal = US.Pad),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UCrest(t.name, 28.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(t.name, style = ArcType.BodySm, color = ArcInk, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("#${t.seed}", style = ArcType.BodySm, color = ArcInk3, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Orange diagonal accent in the bottom-right corner of the hero banner. */
+private fun Modifier.heroDiagonalAccent() = drawBehind {
+    val band = 96.dp.toPx()
+    val path = Path().apply {
+        moveTo(size.width, size.height)
+        lineTo(size.width - band, size.height)
+        lineTo(size.width, size.height - band)
+        close()
+    }
+    drawPath(path, color = ArcOrange)
+}
+
+/** Silver trophy vector placeholder (frozen ArcHairline silver on the navy hero). */
+@Composable
+private fun USilverTrophy(size: Dp = 56.dp) {
+    Canvas(Modifier.size(size)) {
+        val u = size.toPx() / 24f
+        val silver = ArcHairline
+        val stroke = Stroke(width = 1.4f * u)
+        drawRoundRect(silver, left = 5f * u, top = 2f * u, right = 19f * u, bottom = 12f * u,
+            cornerRadius = Radius(3.5f * u, 3.5f * u), style = stroke)
+        drawArc(silver, 110f, 140f, false, topLeft = Offset(0.5f * u, 3.5f * u),
+            size = Size(4f * u, 6f * u), style = stroke)
+        drawArc(silver, 60f, 140f, false, topLeft = Offset(19.5f * u, 3.5f * u),
+            size = Size(4f * u, 6f * u), style = stroke)
+        drawRoundRect(silver, left = 10f * u, top = 12f * u, right = 14f * u, bottom = 15f * u,
+            cornerRadius = Radius(1f * u, 1f * u), style = stroke)
+        drawRoundRect(silver, left = 6f * u, top = 15f * u, right = 18f * u, bottom = 17.5f * u,
+            cornerRadius = Radius(1.5f * u, 1.5f * u), style = stroke)
+    }
+}
+
+/** Clock glyph for the End Date stat (core icons carry no clock). */
+@Composable
+private fun UIconClock(tint: Color = ArcInk2, size: Dp = 20.dp) {
+    Canvas(Modifier.size(size)) {
+        val u = size.toPx() / 24f
+        val stroke = Stroke(width = 1.8f * u, cap = StrokeCap.Round)
+        drawCircle(tint, radius = 9f * u, center = Offset(12f * u, 12f * u), style = stroke)
+        drawLine(tint, Offset(12f * u, 12f * u), Offset(12f * u, 5f * u), stroke)
+        drawLine(tint, Offset(12f * u, 12f * u), Offset(16f * u, 13.5f * u), stroke)
     }
 }

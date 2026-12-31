@@ -19,15 +19,18 @@ object TournamentUiRoutes {
 @Composable
 fun S1Host(onNavigate: (String) -> Unit) {
     var s by remember { mutableStateOf(S1State()) }
-    S1Screen(s, { s = s.copy(query = it) }, { s = s.copy(tab = it) }) {
-        s = s.copy(joined = true)
-        onNavigate(TournamentUiRoutes.CHAMPION_LEAGUE)
+    S1Screen(
+        s,
+        { s = s.copy(query = it) },
+        { s = s.copy(tab = it) },
+    ) {
+        onNavigate(TournamentUiRoutes.detail(ArcChampionsCupSeed.TOURNAMENT_ID))
     }
 }
 
 @Composable
 fun S2Host(tournamentId: String, onBack: () -> Unit, onNavigate: (String) -> Unit) =
-    UDetailHub(initialTab = 0, onBack = onBack)
+    UDetailScreen(onBack = onBack, onNavigate = onNavigate)
 
 @Composable
 fun S3Host(tournamentId: String, onBack: () -> Unit, onNavigate: (String) -> Unit) {
